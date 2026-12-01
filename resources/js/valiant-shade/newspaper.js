@@ -1140,7 +1140,9 @@ function renderGazetteExtraPage(item, brand, issueMeta) {
   const img =
     item.image_asset
       ? `<figure class="vs-gazette-extra__figure">
-          <img class="vs-gazette-extra__img" src="${escapeHtml(item.image_asset)}" alt="" loading="eager" decoding="async">
+          <div class="vs-gazette-extra__visual">
+            <img class="vs-gazette-extra__img" src="${escapeHtml(item.image_asset)}" alt="" loading="eager" decoding="async">
+          </div>
           ${loc ? `<figcaption class="vs-gazette-extra__cap">${loc}</figcaption>` : ''}
         </figure>`
       : '';

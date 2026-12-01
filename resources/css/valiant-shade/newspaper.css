@@ -5333,30 +5333,20 @@ body.vs-layout-gazette .vs-gazette-flip {
   border: 2px solid rgba(42, 31, 20, 0.4);
   padding: 0.25rem;
   background: rgba(255, 250, 240, 0.65);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .vs-gazette-inner-layout .vs-gazette-article__story--has-figure .vs-gazette-figure {
   float: right;
-  width: min(38%, 11.25rem);
-  max-width: 11.25rem;
+  width: min(64%, 21rem);
+  max-width: none;
   margin: 0.08rem 0 0.55rem 0.7rem;
   shape-margin: 0.45rem;
 }
 
-.vs-gazette-inner-layout .vs-gazette-article--lead .vs-gazette-article__story--has-figure .vs-gazette-figure {
-  width: min(40%, 13.25rem);
-  max-width: 13.25rem;
-}
-
-.vs-gazette-inner-layout .vs-gazette-figure__img {
-  max-height: 13.5rem;
-  object-fit: cover;
-  object-position: center 35%;
-}
-
-.vs-gazette-inner-layout .vs-gazette-article--lead .vs-gazette-figure__img {
-  max-height: 15rem;
+.vs-gazette-inner-layout .vs-gazette-figure__zoom {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
 }
 
 .vs-gazette-figure__zoom {
@@ -5404,7 +5394,9 @@ body.vs-layout-gazette .vs-gazette-flip {
 .vs-gazette-figure__img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
   filter: sepia(0.2) contrast(1.05);
 }
 
@@ -6606,10 +6598,16 @@ body.vs-layout-gazette .vs-page-hint {
   width: 100%;
 }
 
+.vs-gazette-extra__visual {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+
 .vs-gazette-extra__img {
   display: block;
   width: 100%;
-  max-height: 340px;
+  height: 100%;
   object-fit: cover;
   filter: sepia(0.2) contrast(1.08) saturate(0.92);
 }

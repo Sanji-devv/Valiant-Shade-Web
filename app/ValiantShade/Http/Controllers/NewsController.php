@@ -11,6 +11,7 @@ use App\ValiantShade\Support\NewsEngagement;
 use App\ValiantShade\Support\GazetteImageUrl;
 use App\ValiantShade\Support\GazetteImageLibrary;
 use App\ValiantShade\Support\NewsStats;
+use App\ValiantShade\Support\NewsTypeResolver;
 use Database\Seeders\NewsSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -712,18 +713,9 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
 
         $filteredNews = $allNews;
 
-        $categoryMap = [
-            'casualties' => [1, 6],
-            'council' => [2, 7],
-            'expedition' => [3, 5],
-            'rumors' => [4],
-            'assassination' => [7],
-        ];
-
         if ($activeCategory !== 'all') {
-            if (isset($categoryMap[$activeCategory])) {
-                $allowedIds = $categoryMap[$activeCategory];
-                $filteredNews = $filteredNews->filter(fn ($item) => in_array((int) $item->id, $allowedIds, true));
+            if (in_array($activeCategory, ['casualties', 'council', 'expedition', 'rumors', 'assassination'], true)) {
+                $filteredNews = $filteredNews->filter(fn ($item) => NewsTypeResolver::guildFilterKey($item->news_type ?? null, $item->category ?? null) === $activeCategory);
             } else {
                 $filteredNews = $filteredNews->filter(function ($item) use ($activeCategory) {
                     return stripos($item->category, $activeCategory) !== false;
@@ -741,20 +733,8 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
             });
         }
 
-        // Highlights & Counts (Language-neutral ID fallback + multi-locale category keywords)
+        // Highlighted article
         $featuredNews = $allNews->firstWhere('is_breaking', true) ?? $allNews->first();
-        $deathNewsCount = $allNews->filter(fn ($n) => in_array((int) $n->id, [1, 6], true) || stripos($n->category, 'Ölüm') !== false || stripos($n->category, 'Death') !== false)->count();
-        $rumorNewsCount = $allNews->filter(fn ($n) => in_array((int) $n->id, [4], true) || stripos($n->category, 'Dedikodu') !== false || stripos($n->category, 'Rumor') !== false || stripos($n->category, 'Gossip') !== false)->count();
-        $victoryNewsCount = $allNews->filter(fn ($n) => in_array((int) $n->id, [3, 5], true) || stripos($n->category, 'Zafer') !== false || stripos($n->category, 'Victory') !== false || stripos($n->category, 'Expedition') !== false)->count();
-        $decreeNewsCount = $allNews->filter(fn ($n) => in_array((int) $n->id, [2, 7], true) || stripos($n->category, 'Meclis') !== false || stripos($n->category, 'Ferman') !== false || stripos($n->category, 'Decree') !== false || stripos($n->category, 'Council') !== false)->count();
-
-        $statsSummary = [
-            'total' => $allNews->count(),
-            'deaths' => $deathNewsCount,
-            'rumors' => $rumorNewsCount,
-            'victories' => $victoryNewsCount,
-            'decrees' => $decreeNewsCount,
-        ];
 
         $gazetteSlotCounts = [
             'all' => $allNews->count(),
@@ -782,7 +762,6 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
             ),
             'pendingNews' => $pendingNews,
             'featuredNews' => $featuredNews,
-            'statsSummary' => $statsSummary,
             'gazetteSlotCounts' => $gazetteSlotCounts,
             'activeCategory' => $activeCategory,
             'searchQuery' => $searchQuery,
@@ -905,13 +884,6 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
             'allNews' => self::getNewsData(),
             'featuredNews' => $newsItem,
             'selectedNews' => $newsItem,
-            'statsSummary' => [
-                'total' => 8,
-                'deaths' => 2,
-                'rumors' => 2,
-                'victories' => 1,
-                'decrees' => 1,
-            ],
             'activeCategory' => 'all',
             'searchQuery' => '',
         ]);

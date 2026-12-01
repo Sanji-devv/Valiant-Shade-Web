@@ -4,6 +4,18 @@ namespace App\ValiantShade\Support;
 
 class NewsTypeResolver
 {
+    public static function guildFilterKey(?string $newsType, ?string $category): string
+    {
+        return match (self::normalize($newsType, $category)) {
+            'death_memorial' => 'casualties',
+            'gossip_whispers' => 'rumors',
+            'assassination_treason' => 'assassination',
+            'expedition_reports' => 'expedition',
+            'guild_news' => 'council',
+            default => 'general',
+        };
+    }
+
     public static function normalize(?string $newsType, ?string $fallbackCategory = null): string
     {
         $types = config('news.types', []);

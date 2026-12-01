@@ -54,6 +54,38 @@ class NewsTest extends TestCase
         $response->assertSee('href="'.\App\Support\PublicSiteUrls::gazette('/son-sayi').'"', false);
     }
 
+    public function test_category_counts_and_filters_use_news_types_not_ids(): void
+    {
+        $attributes = [
+            'status' => 'published',
+            'description' => 'Filtre sayacı testi.',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
+            'is_active' => true,
+        ];
+        News::create([...$attributes, 'title' => 'Yerel haber', 'category' => 'Yerel Haberler', 'news_type' => 'local_news']);
+        News::create([...$attributes, 'title' => 'Eski söylenti', 'category' => 'Kraliyet Söylentisi', 'news_type' => 'royal_rumor']);
+        News::create([...$attributes, 'title' => 'Kategori söylentisi', 'category' => 'Dedikodu', 'news_type' => null]);
+        News::create([...$attributes, 'title' => 'Anma haberi', 'category' => 'Yerel Haberler', 'news_type' => 'death_memorial']);
+
+        $response = $this->actingAs($this->user)->get('/valiant-shade/pages/news');
+        $response->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+
+        foreach (['all' => 4, 'casualties' => 1, 'rumors' => 2, 'assassination' => 0, 'expedition' => 0, 'council' => 0] as $category => $count) {
+            $nodes = $xpath->query("//button[@data-cat='$category']//span[contains(@class, 'news-filter-count')]");
+            $this->assertSame("($count)", trim($nodes->item(0)->textContent));
+        }
+
+        $this->assertSame(2, $xpath->query("//*[@data-cat-type='rumors']")->length);
+        $this->assertSame(1, $xpath->query("//*[@data-cat-type='casualties']")->length);
+
+        $filtered = $this->actingAs($this->user)->get('/valiant-shade/pages/news?category=rumors');
+        $filtered->assertOk();
+        $this->assertSame(['Eski söylenti', 'Kategori söylentisi'], $filtered->viewData('news')->pluck('title')->sort()->values()->all());
+    }
+
     public function test_turkish_sample_news_is_valid_utf8_and_reaches_the_page_script(): void
     {
         $response = $this->actingAs($this->user)

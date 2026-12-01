@@ -42,27 +42,6 @@
     justify-content: flex-end;
   }
 
-  /* Quick Category Metric Cards (Interactive) */
-  .news-stat-counter-card {
-    cursor: pointer;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(22, 32, 49, 0.65);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-  }
-  .news-stat-counter-card:hover {
-    transform: translateY(-4px);
-    border-color: rgba(var(--bs-primary-rgb), 0.45);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  }
-  .news-stat-counter-card.is-active-filter {
-    border-color: var(--bs-primary) !important;
-    background: rgba(var(--bs-primary-rgb), 0.12) !important;
-    box-shadow: 0 0 15px rgba(var(--bs-primary-rgb), 0.3);
-  }
-
   /* News Grid Cards */
   .news-feed-card {
     border-radius: 12px;
@@ -318,7 +297,6 @@
   .news-page-eyebrow i,
   .news-tag-badge i,
   .news-hero-badges i,
-  .news-stat-counter-card i,
   .news-card-meta i,
   .news-card-actions i {
     display: inline-grid;
@@ -339,34 +317,12 @@
   }
   .news-hero-content { padding: clamp(1.15rem, 2.5vw, 2.35rem); }
   .news-hero-badges { row-gap: 0.55rem !important; }
-  .news-stat-counter-card,
   .news-feed-card {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: rgba(26, 32, 50, 0.96);
     border-color: rgba(255, 255, 255, 0.1);
   }
-  .news-stat-counter-card {
-    min-height: 92px;
-    border-radius: 14px;
-    transition: border-color 0.16s ease, background-color 0.16s ease;
-  }
-  .news-stat-counter-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
-  }
-  .news-stat-counter-card .card-body { min-height: 90px; }
-  .news-stat-counter-card .avatar {
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    padding: 0 !important;
-    flex: 0 0 48px;
-  }
-  .news-stat-counter-card .avatar i { font-size: 1.35rem; }
-  .news-stat-counter-card h5 { font-size: 1.25rem; }
-  .news-stat-counter-card small { display: block; line-height: 1.35; }
   .news-filter-toolbar {
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     border-radius: 16px;
@@ -375,15 +331,21 @@
   .news-filter-toolbar > .card-body { padding: 1rem; }
   .news-filter-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(270px, 0.42fr);
-    align-items: center;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .news-filter-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.55rem;
+    min-width: 0;
   }
   .news-filter-categories {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
-    min-width: 0;
+    display: contents;
+  }
+  .news-filter-categories > .category-filter-btn {
+    width: 100%;
   }
   .category-filter-btn {
     min-width: 0;
@@ -424,10 +386,11 @@
   .news-filter-search .input-group-text { padding-inline: 0.8rem; }
   .news-filter-search #clearSearchBtn { width: 42px; padding: 0; }
   #gazetteSlotFilterGroup {
-    align-items: center;
-    row-gap: 0.55rem;
+    display: contents;
   }
-  #gazetteSlotFilterGroup > .category-filter-btn { min-width: 126px; }
+  #gazetteSlotFilterGroup > .category-filter-btn {
+    width: 100%;
+  }
   .news-feed-card {
     width: 100%;
     min-height: 500px;
@@ -519,8 +482,7 @@
   .vs-type-picker__btn { display: flex; align-items: center; justify-content: center; text-align: center; }
   .vs-type-picker__icon { display: grid; place-items: center; flex: 0 0 2rem; }
   .vs-type-picker__label { width: 100%; }
-  .container-xxl.flex-grow-1 .btn:focus-visible,
-  .news-stat-counter-card:focus-visible {
+  .container-xxl.flex-grow-1 .btn:focus-visible {
     outline: 2px solid rgba(var(--bs-primary-rgb), 0.9);
     outline-offset: 3px;
     box-shadow: 0 0 0 4px rgba(var(--bs-primary-rgb), 0.18);
@@ -528,12 +490,10 @@
   @media (max-width: 1399.98px) {
     .news-page-header { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; }
     .news-page-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .news-filter-row { grid-template-columns: minmax(0, 1fr) minmax(250px, 0.45fr); }
   }
   @media (max-width: 991.98px) {
-    .news-filter-row { grid-template-columns: minmax(0, 1fr); }
+    .news-filter-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .news-filter-search { max-width: none; }
-    .news-filter-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .news-card-footer { align-items: stretch; flex-direction: column; }
     .guild-seal-stamp { align-self: flex-start; }
     .news-card-actions { width: 100%; margin-left: 0 !important; }
@@ -545,14 +505,9 @@
     .news-page-actions .btn { min-height: 48px; font-size: 0.82rem; }
     .news-hero-card { min-height: 350px; }
     .news-hero-content { padding: 1.2rem; }
-    .news-stat-counter-card { min-height: 84px; }
-    .news-stat-counter-card .card-body { min-height: 82px; gap: 0.7rem !important; padding: 0.8rem !important; }
-    .news-stat-counter-card .avatar { width: 42px; height: 42px; flex-basis: 42px; }
     .news-filter-toolbar > .card-body { padding: 0.85rem; }
-    .news-filter-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .news-filter-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .category-filter-btn { min-height: 46px; padding-inline: 0.45rem; font-size: 0.78rem; }
-    #gazetteSlotFilterGroup > .category-filter-btn { flex: 1 1 calc(50% - 0.5rem); min-width: 0; }
-    #gazetteSlotFilterGroup > .text-body-secondary { flex: 1 0 100%; margin-left: 0 !important; }
     .news-thumb-box { height: 190px; }
     .news-thumb-badges { gap: 0.35rem !important; padding: 0.65rem !important; }
     .news-thumb-icon-badge { width: 34px; height: 34px; min-width: 34px; min-height: 34px; }
@@ -563,7 +518,6 @@
     .news-page-eyebrow .badge { font-size: 0.68rem; }
     .news-page-actions { grid-template-columns: minmax(0, 1fr); }
     .news-page-actions > :first-child { grid-column: auto; }
-    .news-filter-categories { grid-template-columns: minmax(0, 1fr); }
     .category-filter-btn { justify-content: center; }
     .news-card-meta { align-items: flex-start !important; flex-direction: column; gap: 0.25rem; }
     .news-card-meta > span:last-child { justify-content: flex-start; text-align: left; }
@@ -571,7 +525,6 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .news-hero-card,
-    .news-stat-counter-card,
     .news-feed-card,
     .news-thumb-image,
     .category-filter-btn { transition-duration: 0.01ms !important; }
@@ -805,99 +758,59 @@
   </div>
   @endif
 
-  <!-- Quick Category Counter Badges (Interactive Filter Cards) -->
-  <div class="row g-3 mb-4">
-    <div class="col-lg-3 col-sm-6">
-      <div class="card news-stat-counter-card h-100 js-category-stat-card" data-filter-cat="casualties" title="{{ __('Click to filter casualty notices') }}">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="avatar avatar-md bg-label-danger rounded p-2 flex-shrink-0">
-            <i class="icon-base ti tabler-skull fs-3"></i>
-          </div>
-          <div class="flex-grow-1">
-            <div class="d-flex align-items-baseline justify-content-between">
-              <h5 class="mb-0 fw-bold text-danger">{{ $statsSummary['deaths'] ?? 2 }}</h5>
-              <i class="icon-base ti tabler-arrow-narrow-right text-danger opacity-50 small"></i>
-            </div>
-            <small class="text-body-secondary">{{ __('Casualty & Memorial Notice') }}</small>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="col-lg-3 col-sm-6">
-      <div class="card news-stat-counter-card h-100 js-category-stat-card" data-filter-cat="rumors" title="{{ __('Click to filter rumors and whispers') }}">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="avatar avatar-md bg-label-warning rounded p-2 flex-shrink-0">
-            <i class="icon-base ti tabler-flame fs-3"></i>
-          </div>
-          <div class="flex-grow-1">
-            <div class="d-flex align-items-baseline justify-content-between">
-              <h5 class="mb-0 fw-bold text-warning">{{ $statsSummary['rumors'] ?? 2 }}</h5>
-              <i class="icon-base ti tabler-arrow-narrow-right text-warning opacity-50 small"></i>
-            </div>
-            <small class="text-body-secondary">{{ __('Tavern & City Gossip') }}</small>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="col-lg-3 col-sm-6">
-      <div class="card news-stat-counter-card h-100 js-category-stat-card" data-filter-cat="expedition" title="{{ __('Click to filter expedition victories') }}">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="avatar avatar-md bg-label-success rounded p-2 flex-shrink-0">
-            <i class="icon-base ti tabler-trophy fs-3"></i>
-          </div>
-          <div class="flex-grow-1">
-            <div class="d-flex align-items-baseline justify-content-between">
-              <h5 class="mb-0 fw-bold text-success">{{ $statsSummary['victories'] ?? 1 }}</h5>
-              <i class="icon-base ti tabler-arrow-narrow-right text-success opacity-50 small"></i>
-            </div>
-            <small class="text-body-secondary">{{ __('Expedition Victory & Loot') }}</small>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="col-lg-3 col-sm-6">
-      <div class="card news-stat-counter-card h-100 js-category-stat-card" data-filter-cat="council" title="{{ __('Click to filter council decrees') }}">
-        <div class="card-body d-flex align-items-center gap-3 py-3">
-          <div class="avatar avatar-md bg-label-primary rounded p-2 flex-shrink-0">
-            <i class="icon-base ti tabler-gavel fs-3"></i>
-          </div>
-          <div class="flex-grow-1">
-            <div class="d-flex align-items-baseline justify-content-between">
-              <h5 class="mb-0 fw-bold text-primary">{{ $statsSummary['decrees'] ?? 1 }}</h5>
-              <i class="icon-base ti tabler-arrow-narrow-right text-primary opacity-50 small"></i>
-            </div>
-            <small class="text-body-secondary">{{ __('Court Decree & Bounty') }}</small>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Filter & Search Toolbar -->
   <div class="card news-filter-toolbar border-0 shadow-sm mb-4" id="newsFeedGrid">
     <div class="card-body py-3">
       <div class="news-filter-row">
-        <!-- Categories Tabs -->
-        <div class="news-filter-categories" id="categoryFilterGroup">
+        <span class="text-body-secondary small text-uppercase fw-semibold">{{ __('Filters') }}</span>
+        @php
+          $categoryCounts = $allNews->countBy(fn ($item) => \App\ValiantShade\Support\NewsTypeResolver::guildFilterKey($item->news_type ?? null, $item->category ?? null));
+        @endphp
+        <div class="news-filter-strip">
+          <div class="news-filter-categories" id="categoryFilterGroup">
             <button type="button" class="btn btn-sm category-filter-btn active" data-bs-toggle="tab" data-cat="all">
-              <i class="icon-base ti tabler-layout-grid me-1"></i> {{ __('All Bulletins') }} ({{ $allNews->count() }})
+              <i class="icon-base ti tabler-layout-grid me-1"></i> {{ __('All Bulletins') }} <span class="news-filter-count">({{ $allNews->count() }})</span>
             </button>
             <button type="button" class="btn btn-sm category-filter-btn btn-outline-danger" data-bs-toggle="tab" data-cat="casualties">
-              <i class="icon-base ti tabler-skull me-1"></i> {{ __('Fallen & Casualties') }}
+              <i class="icon-base ti tabler-skull me-1"></i> {{ __('Fallen & Casualties') }} <span class="news-filter-count">({{ $categoryCounts->get('casualties', 0) }})</span>
             </button>
             <button type="button" class="btn btn-sm category-filter-btn btn-outline-warning" data-bs-toggle="tab" data-cat="rumors">
-              <i class="icon-base ti tabler-flame me-1"></i> {{ __('Rumors & Whispers') }}
+              <i class="icon-base ti tabler-flame me-1"></i> {{ __('Rumors & Whispers') }} <span class="news-filter-count">({{ $categoryCounts->get('rumors', 0) }})</span>
             </button>
             <button type="button" class="btn btn-sm category-filter-btn btn-outline-dark" data-bs-toggle="tab" data-cat="assassination">
-              <i class="icon-base ti tabler-swords me-1"></i> {{ __('Assassination & Treason') }}
+              <i class="icon-base ti tabler-swords me-1"></i> {{ __('Assassination & Treason') }} <span class="news-filter-count">({{ $categoryCounts->get('assassination', 0) }})</span>
             </button>
             <button type="button" class="btn btn-sm category-filter-btn btn-outline-success" data-bs-toggle="tab" data-cat="expedition">
-              <i class="icon-base ti tabler-trophy me-1"></i> {{ __('Expedition Reports') }}
+              <i class="icon-base ti tabler-trophy me-1"></i> {{ __('Expedition Reports') }} <span class="news-filter-count">({{ $categoryCounts->get('expedition', 0) }})</span>
             </button>
             <button type="button" class="btn btn-sm category-filter-btn btn-outline-primary" data-bs-toggle="tab" data-cat="council">
-              <i class="icon-base ti tabler-gavel me-1"></i> {{ __('Guild Council') }}
+              <i class="icon-base ti tabler-gavel me-1"></i> {{ __('Guild Council') }} <span class="news-filter-count">({{ $categoryCounts->get('council', 0) }})</span>
             </button>
           </div>
+          @if($usesDatabaseNews ?? false)
+          <div id="gazetteSlotFilterGroup">
+            @php $gCounts = $gazetteSlotCounts ?? ['all' => 0, 'lead' => 0, 'corner' => 0, 'article' => 0, 'flash' => 0]; @endphp
+            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn active" data-gazette-slot="all">
+              {{ __('All publication types') }} <span class="news-filter-count">({{ (int) ($gCounts['all'] ?? 0) }})</span>
+            </button>
+            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-warning" data-gazette-slot="lead">
+              {{ __('Headline') }} <span class="news-filter-count">({{ (int) ($gCounts['lead'] ?? 0) }})</span>
+            </button>
+            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-info" data-gazette-slot="corner">
+              {{ __('Corner article') }} <span class="news-filter-count">({{ (int) ($gCounts['corner'] ?? 0) }})</span>
+            </button>
+            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-secondary" data-gazette-slot="article">
+              {{ __('News article') }} <span class="news-filter-count">({{ (int) ($gCounts['article'] ?? 0) }})</span>
+            </button>
+            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-danger" data-gazette-slot="flash">
+              {{ __('Hot news') }} <span class="news-filter-count">({{ (int) ($gCounts['flash'] ?? 0) }})</span>
+            </button>
+          </div>
+          @endif
+        </div>
+        @if(($usesDatabaseNews ?? false) && ($canUpdateNews ?? false))
+        <span class="text-body-secondary small"><i class="icon-base ti tabler-grip-vertical me-1"></i>{{ __('Drag cards to set gazette order') }}</span>
+        @endif
         <!-- Live Search Input & Result Pill -->
         <div class="news-filter-search">
             <div class="input-group">
@@ -912,34 +825,6 @@
             <span id="newsResultsCount" class="badge bg-label-secondary small flex-shrink-0" style="display: none;"></span>
         </div>
       </div>
-      @if($usesDatabaseNews ?? false)
-      <div class="row mt-3 pt-3 border-top border-secondary border-opacity-25">
-        <div class="col-12">
-          <div class="d-flex align-items-center gap-2 flex-wrap" id="gazetteSlotFilterGroup">
-            <span class="text-body-secondary small text-uppercase fw-semibold">{{ __('Gazette slot') }}</span>
-            @php $gCounts = $gazetteSlotCounts ?? ['all' => 0, 'lead' => 0, 'corner' => 0, 'article' => 0, 'flash' => 0]; @endphp
-            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn active" data-gazette-slot="all">
-              {{ __('All Bulletins') }} ({{ (int) ($gCounts['all'] ?? 0) }})
-            </button>
-            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-warning" data-gazette-slot="lead">
-              {{ __('Headline') }} ({{ (int) ($gCounts['lead'] ?? 0) }})
-            </button>
-            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-info" data-gazette-slot="corner">
-              {{ __('Corner article') }} ({{ (int) ($gCounts['corner'] ?? 0) }})
-            </button>
-            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-secondary" data-gazette-slot="article">
-              {{ __('News article') }} ({{ (int) ($gCounts['article'] ?? 0) }})
-            </button>
-            <button type="button" class="btn btn-sm category-filter-btn gazette-filter-btn btn-outline-danger" data-gazette-slot="flash">
-              {{ __('Hot news') }} ({{ (int) ($gCounts['flash'] ?? 0) }})
-            </button>
-            @if($canUpdateNews ?? false)
-            <span class="text-body-secondary small ms-auto"><i class="icon-base ti tabler-grip-vertical me-1"></i>{{ __('Drag cards to set gazette order') }}</span>
-            @endif
-          </div>
-        </div>
-      </div>
-      @endif
     </div>
   </div>
 
@@ -947,14 +832,7 @@
   <div class="row g-4" id="newsCardsContainer" @if($canUpdateNews ?? false) data-reorder-url="{{ route('valiant-shade.pages-news.reorder') }}" @endif>
     @forelse($news as $item)
     @php
-      $catType = match((int)$item->id) {
-        1, 6 => 'casualties',
-        2 => 'council',
-        3, 5 => 'expedition',
-        4 => 'rumors',
-        7 => 'assassination',
-        default => 'general'
-      };
+      $catType = \App\ValiantShade\Support\NewsTypeResolver::guildFilterKey($item->news_type ?? null, $item->category ?? null);
       $gazetteSlot = \App\ValiantShade\Support\NewsStats::gazetteSlotKind(is_array($item->stats ?? null) ? $item->stats : null);
       $readerReactions = \App\ValiantShade\Support\NewsEngagement::reactionMetrics(is_array($item->stats ?? null) ? $item->stats : null);
       $readerReactionTotal = array_sum($readerReactions);
@@ -1613,9 +1491,12 @@
         hero.style.backgroundImage = freshHero.style.backgroundImage;
         hero.innerHTML = freshHero.innerHTML;
       }
-      document.querySelectorAll('.js-category-stat-card[data-filter-cat]').forEach(stat => {
-        const freshStat = freshPage.querySelector(`.js-category-stat-card[data-filter-cat="${stat.dataset.filterCat}"] h5`);
-        if (freshStat) stat.querySelector('h5').textContent = freshStat.textContent;
+      document.querySelectorAll('#categoryFilterGroup [data-cat], #gazetteSlotFilterGroup [data-gazette-slot]').forEach(button => {
+        const attribute = button.hasAttribute('data-cat') ? 'data-cat' : 'data-gazette-slot';
+        const value = button.getAttribute(attribute);
+        const freshCount = freshPage.querySelector(`[${attribute}="${value}"] .news-filter-count`);
+        const count = button.querySelector('.news-filter-count');
+        if (freshCount && count) count.textContent = freshCount.textContent;
       });
       window.runNewsCardFilter?.();
       submitBtn.disabled = false;
@@ -1935,9 +1816,6 @@
     gazetteFilterButtons.forEach(b => b.classList.remove('active'));
     document.querySelector('#gazetteSlotFilterGroup [data-gazette-slot="all"]')?.classList.add('active');
 
-    const statCards = document.querySelectorAll('.js-category-stat-card');
-    statCards.forEach(c => c.classList.remove('is-active-filter'));
-
     if (window.runNewsCardFilter) {
       window.runNewsCardFilter('all', 'all');
     }
@@ -1949,7 +1827,6 @@
     const cards = document.querySelectorAll('.news-item-col');
     const filterButtons = document.querySelectorAll('#categoryFilterGroup .category-filter-btn');
     const gazetteFilterButtons = document.querySelectorAll('#gazetteSlotFilterGroup .gazette-filter-btn');
-    const statCards = document.querySelectorAll('.js-category-stat-card');
     const searchInput = document.getElementById('liveSearchInput');
     const clearBtn = document.getElementById('clearSearchBtn');
     const resultsCountBadge = document.getElementById('newsResultsCount');
@@ -2025,43 +1902,7 @@
         this.classList.add('active');
         currentFilter = this.getAttribute('data-cat') || 'all';
 
-        // Sync with stat cards highlight
-        statCards.forEach(c => {
-          c.classList.toggle('is-active-filter', c.getAttribute('data-filter-cat') === currentFilter);
-        });
-
         filterCards();
-      });
-    });
-
-    // Interactive Quick Stat Cards
-    statCards.forEach(card => {
-      card.addEventListener('click', function () {
-        const cat = this.getAttribute('data-filter-cat');
-        if (!cat) return;
-
-        // If already active, toggle back to 'all'
-        if (currentFilter === cat) {
-          currentFilter = 'all';
-          this.classList.remove('is-active-filter');
-          filterButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-cat') === 'all'));
-        } else {
-          currentFilter = cat;
-          statCards.forEach(c => c.classList.remove('is-active-filter'));
-          this.classList.add('is-active-filter');
-
-          filterButtons.forEach(b => {
-            b.classList.toggle('active', b.getAttribute('data-cat') === cat);
-          });
-        }
-
-        filterCards();
-
-        // Smooth scroll to feed
-        const target = document.getElementById('newsFeedGrid');
-        if (target) {
-          window.scrollTo({ top: target.offsetTop - 75, behavior: 'smooth' });
-        }
       });
     });
 
