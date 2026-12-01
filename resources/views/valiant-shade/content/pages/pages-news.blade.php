@@ -669,7 +669,7 @@
     </div>
     <div class="list-group list-group-flush">
       @foreach($pendingNews as $pending)
-      <div class="list-group-item bg-transparent">
+      <div class="list-group-item bg-transparent" data-pending-news-id="{{ $pending->id }}">
         <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
           <div>
             <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
@@ -725,7 +725,7 @@
   <!-- Featured Headlines / Breaking News Banner -->
   @if($featuredNews)
   <div class="card border-0 mb-5 overflow-hidden shadow-lg">
-    <div class="news-hero-card" style="background-image: url('{{ $featuredNews->image_asset }}');">
+    <div class="news-hero-card" data-news-id="{{ $featuredNews->id }}" style="background-image: url('{{ $featuredNews->image_asset }}');">
       <div class="news-hero-overlay"></div>
       <div class="news-hero-content">
         <div class="news-hero-badges d-flex align-items-center gap-2 mb-3 flex-wrap">
@@ -1217,6 +1217,7 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
       </div>
       <div class="modal-body p-4">
+        <div class="alert alert-danger d-none" id="newsEditError" role="alert"></div>
         <div class="row g-3">
           <div class="col-12">
             <label class="form-label text-white small fw-medium" for="newsEditTitle">{{ __('Title') }}</label>
@@ -1271,6 +1272,7 @@
           </div>
           <div class="col-md-8 d-flex align-items-end">
             <div class="form-check mb-2">
+              <input type="hidden" name="is_active" value="0">
               <input class="form-check-input" type="checkbox" value="1" id="newsEditIsActive" name="is_active" checked>
               <label class="form-check-label text-body-secondary" for="newsEditIsActive">{{ __('Published / visible on gazette') }}</label>
             </div>
@@ -1385,6 +1387,12 @@
     const titleEl = document.getElementById('newsEditModalTitle');
     const submitBtn = document.getElementById('newsEditSubmitBtn');
     const isCreate = newsId === null || newsId === undefined;
+    const errorBox = document.getElementById('newsEditError');
+    if (errorBox) {
+      errorBox.textContent = '';
+      errorBox.classList.add('d-none');
+    }
+    delete form.dataset.newsId;
 
     if (isCreate) {
       form.action = newsStoreUrl;
@@ -1407,6 +1415,7 @@
       if (!item) {
         return;
       }
+      if (isManageableNewsItem(item)) form.dataset.newsId = item.id;
       form.action = `${newsDeleteUrlBase}/${item.id}`;
       form.querySelector('input[name="_method"]')?.remove();
       if (titleEl) titleEl.textContent = @json(__('Edit News'));
@@ -1453,6 +1462,87 @@
   document.addEventListener('change', (event) => {
     if (event.target?.id === 'newsEditCustomImage' || event.target?.id === 'newsEditImagePreset') {
       updateNewsEditImagePreview();
+    }
+  });
+
+  document.getElementById('newsEditModal')?.addEventListener('hide.bs.modal', event => {
+    if (document.getElementById('newsEditSubmitBtn').disabled) event.preventDefault();
+  });
+
+  document.getElementById('newsEditForm')?.addEventListener('submit', async function (event) {
+    const newsId = this.dataset.newsId;
+    if (!newsId) return;
+    event.preventDefault();
+
+    const form = this;
+    const submitBtn = document.getElementById('newsEditSubmitBtn');
+    const errorBox = document.getElementById('newsEditError');
+    if (submitBtn.disabled) return;
+    submitBtn.disabled = true;
+    errorBox.classList.add('d-none');
+    errorBox.textContent = '';
+    let saved = false;
+
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: new FormData(form),
+      });
+      const payload = response.headers.get('content-type')?.includes('application/json')
+        ? await response.json()
+        : {};
+      if (!response.ok || !payload.success || !payload.news) {
+        const errors = Object.values(payload.errors || {}).flat().join(' ');
+        throw new Error(errors || payload.message || @json(__('News could not be saved.')));
+      }
+      saved = true;
+      const itemIndex = masterNewsStore.findIndex(item => Number(item.id) === Number(newsId));
+      if (itemIndex < 0) throw new Error(@json(__('News was saved, but the page could not be refreshed. Please reload the page.')));
+      masterNewsStore[itemIndex] = payload.news;
+
+      const pageResponse = await fetch(newsStoreUrl, {
+        headers: { 'Accept': 'text/html' },
+        cache: 'no-store',
+      });
+      if (!pageResponse.ok || pageResponse.redirected) throw new Error(@json(__('News was saved, but the page could not be refreshed. Please reload the page.')));
+      const freshPage = new DOMParser().parseFromString(await pageResponse.text(), 'text/html');
+      const selector = `.news-item-col[data-id="${newsId}"]`;
+      const card = document.querySelector(selector);
+      const freshCard = freshPage.querySelector(selector);
+      const pending = document.querySelector(`[data-pending-news-id="${newsId}"]`);
+      const freshPending = freshPage.querySelector(`[data-pending-news-id="${newsId}"]`);
+      const hero = document.querySelector(`.news-hero-card[data-news-id="${newsId}"]`);
+      const freshHero = freshPage.querySelector(`.news-hero-card[data-news-id="${newsId}"]`);
+
+      if ((card && !freshCard) || (pending && !freshPending) || (hero && !freshHero)) {
+        throw new Error(@json(__('News was saved, but the page could not be refreshed. Please reload the page.')));
+      }
+      if (card) {
+        for (const attr of freshCard.attributes) {
+          if (attr.name.startsWith('data-') || attr.name === 'draggable') card.setAttribute(attr.name, attr.value);
+        }
+        card.innerHTML = freshCard.innerHTML;
+      }
+      if (pending) pending.innerHTML = freshPending.innerHTML;
+      if (hero) {
+        hero.style.backgroundImage = freshHero.style.backgroundImage;
+        hero.innerHTML = freshHero.innerHTML;
+      }
+      document.querySelectorAll('.js-category-stat-card[data-filter-cat]').forEach(stat => {
+        const freshStat = freshPage.querySelector(`.js-category-stat-card[data-filter-cat="${stat.dataset.filterCat}"] h5`);
+        if (freshStat) stat.querySelector('h5').textContent = freshStat.textContent;
+      });
+      window.runNewsCardFilter?.();
+      submitBtn.disabled = false;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('newsEditModal')).hide();
+    } catch (error) {
+      errorBox.textContent = saved
+        ? @json(__('News was saved, but the page could not be refreshed. Please reload the page.'))
+        : (error instanceof TypeError ? @json(__('News could not be saved.')) : (error.message || @json(__('News could not be saved.'))));
+      errorBox.classList.remove('d-none');
+    } finally {
+      submitBtn.disabled = false;
     }
   });
 

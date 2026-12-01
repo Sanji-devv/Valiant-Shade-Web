@@ -235,6 +235,60 @@ class NewsTest extends TestCase
         $response->assertSee('value="'.$preset.'" data-image-url="'.asset($preset).'"', false);
     }
 
+    public function test_edit_returns_updated_news_for_in_place_refresh_and_preserves_unedited_fields(): void
+    {
+        $news = News::create([
+            'title' => 'Eski başlık',
+            'category' => 'Lonca Haberi',
+            'status' => 'published',
+            'description' => 'Eski açıklama',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
+            'tag' => 'Eski etiket',
+            'button_text' => 'Haberi oku',
+            'button_url' => '/haber',
+            'is_active' => true,
+        ]);
+        $image = 'static/valiant-shade/assets/img/gazete/image/vault.jpg';
+
+        $this->actingAs($this->user)->postJson("/valiant-shade/pages/news/{$news->id}", [
+            'title' => 'Yeni başlık',
+            'category' => 'Yerel Haberler',
+            'description' => 'Yeni açıklama',
+            'image_preset' => $image,
+            'is_active' => 0,
+        ])->assertOk()
+            ->assertJsonPath('news.id', $news->id)
+            ->assertJsonPath('news.title', 'Yeni başlık')
+            ->assertJsonPath('news.image_asset', asset($image))
+            ->assertJsonPath('news.is_active', false)
+            ->assertJsonPath('news.is_database', true)
+            ->assertJsonPath('news.tag', 'Eski etiket')
+            ->assertJsonPath('news.button_text', 'Haberi oku')
+            ->assertJsonPath('news.button_url', '/haber');
+
+        $this->assertDatabaseHas('news', ['id' => $news->id, 'title' => 'Yeni başlık', 'is_active' => false]);
+    }
+
+    public function test_invalid_in_place_edit_returns_validation_errors_without_saving(): void
+    {
+        $news = News::create([
+            'title' => 'Değişmeyen başlık',
+            'category' => 'Yerel Haberler',
+            'status' => 'published',
+            'description' => 'Açıklama',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->user)->postJson("/valiant-shade/pages/news/{$news->id}", [
+            'title' => '',
+            'category' => 'Yerel Haberler',
+            'description' => 'Açıklama',
+        ])->assertUnprocessable()->assertJsonValidationErrors('title');
+
+        $this->assertDatabaseHas('news', ['id' => $news->id, 'title' => 'Değişmeyen başlık']);
+    }
+
     public function test_can_set_cover_image_back_to_auto_on_update(): void
     {
         config()->set('gazette.title_image_map', []);
@@ -266,5 +320,10 @@ class NewsTest extends TestCase
         $news->refresh();
         $this->assertNotSame('__gazette_auto__', $news->image_url);
         $this->assertNotEmpty($news->image_url);
+
+        $this->actingAs($this->user)->postJson("/valiant-shade/pages/news/{$news->id}", $payload)
+            ->assertOk()
+            ->assertJsonPath('news.image_url', $news->image_url)
+            ->assertJsonPath('news.image_asset', $news->image_asset);
     }
 }

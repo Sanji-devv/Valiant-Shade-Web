@@ -1640,6 +1640,8 @@
     "Read Latest Newspaper Issue": "Gazetenin Son Sayısını Oku",
     "No published newspaper issues found.": "Yayımlanmış gazete sayısı bulunamadı.",
     "News order could not be saved.": "Haber sırası kaydedilemedi.",
+    "News could not be saved.": "Haber kaydedilemedi.",
+    "News was saved, but the page could not be refreshed. Please reload the page.": "Haber kaydedildi ancak görünüm güncellenemedi. Lütfen sayfayı yenileyin.",
     "Editorial reaction recorded.": "Editör tepkisi kaydedildi.",
     "Current allowances (SP), pocket money holdings, and vault transfer shortcuts for active adventurers.": "Aktif maceracıların güncel ödenek bakiyeleri (SP), nakit cüzdan varlıkları ve lonca transferleri.",
     "Search character, player or rank...": "Karakter, oyuncu veya rütbe ara...",

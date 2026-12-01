@@ -1046,13 +1046,13 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
             'category' => $validated['category'],
             'badge_color' => $validated['badge_color'] ?? $news->badge_color,
             'category_icon' => $validated['category_icon'] ?? $news->category_icon,
-            'tag' => $validated['tag'] ?? null,
+            'tag' => array_key_exists('tag', $validated) ? $validated['tag'] : $news->tag,
             'tag_icon' => $validated['tag_icon'] ?? $news->tag_icon,
             'date_text' => $validated['date_text'] ?? null,
             'description' => $validated['description'],
             'stats' => $validated['stats'] ?? $news->stats,
-            'button_text' => $validated['button_text'] ?? null,
-            'button_url' => $validated['button_url'] ?? null,
+            'button_text' => array_key_exists('button_text', $validated) ? $validated['button_text'] : $news->button_text,
+            'button_url' => array_key_exists('button_url', $validated) ? $validated['button_url'] : $news->button_url,
             'button_color' => $validated['button_color'] ?? $news->button_color,
             'button_icon' => $validated['button_icon'] ?? $news->button_icon,
             'location_badge' => $validated['location_badge'] ?? null,
@@ -1069,13 +1069,14 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
         if ($autoImageSelected) {
             GazetteNewsImage::assignFromContent($news);
             $news->saveQuietly();
+            app(PublicNewsService::class)->invalidatePublicFeed();
         }
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
                 'message' => __('News updated successfully.'),
-                'news' => $news,
+                'news' => $this->serializeNewsForClient(collect([$news]))->first(),
             ]);
         }
 
