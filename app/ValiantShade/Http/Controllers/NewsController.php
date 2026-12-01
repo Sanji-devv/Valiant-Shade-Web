@@ -9,6 +9,7 @@ use App\ValiantShade\Support\GazetteNewsImage;
 use App\ValiantShade\Support\GazetteSubmissionImageStore;
 use App\ValiantShade\Support\NewsEngagement;
 use App\ValiantShade\Support\GazetteImageUrl;
+use App\ValiantShade\Support\GazetteImageLibrary;
 use App\ValiantShade\Support\NewsStats;
 use Database\Seeders\NewsSeeder;
 use Illuminate\Http\JsonResponse;
@@ -993,6 +994,40 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
         $redirectRoute = str_contains($request->path(), 'guild-news') ? 'valiant-shade.pages-guild-news' : 'valiant-shade.pages-news';
 
         return redirect()->route($redirectRoute)->with('success', __('News added successfully.'));
+    }
+
+    /**
+     * Save a named copy of a news image in the image library.
+     */
+    public function saveImagePreset(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeNewsManagement('update');
+        $news = News::findOrFail($id);
+        $validated = $request->validate([
+            'name' => 'required|string|max:80',
+            'source' => 'nullable|string|max:2048',
+            'custom_image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+        ]);
+        $source = $validated['source'] ?? '';
+        if (! $request->hasFile('custom_image')
+            && $source !== $news->image_url
+            && ! in_array($source, GazetteImageLibrary::paths(), true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'image' => __('Select a saved image or upload an image first.'),
+            ]);
+        }
+
+        $preset = GazetteSubmissionImageStore::savePreset(
+            $source,
+            $request->file('custom_image'),
+            $validated['name'],
+        );
+
+        return response()->json([
+            'success' => true,
+            'preset' => [...$preset, 'url' => asset($preset['path'])],
+            'message' => __('Image added to the ready images.'),
+        ]);
     }
 
     /**

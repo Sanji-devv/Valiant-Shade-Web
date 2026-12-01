@@ -12,7 +12,7 @@ final class GazetteImageLibrary
         $items = is_array(config('gazette.image_library', [])) ? config('gazette.image_library', []) : [];
 
         $known = collect($items)->pluck('path')->flip();
-        foreach (['image', 'title', 'outsource'] as $folder) {
+        foreach (['image', 'title', 'outsource', 'saved'] as $folder) {
             $dir = public_path("static/valiant-shade/assets/img/gazete/{$folder}");
             if (! is_dir($dir)) {
                 continue;
@@ -23,8 +23,11 @@ final class GazetteImageLibrary
                     continue;
                 }
                 $base = pathinfo($fullPath, PATHINFO_FILENAME);
-                $tags = array_values(array_filter(preg_split('/[_\W]+/', $base) ?: []));
-                $label = str_replace('_', ' ', $base);
+                $label = $folder === 'saved' ? preg_replace('/--[a-z0-9]{10}$/', '', $base) : str_replace('_', ' ', $base);
+                $label = $label ?? $base;
+                $tags = array_values(array_filter(
+                    preg_split($folder === 'saved' ? '/[_\W]+/u' : '/[_\W]+/', $folder === 'saved' ? $label : $base) ?: []
+                ));
                 if ($folder === 'outsource') {
                     $label = 'Dış Kaynak · '.$label;
                 }

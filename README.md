@@ -24,6 +24,10 @@ The gods table and profiles are publicly editable. Add domains and subdomains in
 
 Deploy the gods profile-fields migration and ensure the public disk is writable and linked with `php artisan storage:link`. Back up the database and uploaded files before deployment; existing god overrides are preserved.
 
+## News image presets
+
+News editors can save a named copy of a selected or newly uploaded image from the news editing dialog. The original news image is unchanged, and the copy becomes available in the ready-image lists. The `public/static/valiant-shade/assets/img/gazete/saved` directory must be writable and preserved across deployments and included in backups alongside existing news uploads.
+
 ## Feats and character editing
 
 Only administrators can create a character from the Feats and Traits page, assigning it to a selected player. Feat creation, editing and deletion use the corresponding HR permissions; character details require HR update permission. Characters with ranks other than Üye, Kıdemli and Uzman remain visible, with a warning shown only to administrators.

@@ -125,6 +125,7 @@ Route::post('/pages/guild-news', [NewsController::class, 'store'])->name('valian
 Route::post('/pages/news/reset-defaults', [NewsController::class, 'resetDefaults'])->name('valiant-shade.pages-news.reset-defaults');
 Route::post('/pages/guild-news/reset-defaults', [NewsController::class, 'resetDefaults'])->name('valiant-shade.pages-guild-news.reset-defaults');
 Route::post('/pages/news/reorder', [NewsController::class, 'reorder'])->name('valiant-shade.pages-news.reorder');
+Route::post('/pages/news/{id}/image-preset', [NewsController::class, 'saveImagePreset'])->name('valiant-shade.pages-news.image-preset');
 Route::post('/pages/news/{id}', [NewsController::class, 'update'])->name('valiant-shade.pages-news.update');
 Route::post('/pages/guild-news/{id}', [NewsController::class, 'update'])->name('valiant-shade.pages-guild-news.update');
 Route::delete('/pages/news/{id}', [NewsController::class, 'destroy'])->name('valiant-shade.pages-news.destroy');

@@ -1265,6 +1265,15 @@
             <div class="mt-2 d-none" id="newsEditImagePreviewWrap">
               <img id="newsEditImagePreview" alt="{{ __('Cover preview') }}" class="img-fluid rounded border border-white border-opacity-10" style="max-height: 180px;">
             </div>
+            <div class="mt-3 d-none" id="newsImagePresetSaveWrap">
+              <label class="form-label text-white small fw-medium" for="newsImagePresetName">{{ __('Name for ready images') }}</label>
+              <div class="d-flex flex-wrap gap-2">
+                <input type="text" class="form-control flex-grow-1" id="newsImagePresetName" maxlength="80" style="width: 12rem;" placeholder="{{ __('Image name') }}">
+                <button type="button" class="btn btn-outline-warning" id="newsImagePresetSaveBtn">{{ __('Add image to ready images') }}</button>
+              </div>
+              <div class="form-text text-body-secondary">{{ __('Saves a separate copy of the previewed image; the original news image remains unchanged.') }}</div>
+              <div class="small mt-2 d-none" id="newsImagePresetMessage" role="status" aria-live="polite"></div>
+            </div>
           </div>
           <div class="col-md-4">
             <label class="form-label text-white small fw-medium" for="newsEditOrder">{{ __('Sort order') }}</label>
@@ -1350,6 +1359,7 @@
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
   const currentImageLabel = @json(__('Current image'));
   let newsEditPreviewObjectUrl = null;
+  let newsImagePresetSaving = false;
 
   function updateNewsEditImagePreview() {
     const preset = document.getElementById('newsEditImagePreset');
@@ -1393,6 +1403,14 @@
       errorBox.classList.add('d-none');
     }
     delete form.dataset.newsId;
+    document.getElementById('newsImagePresetSaveWrap')?.classList.add('d-none');
+    const presetMessage = document.getElementById('newsImagePresetMessage');
+    if (presetMessage) {
+      presetMessage.textContent = '';
+      presetMessage.classList.add('d-none');
+    }
+    const presetName = document.getElementById('newsImagePresetName');
+    if (presetName) presetName.value = '';
 
     if (isCreate) {
       form.action = newsStoreUrl;
@@ -1415,7 +1433,10 @@
       if (!item) {
         return;
       }
-      if (isManageableNewsItem(item)) form.dataset.newsId = item.id;
+      if (isManageableNewsItem(item)) {
+        form.dataset.newsId = item.id;
+        document.getElementById('newsImagePresetSaveWrap')?.classList.remove('d-none');
+      }
       form.action = `${newsDeleteUrlBase}/${item.id}`;
       form.querySelector('input[name="_method"]')?.remove();
       if (titleEl) titleEl.textContent = @json(__('Edit News'));
@@ -1462,11 +1483,74 @@
   document.addEventListener('change', (event) => {
     if (event.target?.id === 'newsEditCustomImage' || event.target?.id === 'newsEditImagePreset') {
       updateNewsEditImagePreview();
+      document.getElementById('newsImagePresetMessage')?.classList.add('d-none');
     }
   });
 
+  document.getElementById('newsImagePresetName')?.addEventListener('input', () => {
+    document.getElementById('newsImagePresetMessage')?.classList.add('d-none');
+  });
+
   document.getElementById('newsEditModal')?.addEventListener('hide.bs.modal', event => {
-    if (document.getElementById('newsEditSubmitBtn').disabled) event.preventDefault();
+    if (document.getElementById('newsEditSubmitBtn').disabled || newsImagePresetSaving) event.preventDefault();
+  });
+
+  document.getElementById('newsImagePresetSaveBtn')?.addEventListener('click', async function () {
+    const form = document.getElementById('newsEditForm');
+    const name = document.getElementById('newsImagePresetName');
+    const message = document.getElementById('newsImagePresetMessage');
+    const submitBtn = document.getElementById('newsEditSubmitBtn');
+    const preset = document.getElementById('newsEditImagePreset');
+    const file = document.getElementById('newsEditCustomImage').files[0];
+    if (!form.dataset.newsId || newsImagePresetSaving || submitBtn.disabled) return;
+
+    message.classList.remove('d-none', 'text-danger', 'text-success');
+    if (!name.value.trim()) {
+      message.textContent = @json(__('Enter a name for the image.'));
+      message.classList.add('text-danger');
+      name.focus();
+      return;
+    }
+    if (!file && preset.value === '__gazette_auto__') {
+      message.textContent = @json(__('Select a saved image or upload an image first.'));
+      message.classList.add('text-danger');
+      return;
+    }
+
+    const data = new FormData();
+    data.append('_token', form.querySelector('input[name="_token"]').value);
+    data.append('name', name.value.trim());
+    data.append('source', preset.value);
+    if (file) data.append('custom_image', file);
+    newsImagePresetSaving = true;
+    this.disabled = true;
+    submitBtn.disabled = true;
+    message.textContent = '';
+    try {
+      const response = await fetch(`${newsDeleteUrlBase}/${form.dataset.newsId}/image-preset`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: data,
+      });
+      const result = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+      if (!response.ok || !result.success || !result.preset) {
+        throw new Error(Object.values(result.errors || {}).flat().join(' ') || result.message || @json(__('The image could not be added.')));
+      }
+      const option = document.createElement('option');
+      option.value = result.preset.path;
+      option.dataset.imageUrl = result.preset.url;
+      option.textContent = result.preset.label;
+      preset.appendChild(option);
+      message.textContent = result.message;
+      message.classList.add('text-success');
+    } catch (error) {
+      message.textContent = error instanceof TypeError ? @json(__('The image could not be added.')) : (error.message || @json(__('The image could not be added.')));
+      message.classList.add('text-danger');
+    } finally {
+      newsImagePresetSaving = false;
+      this.disabled = false;
+      submitBtn.disabled = false;
+    }
   });
 
   document.getElementById('newsEditForm')?.addEventListener('submit', async function (event) {

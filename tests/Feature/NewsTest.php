@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\News;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -233,6 +236,68 @@ class NewsTest extends TestCase
         $response->assertSee('multipart/form-data', false);
         $preset = 'static/valiant-shade/assets/img/gazete/image/vault.jpg';
         $response->assertSee('value="'.$preset.'" data-image-url="'.asset($preset).'"', false);
+    }
+
+    public function test_news_image_can_be_saved_as_a_named_preset_without_changing_the_original(): void
+    {
+        $this->withoutVite();
+        $originalPublicPath = public_path();
+        $temporaryPublicPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'news-preset-'.Str::random(16);
+        $source = 'static/valiant-shade/assets/img/gazete/outsource/submission.jpg';
+        File::makeDirectory($temporaryPublicPath.DIRECTORY_SEPARATOR.dirname($source), 0755, true);
+        File::copy(
+            $originalPublicPath.DIRECTORY_SEPARATOR.'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
+            $temporaryPublicPath.DIRECTORY_SEPARATOR.$source,
+        );
+        $this->app->usePublicPath($temporaryPublicPath);
+
+        try {
+            $news = News::create([
+                'title' => 'Dış kaynak görseli',
+                'category' => 'Yerel Haberler',
+                'status' => 'published',
+                'description' => 'Görsel testi.',
+                'image_url' => $source,
+                'is_active' => true,
+            ]);
+            $url = route('valiant-shade.pages-news.image-preset', $news->id);
+            $response = $this->actingAs($this->user)->postJson($url, ['name' => 'Han Savaşı', 'source' => $source]);
+            $response->assertOk()->assertJsonPath('preset.label', 'Han Savaşı');
+            $saved = $response->json('preset.path');
+            $this->assertFileExists(public_path($saved));
+            $this->assertSame(file_get_contents(public_path($source)), file_get_contents(public_path($saved)));
+            $this->assertSame($source, $news->fresh()->image_url);
+            $this->assertContains($saved, \App\ValiantShade\Support\GazetteImageLibrary::paths());
+            $this->actingAs($this->user)->get('/valiant-shade/pages/news')
+                ->assertOk()->assertSee('Han Savaşı')->assertSee($saved);
+            $publicPage = $this->get(route('web.newspaper'))->assertOk();
+            $this->assertSame('Han Savaşı', $publicPage->viewData('gazetteImagePresets')[$saved]);
+            $second = $this->actingAs($this->user)->postJson($url, ['name' => 'Han Savaşı', 'source' => $source]);
+            $second->assertOk();
+            $this->assertNotSame($saved, $second->json('preset.path'));
+            $this->assertFileExists(public_path($saved));
+
+            $uploaded = new UploadedFile(public_path($source), 'new.jpg', 'image/jpeg', null, true);
+            $this->actingAs($this->user)->postJson($url, [
+                'name' => 'Yeni resim',
+                'source' => '__gazette_auto__',
+                'custom_image' => $uploaded,
+            ])->assertOk()->assertJsonPath('preset.label', 'Yeni resim');
+
+            $this->actingAs($this->user)->postJson($url, ['name' => '../escape', 'source' => $source])
+                ->assertUnprocessable()->assertJsonValidationErrors('name');
+            $this->actingAs($this->user)->postJson($url, ['name' => 'Görsel', 'source' => '../../.env'])
+                ->assertUnprocessable()->assertJsonValidationErrors('image');
+            $news->update(['image_url' => 'https://example.test/image.jpg']);
+            $this->actingAs($this->user)->postJson($url, ['name' => 'Görsel', 'source' => $news->image_url])
+                ->assertUnprocessable()->assertJsonValidationErrors('image');
+
+            $member = User::factory()->create(['role' => 'PLAYER']);
+            $this->actingAs($member)->postJson($url, ['name' => 'Görsel', 'source' => $source])->assertForbidden();
+        } finally {
+            $this->app->usePublicPath($originalPublicPath);
+            File::deleteDirectory($temporaryPublicPath);
+        }
     }
 
     public function test_edit_returns_updated_news_for_in_place_refresh_and_preserves_unedited_fields(): void
