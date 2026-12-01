@@ -1253,7 +1253,7 @@
               @endphp
               <option value="__gazette_auto__" selected>{{ __('Automatic from title and summary') }}</option>
               @foreach ($gazetteImagePresets as $preset => $presetLabel)
-              <option value="{{ $preset }}">{{ $presetLabel }}</option>
+              <option value="{{ $preset }}" data-image-url="{{ asset($preset) }}">{{ $presetLabel }}</option>
               @endforeach
             </select>
           </div>
@@ -1347,6 +1347,30 @@
   const newsStoreUrl = @json(route('valiant-shade.pages-news.store'));
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
   const currentImageLabel = @json(__('Current image'));
+  let newsEditPreviewObjectUrl = null;
+
+  function updateNewsEditImagePreview() {
+    const preset = document.getElementById('newsEditImagePreset');
+    const file = document.getElementById('newsEditCustomImage')?.files?.[0];
+    const previewWrap = document.getElementById('newsEditImagePreviewWrap');
+    const previewImg = document.getElementById('newsEditImagePreview');
+    if (!previewWrap || !previewImg) return;
+
+    if (newsEditPreviewObjectUrl) {
+      URL.revokeObjectURL(newsEditPreviewObjectUrl);
+      newsEditPreviewObjectUrl = null;
+    }
+
+    if (file) newsEditPreviewObjectUrl = URL.createObjectURL(file);
+    const src = newsEditPreviewObjectUrl || preset?.selectedOptions[0]?.dataset.imageUrl;
+    if (src) {
+      previewImg.src = src;
+      previewWrap.classList.remove('d-none');
+    } else {
+      previewImg.removeAttribute('src');
+      previewWrap.classList.add('d-none');
+    }
+  }
 
   function isManageableNewsItem(item) {
     return Boolean(item && item.is_database);
@@ -1375,12 +1399,9 @@
         preset.querySelectorAll('option[data-current="1"]').forEach(o => o.remove());
         preset.value = preset.options[0]?.value;
       }
-      const previewWrap = document.getElementById('newsEditImagePreviewWrap');
-      const previewImg = document.getElementById('newsEditImagePreview');
-      if (previewWrap) previewWrap.classList.add('d-none');
-      if (previewImg) previewImg.removeAttribute('src');
       const fileInput = document.getElementById('newsEditCustomImage');
       if (fileInput) fileInput.value = '';
+      updateNewsEditImagePreview();
     } else {
       const item = masterNewsStore.find(n => Number(n.id) === Number(newsId));
       if (!item) {
@@ -1398,25 +1419,24 @@
       document.getElementById('newsEditOrder').value = item.order ?? '';
       document.getElementById('newsEditIsActive').checked = item.is_active !== false && item.is_active !== 0;
       const preset = document.getElementById('newsEditImagePreset');
-      const previewWrap = document.getElementById('newsEditImagePreviewWrap');
-      const previewImg = document.getElementById('newsEditImagePreview');
       const fileInput = document.getElementById('newsEditCustomImage');
 
       if (preset) {
         preset.querySelectorAll('option[data-current="1"]').forEach(o => o.remove());
+        preset.value = '__gazette_auto__';
       }
       if (fileInput) fileInput.value = '';
-      if (previewWrap) previewWrap.classList.add('d-none');
-      if (previewImg) previewImg.removeAttribute('src');
 
       if (preset && item.image_url) {
         const match = Array.from(preset.options).find(o => o.value === item.image_url);
         if (match) {
+          match.dataset.imageUrl = item.image_asset || match.dataset.imageUrl;
           preset.value = item.image_url;
         } else {
           const opt = document.createElement('option');
           opt.value = item.image_url;
           opt.dataset.current = '1';
+          opt.dataset.imageUrl = item.image_asset || '';
           const filename = String(item.image_url).split('/').pop() || item.image_url;
           opt.textContent = `${currentImageLabel}: ${filename}`;
           preset.insertBefore(opt, preset.firstChild);
@@ -1424,38 +1444,16 @@
         }
       }
 
-      if (previewImg && item.image_asset) {
-        previewImg.src = item.image_asset;
-        if (previewWrap) previewWrap.classList.remove('d-none');
-      }
+      updateNewsEditImagePreview();
     }
 
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
   };
 
   document.addEventListener('change', (event) => {
-    const input = event.target;
-    if (!input || input.id !== 'newsEditCustomImage') {
-      return;
+    if (event.target?.id === 'newsEditCustomImage' || event.target?.id === 'newsEditImagePreset') {
+      updateNewsEditImagePreview();
     }
-
-    const previewWrap = document.getElementById('newsEditImagePreviewWrap');
-    const previewImg = document.getElementById('newsEditImagePreview');
-    if (!previewWrap || !previewImg) {
-      return;
-    }
-
-    const file = input.files && input.files[0];
-    if (!file) {
-      previewImg.removeAttribute('src');
-      previewWrap.classList.add('d-none');
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    previewImg.src = url;
-    previewWrap.classList.remove('d-none');
-    previewImg.onload = () => URL.revokeObjectURL(url);
   });
 
   function submitNewsDelete(newsId) {

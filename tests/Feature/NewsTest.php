@@ -231,6 +231,8 @@ class NewsTest extends TestCase
         $response->assertOk();
         $response->assertSee('name="custom_image"', false);
         $response->assertSee('multipart/form-data', false);
+        $preset = 'static/valiant-shade/assets/img/gazete/image/vault.jpg';
+        $response->assertSee('value="'.$preset.'" data-image-url="'.asset($preset).'"', false);
     }
 
     public function test_can_set_cover_image_back_to_auto_on_update(): void
