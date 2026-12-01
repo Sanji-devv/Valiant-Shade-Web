@@ -179,9 +179,9 @@ class NpcRosterDemoSeeder extends Seeder
 
     private function copyDemoPortrait(string $sourceFile, string $first, string $last): string
     {
-        $source = public_path('static/valiant-shade/assets/img/news/'.$sourceFile);
+        $source = public_path('static/valiant-shade/assets/img/gazete/image/'.$sourceFile);
         if (! File::isFile($source)) {
-            return 'static/valiant-shade/assets/img/news/'.$sourceFile;
+            return 'static/valiant-shade/assets/img/gazete/image/'.$sourceFile;
         }
 
         $slug = Str::slug($first.'_'.$last) ?: 'npc';

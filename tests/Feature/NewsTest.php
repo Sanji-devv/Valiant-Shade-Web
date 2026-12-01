@@ -24,6 +24,25 @@ class NewsTest extends TestCase
         ]);
     }
 
+    public function test_newspaper_submission_picker_includes_project_news_categories(): void
+    {
+        $picker = view('web.partials.news-type-picker', ['noDefault' => true])->render();
+
+        foreach ([
+            'royal_news' => 'Kraliyet Haberleri',
+            'guild_news' => 'Lonca Haberleri',
+            'local_news' => 'Yerel Haberler',
+            'gossip_whispers' => 'Söylentiler ve dedikodular',
+            'expedition_reports' => 'Sefer ve görevler',
+            'death_memorial' => 'Ölüm ve anma',
+            'assassination_treason' => 'Suikast ve İhanet',
+            'mystery_prophecy' => 'Gizem ve Kehanet',
+        ] as $type => $label) {
+            $this->assertStringContainsString('data-type="'.$type.'"', $picker);
+            $this->assertStringContainsString($label, $picker);
+        }
+    }
+
     public function test_news_page_is_accessible(): void
     {
         $response = $this->actingAs($this->user)->get('/valiant-shade/pages/news');
@@ -58,7 +77,7 @@ class NewsTest extends TestCase
             'tag_icon' => 'icon-base ti tabler-shield-heart',
             'date_text' => 'Bugün',
             'description' => 'Loncamızın cesur savaşçıları şan ve şerefle anıldı.',
-            'image_preset' => 'static/valiant-shade/assets/img/news/guild_heroes_funeral.jpg',
+            'image_preset' => 'static/valiant-shade/assets/img/gazete/image/heroes_funeral.jpg',
             'button_text' => 'Taziye Defteri',
             'button_url' => '/valiant-shade/pages/news',
             'button_color' => 'secondary',
@@ -88,7 +107,7 @@ class NewsTest extends TestCase
             'category' => 'Lonca Haberi',
             'status' => 'published',
             'description' => 'Bu haber kartında düzenle ve sil kontrolleri görünmelidir.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 
@@ -106,7 +125,7 @@ class NewsTest extends TestCase
             'category' => 'Lonca Haberi',
             'status' => 'published',
             'description' => 'Sıralama testi.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ];
         $first = News::create([...$attributes, 'title' => 'İlk haber']);
@@ -128,7 +147,7 @@ class NewsTest extends TestCase
             'category' => 'Lonca Haberi',
             'status' => 'published',
             'description' => 'Editör tepkisi testi.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 
@@ -146,7 +165,7 @@ class NewsTest extends TestCase
             'category' => 'Lonca Söylentisi',
             'status' => 'pending',
             'description' => 'Bekleyen haber gönderileri yalnızca yönetici için yayınla düğmesi göstermelidir.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
             'is_active' => false,
         ]);
         $publishUrl = route('valiant-shade.pages-news.approve', $pending->id);
@@ -170,7 +189,7 @@ class NewsTest extends TestCase
             'category' => 'Lonca Söylentisi',
             'status' => 'pending',
             'description' => 'Arşiv okuma izni yayın onaylama yetkisi vermemelidir.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
             'is_active' => false,
         ]);
         $member = User::factory()->create(['role' => 'PLAYER']);
@@ -194,7 +213,7 @@ class NewsTest extends TestCase
             'category' => 'Büyük Sefer',
             'badge_color' => 'success',
             'description' => 'Kadim harabeler fethedildi.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_heroes_funeral.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/image/heroes_funeral.jpg',
             'is_active' => true,
         ]);
 
@@ -218,9 +237,8 @@ class NewsTest extends TestCase
     {
         config()->set('gazette.title_image_map', []);
         config()->set('gazette.image_library', []);
-        config()->set('gazette.pf1_image_library', []);
         config()->set('gazette.default_news_images', [
-            'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
         ]);
 
         $news = News::create([
@@ -228,7 +246,7 @@ class NewsTest extends TestCase
             'category' => 'Old category',
             'status' => 'published',
             'description' => 'Old description',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
             'is_active' => true,
         ]);
 

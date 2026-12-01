@@ -2026,7 +2026,7 @@ class GazetteIssueService
             $author = 'Lağımdan Sesler Muhabiri';
         }
 
-        $image = $imageUrl ?? 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg';
+        $image = $imageUrl ?? 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg';
 
         $news = News::create([
             'title' => $data['title'],

@@ -4,6 +4,7 @@ namespace App\ValiantShade\Http\Controllers;
 
 use App\Models\News;
 use App\ValiantShade\Http\Controllers\Controller;
+use App\ValiantShade\Support\GazetteSubmissionImageStore;
 use Database\Seeders\NewsSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -22,63 +23,63 @@ class GuildNewsController extends Controller
         $presets = [
             [
                 'name' => 'Ejderha Zirvesi & Antik Harabeler',
-                'path' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_dragon_quest.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg'),
             ],
             [
                 'name' => 'Lonca Hazinesi & Mahzen',
-                'path' => 'static/valiant-shade/assets/img/news/guild_treasury_vault.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_treasury_vault.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/vault.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/vault.jpg'),
             ],
             [
                 'name' => 'Gölge Diyarı & Obsidyen Hisar',
-                'path' => 'static/valiant-shade/assets/img/news/guild_shadow_realm.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_shadow_realm.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/shadow_realm.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/shadow_realm.jpg'),
             ],
             [
                 'name' => 'Lonca Meclisi & Büyük Salon',
-                'path' => 'static/valiant-shade/assets/img/news/guild_hall_council.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_hall_council.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/guild_council.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/guild_council.jpg'),
             ],
             [
                 'name' => 'Kadim Kütüphane & Büyü Kulesi',
-                'path' => 'static/valiant-shade/assets/img/news/guild_arcane_academy.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_arcane_academy.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/title/arcane_academy.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/title/arcane_academy.jpg'),
             ],
             [
                 'name' => 'Büyük Arena & Lonca Turnuvası',
-                'path' => 'static/valiant-shade/assets/img/news/guild_arena_tournament.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_arena_tournament.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/arena_tournament.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/arena_tournament.jpg'),
             ],
             [
                 'name' => 'Kutsal Ocak & Demirci Atölyesi',
-                'path' => 'static/valiant-shade/assets/img/news/guild_forge_armory.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_forge_armory.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/forge_armory.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/forge_armory.jpg'),
             ],
             [
                 'name' => 'Kadim Dehlizler & Yeraltı Zindanı',
-                'path' => 'static/valiant-shade/assets/img/news/guild_dungeon_crypt.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_dungeon_crypt.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/dungeon.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/dungeon.jpg'),
             ],
             [
                 'name' => 'Mistik Koruluk & Fısıldayan Orman',
-                'path' => 'static/valiant-shade/assets/img/news/guild_mystic_forest.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_mystic_forest.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/title/mystic_forest.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/title/mystic_forest.jpg'),
             ],
             [
                 'name' => 'Fırtına Limanı & Deniz Seferi',
-                'path' => 'static/valiant-shade/assets/img/news/guild_port_expedition.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_port_expedition.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/port_expedition.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/port_expedition.jpg'),
             ],
             [
                 'name' => 'Kutsal Mabet & Işık Sunağı',
-                'path' => 'static/valiant-shade/assets/img/news/guild_celestial_sanctuary.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_celestial_sanctuary.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/title/gods.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/title/gods.jpg'),
             ],
             [
                 'name' => 'Cenaze & Ölmüş Maceracıları Uğurlama',
-                'path' => 'static/valiant-shade/assets/img/news/guild_heroes_funeral.jpg',
-                'url' => asset('static/valiant-shade/assets/img/news/guild_heroes_funeral.jpg'),
+                'path' => 'static/valiant-shade/assets/img/gazete/image/heroes_funeral.jpg',
+                'url' => asset('static/valiant-shade/assets/img/gazete/image/heroes_funeral.jpg'),
             ],
         ];
 
@@ -156,16 +157,9 @@ class GuildNewsController extends Controller
         ]);
 
         // Handle image
-        $imageUrl = 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg';
+        $imageUrl = 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg';
         if ($request->hasFile('custom_image')) {
-            $file = $request->file('custom_image');
-            $filename = 'news_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $destination = public_path('static/valiant-shade/assets/img/news');
-            if (!file_exists($destination)) {
-                mkdir($destination, 0755, true);
-            }
-            $file->move($destination, $filename);
-            $imageUrl = 'static/valiant-shade/assets/img/news/' . $filename;
+            $imageUrl = GazetteSubmissionImageStore::store($request->file('custom_image'), 'guild-news');
         } elseif (!empty($request->image_preset)) {
             $imageUrl = $request->image_preset;
         }
@@ -238,14 +232,7 @@ class GuildNewsController extends Controller
         // Handle image update if provided
         $imageUrl = $news->image_url;
         if ($request->hasFile('custom_image')) {
-            $file = $request->file('custom_image');
-            $filename = 'news_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $destination = public_path('static/valiant-shade/assets/img/news');
-            if (!file_exists($destination)) {
-                mkdir($destination, 0755, true);
-            }
-            $file->move($destination, $filename);
-            $imageUrl = 'static/valiant-shade/assets/img/news/' . $filename;
+            $imageUrl = GazetteSubmissionImageStore::store($request->file('custom_image'), 'guild-news');
         } elseif (!empty($request->image_preset)) {
             $imageUrl = $request->image_preset;
         }

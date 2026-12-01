@@ -40,7 +40,7 @@ class GuildNewsTest extends TestCase
             'tag_icon' => 'icon-base ti tabler-sparkles',
             'date_text' => 'Yeni',
             'description' => 'Test ekibi harabeleri başarıyla temizledi.',
-            'image_preset' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_preset' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'button_text' => 'Göz At',
             'button_url' => '/valiant-shade/pages/inventory',
             'button_color' => 'success',
@@ -70,7 +70,7 @@ class GuildNewsTest extends TestCase
             'category' => 'Duyuru',
             'badge_color' => 'primary',
             'description' => 'Eski açıklama',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'order' => 1,
             'is_active' => true,
         ]);
@@ -81,7 +81,7 @@ class GuildNewsTest extends TestCase
             'badge_color' => 'danger',
             'category_icon' => 'icon-base ti tabler-flame',
             'description' => 'Güncellenmiş yeni açıklama',
-            'image_preset' => 'static/valiant-shade/assets/img/news/guild_shadow_realm.jpg',
+            'image_preset' => 'static/valiant-shade/assets/img/gazete/image/shadow_realm.jpg',
             'button_color' => 'danger',
             'order' => 2,
             'is_active' => 1,
@@ -104,7 +104,7 @@ class GuildNewsTest extends TestCase
             'category' => 'Test',
             'badge_color' => 'info',
             'description' => 'Test',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 
@@ -125,7 +125,7 @@ class GuildNewsTest extends TestCase
             'category' => 'Test',
             'badge_color' => 'secondary',
             'description' => 'Silinecek',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
         ]);
 
         $response = $this->actingAs($this->user)->deleteJson("/valiant-shade/pages/guild-news/{$news->id}");
@@ -144,7 +144,7 @@ class GuildNewsTest extends TestCase
             'category' => 'Zafer',
             'badge_color' => 'warning',
             'description' => 'Manşet açıklama',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 

@@ -76,8 +76,8 @@ final class GazetteNewsImage
         }
 
         $generic = [
-            'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
-            'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
+            'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
         ];
 
         if (in_array($path, $generic, true)) {
@@ -102,7 +102,7 @@ final class GazetteNewsImage
         if (NewsPublication::isGnome($news)) {
             $mirang = ltrim(str_replace('\\', '/', (string) config(
                 'gazette.publications.gnome_ciglisi.icon',
-                'static/valiant-shade/assets/img/gazette/gnome-mirang.jpg',
+                'static/valiant-shade/assets/img/gazete/icon/mirang.jpg',
             )), '/');
 
             return $path !== $mirang;

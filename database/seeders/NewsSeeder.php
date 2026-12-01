@@ -19,7 +19,7 @@ class NewsSeeder extends Seeder
                 'tag_icon' => 'icon-base ti tabler-sparkles',
                 'date_text' => 'Bugün, 04:30',
                 'description' => "Kıdemli keşif birliğimiz Kadim Ejderha Ignis'i dize getirerek kutsal kalıntıları kurtardı. Mahzene aktarılan efsanevi ganimetler ve sefer tecrübesi lonca kütüğüne işlendi.",
-                'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+                'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
                 'stats' => [
                     ['label' => 'Kazanılan Tecrübe', 'value' => '+12.5k XP', 'color' => 'text-warning'],
                     ['label' => 'Efsanevi Eşya', 'value' => '3 Kalıntı', 'color' => 'text-info'],
@@ -43,7 +43,7 @@ class NewsSeeder extends Seeder
                 'tag_icon' => 'icon-base ti tabler-building-bank',
                 'date_text' => 'Aylık Dönem',
                 'description' => 'Kraliyet sözleşmelerinden ve koruma anlaşmalarından elde edilen 45.000 Altın (GP) mahzene aktarıldı. Aktif korucular, büyücüler ve şampiyonlar için rütbe payları hazır.',
-                'image_url' => 'static/valiant-shade/assets/img/news/guild_treasury_vault.jpg',
+                'image_url' => 'static/valiant-shade/assets/img/gazete/image/vault.jpg',
                 'stats' => [
                     ['label' => 'Lonca Kasası', 'value' => '45,000 GP', 'color' => 'text-warning'],
                     ['label' => 'Maaş Dağıtımı', 'value' => '28 Üye', 'color' => 'text-info'],
@@ -67,7 +67,7 @@ class NewsSeeder extends Seeder
                 'tag_icon' => 'icon-base ti tabler-swords',
                 'date_text' => 'Yüksek Tehlike',
                 'description' => 'Obsidyen Hisar kapılarındaki boyutsal yarıklar tespit edildi. Seviye 12+ tüm savaşçılar, korucular ve mistikler Lonca Meclisi tarafından göreve çağrılmaktadır.',
-                'image_url' => 'static/valiant-shade/assets/img/news/guild_shadow_realm.jpg',
+                'image_url' => 'static/valiant-shade/assets/img/gazete/image/shadow_realm.jpg',
                 'stats' => [
                     ['label' => 'Zorluk Derecesi', 'value' => 'CR 14+', 'color' => 'text-danger'],
                     ['label' => 'Ekip Kontenjanı', 'value' => '4/6 Kişi', 'color' => 'text-warning'],
@@ -91,7 +91,7 @@ class NewsSeeder extends Seeder
                 'tag_icon' => 'icon-base ti tabler-coffin',
                 'date_text' => 'Bu Akşam, Gün Batımı',
                 'description' => 'Derin zindanlarda ve kadim dehlizlerde loncamız uğruna can veren cesur yoldaşlarımız için Uçurum Mezarlığı’nda meşaleli uğurlama töreni düzenlenecektir. Kahramanların adları sonsuza dek yaşayacak.',
-                'image_url' => 'static/valiant-shade/assets/img/news/guild_heroes_funeral.jpg',
+                'image_url' => 'static/valiant-shade/assets/img/gazete/image/heroes_funeral.jpg',
                 'stats' => [
                     ['label' => 'Anılan Yoldaşlar', 'value' => '5 Kahraman', 'color' => 'text-warning'],
                     ['label' => 'Onur Derecesi', 'value' => 'Ebedi Şeref', 'color' => 'text-info'],

@@ -22,5 +22,5 @@ return [
     'title' => 'NPC',
     'motto' => 'Kim kimdir, nerede durur, hangi unvanı taşır.',
     'tagline' => 'Alem genelinden yüzler, unvanlar ve kayıt kütükleri. Giriş yapmadan okuyun, NPC gönderin.',
-    'crest' => 'static/valiant-shade/assets/img/news/guild_hall_council.jpg',
+    'crest' => 'static/valiant-shade/assets/img/gazete/title/npc.jpg',
 ];

@@ -6,7 +6,9 @@ use App\Models\News;
 use App\ValiantShade\Services\GazetteIssueService;
 use App\ValiantShade\Services\PublicNewsService;
 use App\ValiantShade\Support\GazetteNewsImage;
+use App\ValiantShade\Support\GazetteSubmissionImageStore;
 use App\ValiantShade\Support\NewsEngagement;
+use App\ValiantShade\Support\GazetteImageUrl;
 use App\ValiantShade\Support\NewsStats;
 use Database\Seeders\NewsSeeder;
 use Illuminate\Http\JsonResponse;
@@ -41,7 +43,7 @@ class NewsController extends Controller
                     'date_text' => 'Bugün 04:15',
                     'published_date' => '01 Ekim 2026, 04:15',
                     'read_time' => '4 dk okuma',
-                    'image_file' => 'guild_fallen_memorial.jpg',
+                    'image_file' => 'image/fallen_memorial.jpg',
                     'location_badge' => 'Gölge Dehlizleri - 3. Mühürlü Kat',
                     'author' => 'Lonca Başkâtibi Eldrin',
                     'author_role' => 'Yüksek Divan Kıdemli Yazmanı',
@@ -81,7 +83,7 @@ Lonca Ustası Lord Gerald fermanıyla: Valiant Shade bayrakları yarıya indiril
                     'date_text' => 'Dün Gece Yarısı',
                     'published_date' => '30 Eylül 2026, 23:45',
                     'read_time' => '3 dk okuma',
-                    'image_file' => 'guild_tavern_whispers.jpg',
+                    'image_file' => 'title/whispers.jpg',
                     'location_badge' => 'Kızıl Han - Arka Loca No: 4',
                     'author' => 'Meyhaneci Barnaby',
                     'author_role' => 'Kızıl Han Baş İşletmecisi & Şehir Gözcüsü',
@@ -121,7 +123,7 @@ Lonca Divanı iddiaları henüz resmi olarak doğrulamasa da, Lonca Hazinedarı'
                     'date_text' => '12 saat önce',
                     'published_date' => '01 Ekim 2026, 10:30',
                     'read_time' => '3 dk okuma',
-                    'image_file' => 'guild_shadow_conspiracy.jpg',
+                    'image_file' => 'image/shadow_conspiracy.jpg',
                     'location_badge' => 'Hazine Kulesi - Muhafız Avlusu',
                     'author' => 'Muhafız Yüzbaşısı Torin',
                     'author_role' => 'Kale Güvenliği ve Asayiş Şefi',
@@ -161,7 +163,7 @@ Muhafız Yüzbaşısı Torin kalede kırmızı alarm ilan etti; Hazine Kulesi'ne
                     'date_text' => '2 Gün Önce',
                     'published_date' => '29 Eylül 2026, 14:00',
                     'read_time' => '3 dk okuma',
-                    'image_file' => 'guild_heroes_funeral.jpg',
+                    'image_file' => 'image/heroes_funeral.jpg',
                     'location_badge' => 'Gök Tapınağı & Şehitler Meydanı',
                     'author' => 'Yüksek Patrik Aurelius',
                     'author_role' => 'Güneş Şapeli Baş Rahibi',
@@ -199,7 +201,7 @@ Lyra'nın vasiyeti üzerine lonca kütüphanesine bağışladığı kadim büyü
                     'date_text' => 'Dün 18:40',
                     'published_date' => '30 Eylül 2026, 18:40',
                     'read_time' => '2 dk okuma',
-                    'image_file' => 'guild_arcane_academy.jpg',
+                    'image_file' => 'title/arcane_academy.jpg',
                     'location_badge' => 'Aşağı Şehir Simyacılar Çıkmazı',
                     'author' => 'Usta Simyacı Althea',
                     'author_role' => 'Lonca Teftiş Heyeti Temsilcisi',
@@ -237,7 +239,7 @@ Lonca Teftiş Heyeti, Aşağı Şehir'deki üç simya atölyesine gece baskını
                     'date_text' => '3 Gün Önce',
                     'published_date' => '28 Eylül 2026, 11:00',
                     'read_time' => '3 dk okuma',
-                    'image_file' => 'guild_dragon_quest.jpg',
+                    'image_file' => 'title/dragon_quest.jpg',
                     'location_badge' => 'Ejderha Zirvesi Harabeleri',
                     'author' => 'General Ragnor',
                     'author_role' => '1. Saldırı Lejyonu Başkomutanı',
@@ -275,7 +277,7 @@ Zafer kutlamaları bu akşam Lonca Meclis Salonu'nda fıçıların patlatılmas�
                     'date_text' => '4 Gün Önce',
                     'published_date' => '27 Eylül 2026, 16:30',
                     'read_time' => '2 dk okuma',
-                    'image_file' => 'guild_hall_council.jpg',
+                    'image_file' => 'image/guild_council.jpg',
                     'location_badge' => 'Valiant Shade Yüksek Divan Salonu',
                     'author' => 'Şansölye Valen',
                     'author_role' => 'Yüksek Adalet ve Divan Başkanı',
@@ -317,7 +319,7 @@ Tüm lonca paralı askerleri ve serbest kılıçlar bu fermandan yararlanabilir.
                     'date_text' => '5 Gün Önce',
                     'published_date' => '26 Eylül 2026, 03:00',
                     'read_time' => '3 dk okuma',
-                    'image_file' => 'guild_shadow_realm.jpg',
+                    'image_file' => 'image/shadow_realm.jpg',
                     'location_badge' => 'Yasak Gölge Vadisi Sınırı',
                     'author' => 'Kahin Morvath',
                     'author_role' => 'Yıldız Gözlemevi Baş Astroloğu',
@@ -359,7 +361,7 @@ Lonca Ustası, bölgeye deneyimli izci birlikleri gönderilmesi ve sınır karak
                     'date_text' => 'Today 04:15',
                     'published_date' => '01 October 2026, 04:15',
                     'read_time' => '4 min read',
-                    'image_file' => 'guild_fallen_memorial.jpg',
+                    'image_file' => 'image/fallen_memorial.jpg',
                     'location_badge' => 'Shadow Dungeons - 3rd Sealed Tier',
                     'author' => 'Head Scribe Eldrin',
                     'author_role' => 'Senior Clerk of the High Council',
@@ -399,7 +401,7 @@ By decree of Guild Master Lord Gerald: Valiant Shade banners are lowered to half
                     'date_text' => 'Last Night',
                     'published_date' => '30 September 2026, 23:45',
                     'read_time' => '3 min read',
-                    'image_file' => 'guild_tavern_whispers.jpg',
+                    'image_file' => 'title/whispers.jpg',
                     'location_badge' => 'Red Tavern - Back Booth No: 4',
                     'author' => 'Tavern Keeper Barnaby',
                     'author_role' => 'Head Operator of Red Tavern & City Watcher',
@@ -439,7 +441,7 @@ While the High Council has not confirmed the rumors, whispers link this meeting 
                     'date_text' => '12 hours ago',
                     'published_date' => '01 October 2026, 10:30',
                     'read_time' => '3 min read',
-                    'image_file' => 'guild_shadow_conspiracy.jpg',
+                    'image_file' => 'image/shadow_conspiracy.jpg',
                     'location_badge' => 'Treasury Tower - Guard Courtyard',
                     'author' => 'Guard Captain Torin',
                     'author_role' => 'Chief of Castle Security & Peacekeeping',
@@ -479,7 +481,7 @@ Captain Torin placed the castle on red alert, restricting access to the Treasury
                     'date_text' => '2 Days Ago',
                     'published_date' => '29 September 2026, 14:00',
                     'read_time' => '3 min read',
-                    'image_file' => 'guild_heroes_funeral.jpg',
+                    'image_file' => 'image/heroes_funeral.jpg',
                     'location_badge' => 'Sky Temple & Martyrs Square',
                     'author' => 'High Patriarch Aurelius',
                     'author_role' => 'High Priest of Sun Chapel',
@@ -515,7 +517,7 @@ In a solemn procession from the Sky Temple to Martyrs Square, 12 senior paladins
                     'date_text' => 'Yesterday 18:40',
                     'published_date' => '30 September 2026, 18:40',
                     'read_time' => '2 min read',
-                    'image_file' => 'guild_arcane_academy.jpg',
+                    'image_file' => 'title/arcane_academy.jpg',
                     'location_badge' => 'Lower City Alchemists Alley',
                     'author' => 'Master Alchemist Althea',
                     'author_role' => 'Guild Inspection Representative',
@@ -551,7 +553,7 @@ Inspectors raided three Lower City ateliers, confiscating hundreds of counter-ma
                     'date_text' => '3 Days Ago',
                     'published_date' => '28 September 2026, 11:00',
                     'read_time' => '3 min read',
-                    'image_file' => 'guild_dragon_quest.jpg',
+                    'image_file' => 'title/dragon_quest.jpg',
                     'location_badge' => 'Dragon Peak Ruins',
                     'author' => 'General Ragnor',
                     'author_role' => 'Commander-in-Chief of 1st Assault Legion',
@@ -587,7 +589,7 @@ General Ragnor dealt the final blow. Recovered treasures include 14,500 ancient 
                     'date_text' => '4 Days Ago',
                     'published_date' => '27 September 2026, 16:30',
                     'read_time' => '2 min read',
-                    'image_file' => 'guild_hall_council.jpg',
+                    'image_file' => 'image/guild_council.jpg',
                     'location_badge' => 'Valiant Shade High Council Chamber',
                     'author' => 'Chancellor Valen',
                     'author_role' => 'President of High Justice & Council',
@@ -629,7 +631,7 @@ All free blades and guild mercenaries are eligible.",
                     'date_text' => '5 Days Ago',
                     'published_date' => '26 September 2026, 03:00',
                     'read_time' => '3 min read',
-                    'image_file' => 'guild_shadow_realm.jpg',
+                    'image_file' => 'image/shadow_realm.jpg',
                     'location_badge' => 'Forbidden Shadow Valley Border',
                     'author' => 'Prophet Morvath',
                     'author_role' => 'Chief Astrologer of Star Observatory',
@@ -658,9 +660,9 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
         }
 
         return collect($rawNews)->map(function ($item) {
-            $imageFile = $item['image_file'] ?? 'guild_dragon_quest.jpg';
-            $item['image_url'] = 'static/valiant-shade/assets/img/news/'.$imageFile;
-            $item['image_asset'] = asset($item['image_url']);
+            $imageFile = $item['image_file'] ?? 'title/dragon_quest.jpg';
+            $item['image_url'] = 'static/valiant-shade/assets/img/gazete/'.$imageFile;
+            $item['image_asset'] = GazetteImageUrl::resolve($item['image_url']);
 
             return (object) $item;
         });
@@ -842,7 +844,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
 
             $row = (array) $item;
             if (! isset($row['image_asset']) && ! empty($row['image_url'])) {
-                $row['image_asset'] = asset(ltrim((string) $row['image_url'], '/'));
+                $row['image_asset'] = GazetteImageUrl::resolve((string) $row['image_url']);
             }
             $row['is_database'] = in_array((int) ($row['id'] ?? 0), $databaseIds, true);
             $row['gazette_slot_kind'] = NewsStats::gazetteSlotKind(is_array($row['stats'] ?? null) ? $row['stats'] : null);
@@ -949,16 +951,9 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
         $autoImage = ! $request->hasFile('custom_image')
             && (empty($request->image_preset) || $request->image_preset === '__gazette_auto__');
         $imageUrl = $validated['image_url']
-            ?? ($autoImage ? 'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg' : ($validated['image_preset'] ?? 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg'));
+            ?? ($autoImage ? 'static/valiant-shade/assets/img/gazete/title/whispers.jpg' : ($validated['image_preset'] ?? 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg'));
         if ($request->hasFile('custom_image')) {
-            $file = $request->file('custom_image');
-            $filename = 'news_'.time().'_'.uniqid().'.'.$file->getClientOriginalExtension();
-            $destination = public_path('static/valiant-shade/assets/img/news');
-            if (! file_exists($destination)) {
-                mkdir($destination, 0755, true);
-            }
-            $file->move($destination, $filename);
-            $imageUrl = 'static/valiant-shade/assets/img/news/'.$filename;
+            $imageUrl = GazetteSubmissionImageStore::store($request->file('custom_image'), 'news');
         }
 
         $news = News::create([
@@ -1007,7 +1002,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
     {
         $this->authorizeNewsManagement('update');
 
-        $news = News::findOrFail($id);
+        $news = $this->resolveOrMaterializeNews($id);
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
@@ -1039,14 +1034,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
 
         $imageUrl = $news->image_url;
         if ($request->hasFile('custom_image')) {
-            $file = $request->file('custom_image');
-            $filename = 'news_'.time().'_'.uniqid().'.'.$file->getClientOriginalExtension();
-            $destination = public_path('static/valiant-shade/assets/img/news');
-            if (! file_exists($destination)) {
-                mkdir($destination, 0755, true);
-            }
-            $file->move($destination, $filename);
-            $imageUrl = 'static/valiant-shade/assets/img/news/'.$filename;
+            $imageUrl = GazetteSubmissionImageStore::store($request->file('custom_image'), 'news');
         } elseif (! empty($validated['image_preset']) && $validated['image_preset'] !== '__gazette_auto__') {
             $imageUrl = $validated['image_preset'];
         } elseif (! empty($validated['image_url'])) {
@@ -1129,7 +1117,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
     {
         $this->authorizeNewsManagement('delete');
 
-        $news = News::findOrFail($id);
+        $news = $this->resolveOrMaterializeNews($id);
         $gazette = app(GazetteIssueService::class);
         $gazette->releaseNewsFromGazette($news);
         $news->delete();
@@ -1149,7 +1137,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
      */
     public function toggleActive(int $id, Request $request): RedirectResponse|JsonResponse
     {
-        $news = News::findOrFail($id);
+        $news = $this->resolveOrMaterializeNews($id);
         if ($blocked = $this->blockedIfGazetteIssueLocked($news, $request)) {
             return $blocked;
         }
@@ -1172,7 +1160,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
     {
         abort_unless(auth()->user()?->isAdmin(), 403, __('Only administrators can publish news.'));
 
-        $news = News::findOrFail($id);
+        $news = $this->resolveOrMaterializeNews($id);
         if ($blocked = $this->blockedIfGazetteIssueLocked($news, $request)) {
             return $blocked;
         }
@@ -1197,7 +1185,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
      */
     public function reject(int $id, Request $request): RedirectResponse|JsonResponse
     {
-        $news = News::findOrFail($id);
+        $news = $this->resolveOrMaterializeNews($id);
         app(GazetteIssueService::class)->releaseNewsFromGazette($news);
         $news->update([
             'status' => 'rejected',
@@ -1231,6 +1219,53 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
         $redirectRoute = str_contains($request->path(), 'guild-news') ? 'valiant-shade.pages-guild-news' : 'valiant-shade.pages-news';
 
         return redirect()->route($redirectRoute)->with('success', __('Default bulletins restored.'));
+    }
+
+    protected function resolveOrMaterializeNews(int $id): News
+    {
+        $existing = News::find($id);
+        if ($existing) {
+            return $existing;
+        }
+
+        if (News::query()->where('status', 'published')->exists()) {
+            abort(404);
+        }
+
+        $matched = null;
+        foreach (self::getNewsData() as $sample) {
+            $created = News::create([
+                'title' => $sample->title,
+                'category' => $sample->category,
+                'badge_color' => $sample->badge_color ?? 'primary',
+                'category_icon' => $sample->category_icon ?? 'icon-base ti tabler-trophy',
+                'tag' => $sample->tag ?? null,
+                'tag_icon' => $sample->tag_icon ?? null,
+                'date_text' => $sample->date_text ?? null,
+                'description' => $sample->description ?? '',
+                'full_story' => $sample->full_story ?? null,
+                'image_url' => $sample->image_url ?? 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
+                'location_badge' => $sample->location_badge ?? null,
+                'author' => $sample->author ?? null,
+                'author_role' => $sample->author_role ?? null,
+                'author_avatar' => $sample->author_avatar ?? null,
+                'stats' => is_array($sample->stats ?? null) ? $sample->stats : [],
+                'button_text' => $sample->button_text ?? null,
+                'button_url' => $sample->button_url ?? null,
+                'button_color' => $sample->button_color ?? 'primary',
+                'button_icon' => $sample->button_icon ?? 'icon-base ti tabler-book-2',
+                'order' => (int) ($sample->order ?? 0),
+                'is_active' => (bool) ($sample->is_active ?? true),
+                'is_breaking' => (bool) ($sample->is_breaking ?? false),
+                'views_count' => (int) ($sample->views_count ?? 0),
+                'status' => 'published',
+            ]);
+            if ((int) ($sample->id ?? 0) === $id) {
+                $matched = $created;
+            }
+        }
+
+        return $matched ?? abort(404);
     }
 
     protected function blockedIfGazetteIssueLocked(News $news, Request $request): RedirectResponse|JsonResponse|null

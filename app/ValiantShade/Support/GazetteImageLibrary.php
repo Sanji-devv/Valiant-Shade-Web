@@ -9,38 +9,28 @@ final class GazetteImageLibrary
      */
     public static function catalog(): array
     {
-        $items = array_merge(
-            is_array(config('gazette.image_library', [])) ? config('gazette.image_library', []) : [],
-            is_array(config('gazette.pf1_image_library', [])) ? config('gazette.pf1_image_library', []) : [],
-        );
+        $items = is_array(config('gazette.image_library', [])) ? config('gazette.image_library', []) : [];
 
-        $pf1Dir = public_path('static/valiant-shade/assets/img/gazette/news/pf1');
-        if (is_dir($pf1Dir)) {
-            $known = collect($items)->pluck('path')->flip();
-            foreach (glob($pf1Dir.'/*.jpg') ?: [] as $fullPath) {
-                $rel = 'static/valiant-shade/assets/img/gazette/news/pf1/'.basename($fullPath);
+        $known = collect($items)->pluck('path')->flip();
+        foreach (['image', 'title', 'outsource'] as $folder) {
+            $dir = public_path("static/valiant-shade/assets/img/gazete/{$folder}");
+            if (! is_dir($dir)) {
+                continue;
+            }
+            foreach (glob($dir.'/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [] as $fullPath) {
+                $rel = "static/valiant-shade/assets/img/gazete/{$folder}/".basename($fullPath);
                 if ($known->has($rel)) {
                     continue;
                 }
-                $base = basename($fullPath, '.jpg');
+                $base = pathinfo($fullPath, PATHINFO_FILENAME);
                 $tags = array_values(array_filter(preg_split('/[_\W]+/', $base) ?: []));
+                $label = str_replace('_', ' ', $base);
+                if ($folder === 'outsource') {
+                    $label = 'Dış Kaynak · '.$label;
+                }
                 $items[] = [
                     'path' => $rel,
-                    'label' => str_replace('_', ' ', $base),
-                    'tags' => $tags !== [] ? $tags : [$base],
-                ];
-            }
-        }
-
-        $poolDir = public_path('static/valiant-shade/assets/img/gazette/news/pool');
-        if (is_dir($poolDir)) {
-            foreach (glob($poolDir.'/*.jpg') ?: [] as $fullPath) {
-                $base = basename($fullPath, '.jpg');
-                $rel = 'static/valiant-shade/assets/img/gazette/news/pool/'.basename($fullPath);
-                $tags = array_values(array_filter(preg_split('/[_\W]+/', $base) ?: []));
-                $items[] = [
-                    'path' => $rel,
-                    'label' => str_replace('_', ' ', $base),
+                    'label' => $label,
                     'tags' => $tags !== [] ? $tags : [$base],
                 ];
             }
@@ -104,10 +94,7 @@ final class GazetteImageLibrary
                     $score += $weight;
                 }
             }
-            if (str_contains($path, '/pf1/')) {
-                $score += 4;
-            }
-            if (str_contains($path, '/pool/')) {
+            if (str_contains($path, '/outsource/')) {
                 $score -= 1;
             }
             if ($score > 0) {

@@ -183,7 +183,7 @@ class AppServiceProvider extends ServiceProvider
             ? 'https'
             : $request->getScheme();
 
-        URL::forceRootUrl("{$scheme}://".$request->getHost());
+        URL::forceRootUrl("{$scheme}://".$request->getHttpHost());
         URL::forceScheme($scheme);
     }
 

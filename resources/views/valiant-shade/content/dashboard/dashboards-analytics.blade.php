@@ -249,7 +249,7 @@ $configData = \App\ValiantShade\Helpers\Helpers::appClasses();
         @empty
         <!-- Fallback if no news items -->
         <div class="swiper-slide" data-swiper-autoplay="10000">
-          <div class="guild-news-slide-bg" style="background-image: url('{{ asset('static/valiant-shade/assets/img/news/guild_dragon_quest.jpg') }}');"></div>
+          <div class="guild-news-slide-bg" style="background-image: url('{{ asset('static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg') }}');"></div>
           <div class="guild-news-slide-overlay"></div>
           <div class="guild-news-slide-content">
             <div>

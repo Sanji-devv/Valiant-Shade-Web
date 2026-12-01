@@ -56,7 +56,7 @@ class PublicNewspaperTest extends TestCase
             'news_type' => 'local_news',
             'status' => 'published',
             'description' => 'Gazete sayısı testi.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ];
         News::create([...$attributes, 'title' => 'Güncel gazete haberi', 'gazette_issue_id' => $current->id]);
@@ -155,7 +155,7 @@ class PublicNewspaperTest extends TestCase
             'news_type' => 'local_news',
             'status' => 'published',
             'description' => 'WhatsApp bağlantı önizlemesinde bu özet metni ve woodcut görsel görünmelidir.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 
@@ -208,17 +208,17 @@ class PublicNewspaperTest extends TestCase
             'news_type' => 'guild_news',
             'status' => 'published',
             'description' => 'Bu haber herkese açık olmalı ve yeterince uzun bir açıklama içermelidir.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 
         News::create([
             'title' => 'Bekleyen Söylenti Başlığı Uzun Metin',
             'category' => 'Lonca Söylentisi',
-            'news_type' => 'guild_rumor',
+            'news_type' => 'gossip_whispers',
             'status' => 'pending',
             'description' => 'Bu metin henüz onaylanmadı ve API tarafından görülmemelidir.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
             'is_active' => false,
         ]);
 
@@ -236,7 +236,7 @@ class PublicNewspaperTest extends TestCase
     {
         $response = $this->postJson('/api/public/news/submissions', [
             'title' => 'Gece yarısı han kapısında garip ışıklar',
-            'news_type' => 'environment_rumor',
+            'news_type' => 'gossip_whispers',
             'description' => 'Köylüler gece yarısı han kapısında mor ışıklar gördüğünü söylüyor. Detaylar henüz doğrulanmadı.',
             'anonymous' => true,
         ]);
@@ -247,7 +247,7 @@ class PublicNewspaperTest extends TestCase
             'title' => 'Gece yarısı han kapısında garip ışıklar',
             'status' => 'pending',
             'is_active' => false,
-            'news_type' => 'environment_rumor',
+            'news_type' => 'gossip_whispers',
         ]);
     }
 
@@ -261,7 +261,7 @@ class PublicNewspaperTest extends TestCase
 
         $response = $this->postJson('/api/public/news/submissions', [
             'title' => 'Gelecek sayı için planlanan söylenti başlığı',
-            'news_type' => 'guild_rumor',
+            'news_type' => 'gossip_whispers',
             'description' => 'Bu metin gelecek Pazar basılacak sayıya önceden gönderilir; editör onayından sonra o sayıda yer alır.',
             'gazette_issue_id' => $upcoming->id,
             'anonymous' => true,
@@ -294,10 +294,10 @@ class PublicNewspaperTest extends TestCase
         $pending = News::create([
             'title' => 'Onay Sonrası Görünür Haber Başlığı',
             'category' => 'Lonca Söylentisi',
-            'news_type' => 'guild_rumor',
+            'news_type' => 'gossip_whispers',
             'status' => 'pending',
             'description' => 'Bu haber onaylandıktan hemen sonra public bootstrap listesinde yer almalıdır.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
             'is_active' => false,
         ]);
 
@@ -426,7 +426,7 @@ class PublicNewspaperTest extends TestCase
             'status' => 'published',
             'description' => 'Özet metni.',
             'full_story' => 'Caspian iskelesinde gecenin sessizliğini çığlıklar böldü.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
             'stats' => ['submission' => ['gazette_slot_kind' => 'corner', 'rumuz' => 'Gece Bekçisi']],
         ]);
@@ -438,7 +438,7 @@ class PublicNewspaperTest extends TestCase
             'gazette_issue_id' => $extra->id,
             'status' => 'published',
             'description' => 'Flaş: caspian limanında duman yükseldi ve ekipler yönlendi.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
             'stats' => ['submission' => ['gazette_slot_kind' => 'flash']],
         ]);
@@ -484,7 +484,7 @@ class PublicNewspaperTest extends TestCase
             'news_type' => 'local_news',
             'status' => 'published',
             'description' => 'Okunma ve paylaşım sayaçları artmalı.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 
@@ -505,7 +505,7 @@ class PublicNewspaperTest extends TestCase
             'news_type' => 'local_news',
             'status' => 'published',
             'description' => 'Okuyucu tepkileri sayılmalı.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 
@@ -528,7 +528,7 @@ class PublicNewspaperTest extends TestCase
             'news_type' => 'local_news',
             'status' => 'published',
             'description' => 'Cache sürümü artmalı ve public API yeni sürüm anahtarını kullanmalıdır.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 

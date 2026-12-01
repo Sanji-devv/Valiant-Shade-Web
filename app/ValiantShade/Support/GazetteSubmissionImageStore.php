@@ -3,21 +3,21 @@
 namespace App\ValiantShade\Support;
 
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 class GazetteSubmissionImageStore
 {
-    public const DISK = 'public';
-
-    public const DIRECTORY = 'gazette-submissions';
+    public const OUTSOURCE_RELATIVE_DIR = 'static/valiant-shade/assets/img/gazete/outsource';
 
     /**
      * Returns a site-relative path suitable for {@see News::$image_url} (via asset()).
      */
     public static function store(UploadedFile $file, string $prefix = 'sub'): string
     {
+        self::ensureDirectoryExists();
+
         $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'jpg');
         if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
             $ext = 'jpg';
@@ -31,12 +31,15 @@ class GazetteSubmissionImageStore
             $ext,
         );
 
-        $stored = $file->storeAs(self::DIRECTORY, $filename, self::DISK);
-        if ($stored === false || $stored === '') {
-            throw new RuntimeException('Görsel sunucuya yazılamadı. storage:link ve yazma izinlerini kontrol edin.');
+        $destination = public_path(self::OUTSOURCE_RELATIVE_DIR);
+
+        try {
+            $file->move($destination, $filename);
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Görsel sunucuya yazılamadı. Klasör yazma izinlerini kontrol edin.', 0, $e);
         }
 
-        return 'storage/'.$stored;
+        return self::OUTSOURCE_RELATIVE_DIR.'/'.$filename;
     }
 
     public static function resolveUploadedOrPreset(
@@ -59,6 +62,9 @@ class GazetteSubmissionImageStore
 
     public static function ensureDirectoryExists(): void
     {
-        Storage::disk(self::DISK)->makeDirectory(self::DIRECTORY);
+        $destination = public_path(self::OUTSOURCE_RELATIVE_DIR);
+        if (! is_dir($destination)) {
+            File::makeDirectory($destination, 0755, true);
+        }
     }
 }

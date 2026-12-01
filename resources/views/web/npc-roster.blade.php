@@ -5,7 +5,7 @@
     $npcTitle = $nb['title'] ?? __('NPC Roster');
     $npcMotto = $nb['motto'] ?? '';
     $npcTagline = $nb['tagline'] ?? '';
-    $npcCrest = asset($nb['crest'] ?? 'static/valiant-shade/assets/img/news/guild_hall_council.jpg');
+    $npcCrest = asset($nb['crest'] ?? 'static/valiant-shade/assets/img/gazete/title/npc.jpg');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">

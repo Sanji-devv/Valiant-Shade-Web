@@ -14,7 +14,7 @@ final class GazetteShareMeta
     {
         $brandTitle = (string) config('gazette.title', 'Lağımdan Sesler');
         $tagline = (string) config('gazette.tagline', '');
-        $crestPath = (string) config('gazette.crest', 'static/valiant-shade/assets/img/gazette/lagimdan-sesler-crest.jpg');
+        $crestPath = (string) config('gazette.crest', 'static/valiant-shade/assets/img/gazete/icon/lagimdan-sesler-icon.jpg');
         $defaultImage = self::absolutePublicUrl($crestPath);
         $defaultDescription = GazetteTypography::scrub($tagline) ?: 'Kraliyet ve lonca dedikoduları, han fısıltıları ve taşra ihbarları.';
 
@@ -31,10 +31,8 @@ final class GazetteShareMeta
         if (is_array($article) && ($article['title'] ?? '') !== '') {
             $title = (string) $article['title'];
             $description = self::excerptFromArticle($article);
-            $imagePath = (string) ($article['image_url'] ?? '');
-            $image = $imagePath !== ''
-                ? self::absolutePublicUrl($imagePath)
-                : self::normalizeShareImage((string) ($article['image_asset'] ?? $defaultImage));
+            $imageSource = $article['image_url'] ?? $article['image_asset'] ?? $defaultImage;
+            $image = self::normalizeShareImage((string) $imageSource);
             $url = self::shareUrl($request, $article);
 
             return [
@@ -70,6 +68,24 @@ final class GazetteShareMeta
         return "{$scheme}://{$host}{$portSuffix}";
     }
 
+    private static function isSiteHost(string $host): bool
+    {
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $gazetteHost = parse_url('//'.ltrim((string) config('gazette.domain'), '/'), PHP_URL_HOST);
+
+        return in_array($host, array_map(
+            static fn ($value) => strtolower((string) $value),
+            array_filter([$appHost, $gazetteHost]),
+        ), true);
+    }
+
+    private static function absolutePublicUrlFallback(string $pathOrUrl): string
+    {
+        $path = '/'.ltrim(str_replace('\\', '/', $pathOrUrl), '/');
+
+        return rtrim(self::siteRoot(), '/').$path;
+    }
+
     public static function isAllowedReturnUrl(string $url): bool
     {
         if ($url === '' || ! filter_var($url, FILTER_VALIDATE_URL)) {
@@ -92,23 +108,30 @@ final class GazetteShareMeta
 
     public static function absolutePublicUrl(string $pathOrUrl): string
     {
-        if (str_starts_with($pathOrUrl, 'http://') || str_starts_with($pathOrUrl, 'https://')) {
-            return self::normalizeShareImage($pathOrUrl);
-        }
-
-        $path = '/'.ltrim(str_replace('\\', '/', $pathOrUrl), '/');
-
-        return rtrim(self::siteRoot(), '/').$path;
+        return self::normalizeShareImage($pathOrUrl);
     }
 
     public static function normalizeShareImage(string $imageAsset): string
     {
-        $path = parse_url($imageAsset, PHP_URL_PATH);
-        if (is_string($path) && $path !== '') {
-            return rtrim(self::siteRoot(), '/').$path;
+        $imageAsset = GazetteImageUrl::resolve($imageAsset);
+        $parts = parse_url($imageAsset);
+        if ($parts === false) {
+            return self::absolutePublicUrlFallback($imageAsset);
         }
 
-        return self::absolutePublicUrl($imageAsset);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host !== '' && ! self::isSiteHost($host)) {
+            return $imageAsset;
+        }
+
+        $path = $parts['path'] ?? null;
+        if (is_string($path) && $path !== '') {
+            $query = isset($parts['query']) ? '?'.$parts['query'] : '';
+
+            return rtrim(self::siteRoot(), '/').$path.$query;
+        }
+
+        return self::absolutePublicUrlFallback($imageAsset);
     }
 
     /**

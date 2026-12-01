@@ -41,8 +41,13 @@ class PublicNewsService
     protected function cacheKey(string $suffix): string
     {
         $version = (int) Cache::get('public.news.cache_version', 1);
+        $typeSchema = md5(serialize([
+            config('news.types', []),
+            config('news.type_aliases', []),
+            config('news.category_aliases', []),
+        ]));
 
-        return "public.news.v{$version}.{$suffix}";
+        return "public.news.v{$version}.types.{$typeSchema}.{$suffix}";
     }
 
     /**
@@ -139,10 +144,10 @@ class PublicNewsService
 
     public function transformItem(mixed $item): array
     {
-        $newsType = $item->news_type ?? NewsTypeResolver::fromCategory((string) ($item->category ?? ''));
+        $newsType = NewsTypeResolver::normalize($item->news_type ?? null, (string) ($item->category ?? ''));
         $typeConfig = config("news.types.{$newsType}", config('news.types.local_news'));
 
-        $imageAsset = $item->image_asset ?? asset('static/valiant-shade/assets/img/news/guild_dragon_quest.jpg');
+        $imageAsset = $item->image_asset ?? asset('static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg');
 
         $createdAt = null;
         if (isset($item->created_at) && $item->created_at instanceof \DateTimeInterface) {
@@ -252,7 +257,7 @@ class PublicNewsService
             $listQuery = $this->publishedQuery();
             $this->applyPublicSearch($listQuery, $search);
             if ($newsType) {
-                $listQuery->where('news_type', $newsType);
+                $this->applyNewsTypeFilter($listQuery, $newsType);
             }
 
             $filtered = (clone $listQuery)
@@ -304,7 +309,7 @@ class PublicNewsService
         return Cache::remember($cacheKey, $this->cacheTtl(), function () use ($page, $perPage, $search, $newsType) {
             $listQuery = $this->publishedQuery();
             if ($newsType) {
-                $listQuery->where('news_type', $newsType);
+                $this->applyNewsTypeFilter($listQuery, $newsType);
             }
             $this->applyPublicSearch($listQuery, $search);
 
@@ -507,14 +512,18 @@ class PublicNewsService
 
             $rows = $this->publishedQuery()
                 ->reorder()
-                ->select('news_type')
+                ->select('news_type', 'category')
                 ->selectRaw('COUNT(*) as aggregate')
-                ->groupBy('news_type')
-                ->pluck('aggregate', 'news_type');
+                ->groupBy('news_type', 'category')
+                ->get();
 
-            foreach ($rows as $type => $total) {
-                if (isset($counts[$type])) {
-                    $counts[$type] = (int) $total;
+            foreach ($rows as $row) {
+                $resolved = NewsTypeResolver::normalize(
+                    is_string($row->news_type) ? $row->news_type : null,
+                    is_string($row->category) ? $row->category : null,
+                );
+                if (isset($counts[$resolved])) {
+                    $counts[$resolved] += (int) $row->aggregate;
                 }
             }
 
@@ -531,10 +540,29 @@ class PublicNewsService
             ->where('gazette_issue_id', $issueId);
         $this->applyPublicSearch($query, $search);
         if ($newsType) {
-            $query->where('news_type', $newsType);
+            $this->applyNewsTypeFilter($query, $newsType);
         }
 
         return $this->sortForGazetteIssue($query->orderByDesc('created_at')->orderByDesc('id')->get());
+    }
+
+    protected function applyNewsTypeFilter(Builder $query, string $newsType): void
+    {
+        $typeKeys = NewsTypeResolver::keysForFilter($newsType);
+        $categoryValues = NewsTypeResolver::categoryValuesForFilter($newsType);
+
+        $query->where(function (Builder $filter) use ($typeKeys, $categoryValues) {
+            $filter->whereIn('news_type', $typeKeys);
+
+            if ($categoryValues !== []) {
+                $filter->orWhere(function (Builder $fallback) use ($categoryValues) {
+                    $fallback->where(function (Builder $type) {
+                        $type->whereNull('news_type')
+                            ->orWhereNotIn('news_type', NewsTypeResolver::knownKeys());
+                    })->whereIn('category', $categoryValues);
+                });
+            }
+        });
     }
 
     protected function typeCounts(Collection $items): array
@@ -545,7 +573,7 @@ class PublicNewsService
         }
 
         foreach ($items as $item) {
-            $type = $item->news_type ?? NewsTypeResolver::fromCategory((string) ($item->category ?? ''));
+            $type = NewsTypeResolver::normalize($item->news_type ?? null, (string) ($item->category ?? ''));
             if (isset($counts[$type])) {
                 $counts[$type]++;
             }
@@ -662,8 +690,8 @@ class PublicNewsService
         }
 
         $generic = [
-            'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
-            'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
+            'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
         ];
 
         foreach ($generic as $stock) {

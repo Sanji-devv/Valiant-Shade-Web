@@ -24,5 +24,5 @@ return [
     'title' => 'Tanrılar',
     'motto' => 'Çağlayan inanç, unvanlar ve kutsal alanlar.',
     'tagline' => 'Valiant Shade inanç rehberi — okuyun, düzeltme önerin, yeni tanrı kaydı gönderin.',
-    'crest' => 'static/valiant-shade/assets/img/news/guild_celestial_sanctuary.jpg',
+    'crest' => 'static/valiant-shade/assets/img/gazete/title/gods.jpg',
 ];

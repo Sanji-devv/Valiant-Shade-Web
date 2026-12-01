@@ -30,8 +30,13 @@ class PublicNewsController extends Controller
         $newsType = $request->query('type');
         $search = $request->query('q');
 
-        if ($newsType && ! isset(config('news.types')[$newsType])) {
-            $newsType = null;
+        if ($newsType) {
+            $resolved = \App\ValiantShade\Support\NewsTypeResolver::normalize($newsType);
+            $newsType = isset(config('news.types')[$newsType])
+                || isset(config('news.type_aliases')[$newsType])
+                || isset(config('news.category_aliases')[$newsType])
+                ? $resolved
+                : null;
         }
 
         if ($request->boolean('gazette_layout')) {
@@ -75,8 +80,13 @@ class PublicNewsController extends Controller
         $newsType = $request->query('type');
         $search = $request->query('q');
 
-        if ($newsType && ! isset(config('news.types')[$newsType])) {
-            $newsType = null;
+        if ($newsType) {
+            $resolved = \App\ValiantShade\Support\NewsTypeResolver::normalize($newsType);
+            $newsType = isset(config('news.types')[$newsType])
+                || isset(config('news.type_aliases')[$newsType])
+                || isset(config('news.category_aliases')[$newsType])
+                ? $resolved
+                : null;
         }
 
         $payload = $request->boolean('stream')
@@ -256,11 +266,11 @@ class PublicNewsController extends Controller
         }
 
         $data = $validator->validated();
-        $newsType = $data['news_type'] ?? 'guild_rumor';
+        $newsType = $data['news_type'] ?? 'gossip_whispers';
         if ($slotKind === 'lead') {
             $newsType = $data['news_type'] ?? 'guild_news';
         }
-        $typeConfig = config('news.types.'.$newsType, config('news.types.guild_rumor'));
+        $typeConfig = config('news.types.'.$newsType, config('news.types.gossip_whispers'));
 
         $requestedIssueId = isset($data['gazette_issue_id']) ? (int) $data['gazette_issue_id'] : null;
         $targetIssue = $this->gazetteIssues->currentEditableIssue();
@@ -331,7 +341,7 @@ class PublicNewsController extends Controller
             default => 'rumor',
         };
 
-        $imageUrl = 'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg';
+        $imageUrl = 'static/valiant-shade/assets/img/gazete/title/whispers.jpg';
         if ($slotKind === 'corner') {
             $useAutoImage = false;
         } elseif ($slotKind !== 'lead') {
@@ -340,7 +350,7 @@ class PublicNewsController extends Controller
                 $imageUrl = GazetteSubmissionImageStore::resolveUploadedOrPreset(
                     $request->file('custom_image'),
                     $data['image_preset'] ?? null,
-                    'static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg',
+                    'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
                     $imagePrefix,
                 );
             } catch (\Throwable $e) {
@@ -438,7 +448,7 @@ class PublicNewsController extends Controller
             $imageUrl = GazetteSubmissionImageStore::resolveUploadedOrPreset(
                 $request->file('custom_image'),
                 $data['image_preset'] ?? null,
-                'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+                'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
                 'flash',
             );
         } catch (\Throwable $e) {
@@ -548,7 +558,7 @@ class PublicNewsController extends Controller
             GazetteSubmissionImageStore::ensureDirectoryExists();
             $defaultGnomeImage = ltrim((string) config(
                 'gazette.publications.gnome_ciglisi.icon',
-                'static/valiant-shade/assets/img/gazette/gnome-mirang.jpg'
+                'static/valiant-shade/assets/img/gazete/icon/mirang.jpg'
             ), '/');
             $imageUrl = GazetteSubmissionImageStore::resolveUploadedOrPreset(
                 $request->file('custom_image'),
@@ -651,7 +661,7 @@ class PublicNewsController extends Controller
                 $imageUrl = GazetteSubmissionImageStore::resolveUploadedOrPreset(
                     $request->file('custom_image'),
                     $data['image_preset'] ?? null,
-                    'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+                    'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
                     'hot',
                 );
             }

@@ -20,7 +20,7 @@ class GazetteShareMetaTest extends TestCase
             'news_type' => 'local_news',
             'status' => 'published',
             'description' => 'Liman iskelesinde çıkan yangın nedeniyle bölge tahliye edildi. İtfaiye ekipleri müdahalede.',
-            'image_url' => 'static/valiant-shade/assets/img/news/guild_dragon_quest.jpg',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg',
             'is_active' => true,
         ]);
 

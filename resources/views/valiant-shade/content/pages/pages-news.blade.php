@@ -781,7 +781,19 @@
             </div>
           </div>
 
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if($canUpdateNews ?? false)
+            <button type="button" class="btn btn-outline-warning px-3 py-2 fw-medium d-inline-flex align-items-center gap-1 shadow" onclick="openEditNewsModal({{ $featuredNews->id }})">
+              <i class="icon-base ti tabler-edit"></i>
+              <span>{{ __('Edit') }}</span>
+            </button>
+            @endif
+            @if($canDeleteNews ?? false)
+            <button type="button" class="btn btn-outline-danger px-3 py-2 fw-medium d-inline-flex align-items-center gap-1 shadow js-delete-news-btn" data-news-id="{{ $featuredNews->id }}">
+              <i class="icon-base ti tabler-trash"></i>
+              <span>{{ __('Delete') }}</span>
+            </button>
+            @endif
             <button type="button" class="btn btn-{{ $featuredNews->button_color ?? 'danger' }} px-4 py-2 fw-medium d-inline-flex align-items-center gap-2 shadow" data-bs-toggle="modal" data-bs-target="#newsDetailModal" onclick="openNewsDetail({{ $featuredNews->id }})">
               <i class="{{ str_replace('tabler-shield-alert', 'tabler-alert-triangle', $featuredNews->button_icon ?: 'icon-base ti tabler-book-2') }}"></i>
               <span>{{ __('Read Full Story') }}</span>
@@ -1062,12 +1074,12 @@
             </span>
 
             <div class="news-card-actions d-flex align-items-center gap-2 ms-auto">
-              @if(($canUpdateNews ?? false) && ($item instanceof \App\Models\News))
+              @if($canUpdateNews ?? false)
               <button type="button" class="btn btn-outline-warning btn-sm news-card-icon-btn" title="{{ __('Edit') }}" aria-label="{{ __('Edit') }}" onclick="openEditNewsModal({{ $item->id }})">
                 <i class="icon-base ti tabler-edit"></i>
               </button>
               @endif
-              @if(($canDeleteNews ?? false) && ($item instanceof \App\Models\News))
+              @if($canDeleteNews ?? false)
               <button type="button" class="btn btn-outline-danger btn-sm news-card-icon-btn js-delete-news-btn" title="{{ __('Delete') }}" aria-label="{{ __('Delete') }}" data-news-id="{{ $item->id }}">
                 <i class="icon-base ti tabler-trash"></i>
               </button>
@@ -1371,17 +1383,7 @@
       if (fileInput) fileInput.value = '';
     } else {
       const item = masterNewsStore.find(n => Number(n.id) === Number(newsId));
-      if (!item || !isManageableNewsItem(item)) {
-        if (typeof Swal !== 'undefined') {
-          Swal.fire({
-            icon: 'info',
-            title: @json(__('Not editable')),
-            text: @json(__('Import demo bulletins to the database first, or create a new article.')),
-            confirmButtonText: @json(__('OK')),
-            customClass: { confirmButton: 'btn btn-primary' },
-            buttonsStyling: false,
-          });
-        }
+      if (!item) {
         return;
       }
       form.action = `${newsDeleteUrlBase}/${item.id}`;
@@ -1614,7 +1616,7 @@
 
     const modalEditBtn = document.getElementById('modalEditNewsBtn');
     if (modalEditBtn) {
-      if (canUpdateNews && isManageableNewsItem(item)) {
+      if (canUpdateNews) {
         modalEditBtn.classList.remove('d-none');
         modalEditBtn.onclick = () => {
           bootstrap.Modal.getInstance(document.getElementById('newsDetailModal'))?.hide();
@@ -1628,7 +1630,7 @@
 
     const modalDeleteBtn = document.getElementById('modalDeleteNewsBtn');
     if (modalDeleteBtn) {
-      if (canDeleteNews && isManageableNewsItem(item)) {
+      if (canDeleteNews) {
         modalDeleteBtn.classList.remove('d-none');
         modalDeleteBtn.onclick = () => confirmDeleteNews(item.id, item.title);
       } else {

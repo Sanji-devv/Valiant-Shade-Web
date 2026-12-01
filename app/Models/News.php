@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\ValiantShade\Services\PublicNewsService;
+use App\ValiantShade\Support\GazetteImageUrl;
 use App\ValiantShade\Support\NewsPublication;
 use App\ValiantShade\Support\NewsSlug;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -79,13 +80,6 @@ class News extends BaseModel
 
     public function getImageAssetAttribute(): string
     {
-        $url = $this->image_url;
-        if (empty($url)) {
-            return asset('static/valiant-shade/assets/img/news/guild_dragon_quest.jpg');
-        }
-        if (str_starts_with($url, 'http://') || str_starts_with($url, 'https://') || str_starts_with($url, '//')) {
-            return $url;
-        }
-        return asset(ltrim($url, '/'));
+        return GazetteImageUrl::resolve($this->image_url);
     }
 }

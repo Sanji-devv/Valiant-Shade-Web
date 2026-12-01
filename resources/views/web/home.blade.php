@@ -6,15 +6,15 @@
     $mapUrl = PublicSiteUrls::map('/feldan');
     $monsterDbUrl = PublicSiteUrls::monsterDatabase();
 
-    $imgGazette = asset('static/valiant-shade/assets/img/news/guild_tavern_whispers.jpg');
-    $imgMonster = asset('static/valiant-shade/assets/img/news/guild_dragon_quest.jpg');
+    $imgGazette = asset('static/valiant-shade/assets/img/gazete/title/whispers.jpg');
+    $imgMonster = asset('static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg');
     $imgMap = asset('static/valiant-shade/world/feldan-kralligi-preview.webp');
-    $imgRecords = asset('static/valiant-shade/assets/img/news/guild_treasury_vault.jpg');
-    $imgRules = asset('static/valiant-shade/assets/img/news/guild_arcane_academy.jpg');
-    $imgGods = asset('static/valiant-shade/assets/img/news/guild_celestial_sanctuary.jpg');
-    $imgArchive = asset('static/valiant-shade/assets/img/gazette/news/pf1/pf1_stone_archives_labyrinth.jpg');
-    $imgNpcs = asset('static/valiant-shade/assets/img/news/guild_hall_council.jpg');
-    $imgMineria = asset('static/valiant-shade/assets/img/news/guild_mystic_forest.jpg');
+    $imgRecords = asset('static/valiant-shade/assets/img/gazete/title/valiant_shade_register.jpg');
+    $imgRules = asset('static/valiant-shade/assets/img/gazete/title/arcane_academy.jpg');
+    $imgGods = asset('static/valiant-shade/assets/img/gazete/title/gods.jpg');
+    $imgArchive = asset('static/valiant-shade/assets/img/gazete/image/stone_archives_labyrinth.jpg');
+    $imgNpcs = asset('static/valiant-shade/assets/img/gazete/title/npc.jpg');
+    $imgMineria = asset('static/valiant-shade/assets/img/gazete/title/mystic_forest.jpg');
 
     $rulesUrl = 'https://www.d20pfsrd.com/';
     $mineriaUrl = 'https://mineria.fandom.com/tr/wiki/Mineria_Wiki';

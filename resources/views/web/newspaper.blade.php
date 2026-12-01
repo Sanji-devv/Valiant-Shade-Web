@@ -6,9 +6,9 @@
     $gazetteTitle = $gb['title'] ?? 'Lağımdan Sesler';
     $gazetteMotto = $gb['motto'] ?? '';
     $gazetteTagline = $gb['tagline'] ?? '';
-    $gazetteCrest = $gb['crest'] ?? asset('static/valiant-shade/assets/img/gazette/lagimdan-sesler-crest.jpg');
+    $gazetteCrest = $gb['crest'] ?? asset('static/valiant-shade/assets/img/gazete/icon/lagimdan-sesler-icon.jpg');
     $gnomeBrand = config('gazette.publications.gnome_ciglisi', []);
-    $gnomeIcon = asset($gnomeBrand['icon'] ?? 'static/valiant-shade/assets/img/gazette/gnome-mirang.jpg');
+    $gnomeIcon = asset($gnomeBrand['icon'] ?? 'static/valiant-shade/assets/img/gazete/icon/mirang.jpg');
     $gazetteIssue = $gb['issue'] ?? [];
     $share = $shareMeta ?? [
         'title' => $gazetteTitle,
@@ -292,7 +292,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
             </button>
         </nav>
-        <p class="vs-page-hint" id="newsPageHint" hidden>Yaprak çevirmek için yan okları, alttaki düğmeleri veya klavyede ← → tuşlarını kullanın.</p>
+        <p class="vs-page-hint" id="newsPageHint" hidden>Yaprağı sola veya sağa kaydırın ya da alttaki okları kullanın.</p>
     </main>
 
     <div class="vs-modal-backdrop vs-modal-backdrop--article" id="newsDetailModal" role="dialog" aria-modal="true" aria-labelledby="newsModalTitle">
@@ -440,7 +440,7 @@
                                 <div class="vs-submission-image-preview-wrap" id="rumorImagePreviewWrap" hidden>
                                     <span class="vs-submission-image-preview__label">Görsel önizleme</span>
                                     <div class="vs-submission-image-preview">
-                                        <img id="rumorImagePreview" alt="Seçilen görsel önizlemesi" width="200" height="120">
+                                        <img id="rumorImagePreview" alt="Seçilen görsel önizlemesi" width="240" height="135">
                                     </div>
                                     <p class="vs-submission-image-preview__hint" id="rumorImagePreviewHint"></p>
                                     <button type="button" class="vs-rumor-remove-image" id="rumorRemoveImage">Görseli kaldır</button>
@@ -522,7 +522,7 @@
                         <div class="vs-submission-image-preview-wrap" id="gnomeCryImagePreviewWrap" hidden>
                             <span class="vs-submission-image-preview__label">Görsel önizleme</span>
                             <div class="vs-submission-image-preview">
-                                <img id="gnomeCryImagePreview" alt="Seçilen görsel önizlemesi" width="200" height="120">
+                                <img id="gnomeCryImagePreview" alt="Seçilen görsel önizlemesi" width="240" height="135">
                             </div>
                             <p class="vs-submission-image-preview__hint" id="gnomeCryImagePreviewHint"></p>
                             <button type="button" class="vs-rumor-remove-image" id="gnomeCryRemoveImage">Görseli kaldır</button>
