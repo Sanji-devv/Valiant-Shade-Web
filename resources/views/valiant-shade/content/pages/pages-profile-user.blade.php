@@ -23,6 +23,12 @@
 @endsection
 
 @section('content')
+@php
+  $profileUser = $profileUser ?? $user ?? Auth::user();
+  $authUser = $authUser ?? Auth::user();
+  $isOwnProfile = $isOwnProfile ?? ($authUser && $profileUser && $authUser->id === $profileUser->id);
+  $canManageUserAccount = ($canManageUserAccount ?? false) && $profileUser && $authUser && $profileUser->id !== $authUser->id;
+@endphp
 <!-- Header -->
 <div class="row">
   <div class="col-12">
@@ -32,24 +38,23 @@
       </div>
       <div class="user-profile-header d-flex flex-column flex-lg-row text-sm-start text-center mb-5">
         <div class="flex-shrink-0 mt-n2 mx-sm-0 mx-auto">
-          <img src="{{ Auth::user()->profile_photo_url ?? asset('static/valiant-shade/assets/img/avatars/user.png') }}" alt="user image"
+          <img src="{{ $profileUser->profile_photo_url ?? asset('static/valiant-shade/assets/img/avatars/user.png') }}" alt="user image"
             class="d-block h-auto ms-0 ms-sm-6 rounded user-profile-img" />
         </div>
         <div class="flex-grow-1 mt-3 mt-lg-5">
           <div class="d-flex align-items-md-end align-items-sm-start align-items-center justify-content-md-between justify-content-start mx-5 flex-md-row flex-column gap-4">
             <div class="user-profile-info">
-              <h4 class="mb-1 mt-lg-6">{{ Auth::user()->display_name ?: (Auth::user()->username ?: 'Valiant Shade') }}</h4>
-              @if (Auth::check())
+              <h4 class="mb-1 mt-lg-6">{{ $profileUser->display_name ?: ($profileUser->username ?: 'Valiant Shade') }}</h4>
+              @if ($profileUser)
               <div class="text-body-secondary small mb-2 d-flex align-items-center gap-2 flex-wrap">
-                @if (Auth::user()->isAdmin())
-                  <span class="badge bg-label-primary font-monospace fs-7 d-inline-flex align-items-center">UUID: {{ Auth::user()->uuid ?? ('VS-' . str_pad(Auth::user()->id, 8, '0', STR_PAD_LEFT)) }}</span>
+                @if ($authUser?->isAdmin() || $canManageUserAccount)
+                  <span class="badge bg-label-primary font-monospace fs-7 d-inline-flex align-items-center">UUID: {{ $profileUser->uuid ?? ('VS-' . str_pad($profileUser->id, 8, '0', STR_PAD_LEFT)) }}</span>
                 @endif
-                <span class="badge bg-label-primary font-monospace fs-7 d-inline-flex align-items-center">ID: #{{ Auth::user()->id }}</span>
+                <span class="badge bg-label-primary font-monospace fs-7 d-inline-flex align-items-center">ID: #{{ $profileUser->id }}</span>
               </div>
               @endif
               <!-- Discord-style User Roles (Ordered from Highest Authority to Least) -->
               @php
-                $profileUser = Auth::user() ?? ($user ?? null);
                 $profileRoles = $profileUser ? $profileUser->ordered_roles : collect();
               @endphp
               <div class="d-flex align-items-center flex-wrap justify-content-sm-start justify-content-center gap-2 my-2" id="userRolesContainer">
@@ -81,6 +86,71 @@
 </div>
 <!--/ Header -->
 
+@if ($canManageUserAccount)
+<div class="row mb-4">
+  <div class="col-12">
+    <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-3 mb-0">
+      <div>
+        <i class="icon-base ti tabler-shield-lock me-2"></i>
+        {{ __('You are viewing and managing another member\'s profile as an administrator.') }}
+      </div>
+      <a href="{{ route('valiant-shade.app-user-list') }}" class="btn btn-sm btn-label-primary">
+        <i class="icon-base ti tabler-arrow-left me-1"></i>{{ __('Back to User List') }}
+      </a>
+    </div>
+  </div>
+</div>
+<div class="row mb-4" id="adminUserAccountCard">
+  <div class="col-12">
+    <div class="card border border-warning border-opacity-50">
+      <div class="card-header">
+        <h5 class="card-title mb-0"><i class="icon-base ti tabler-settings me-2"></i>{{ __('Admin: Account Settings') }}</h5>
+      </div>
+      <div class="card-body">
+        <form id="adminUserAccountForm">
+          <div class="row g-4">
+            <div class="col-md-6">
+              <label class="form-label" for="adminDisplayName">{{ __('Display Name') }}</label>
+              <input type="text" class="form-control" id="adminDisplayName" name="displayName" value="{{ $profileUser->display_name ?: $profileUser->name }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="adminUsername">{{ __('Username') }}</label>
+              <input type="text" class="form-control font-monospace" id="adminUsername" name="username" value="{{ $profileUser->username }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="adminEmail">{{ __('E-mail') }}</label>
+              <input type="email" class="form-control" id="adminEmail" name="email" value="{{ $profileUser->email }}" required autocomplete="email">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="adminStatus">{{ __('Status') }}</label>
+              <select class="form-select" id="adminStatus" name="status">
+                <option value="1" @selected((int)($profileUser->status ?? 1) === 1)>{{ __('Active') }}</option>
+                <option value="2" @selected((int)($profileUser->status ?? 1) === 2)>{{ __('Pending') }}</option>
+                <option value="0" @selected(in_array((int)($profileUser->status ?? 1), [0, 3], true))>{{ __('Inactive') }}</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="adminPassword">{{ __('New Password') }}</label>
+              <input type="password" class="form-control" id="adminPassword" name="password" autocomplete="new-password" placeholder="{{ __('Leave blank to keep current password') }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="adminPasswordConfirm">{{ __('Confirm Password') }}</label>
+              <input type="password" class="form-control" id="adminPasswordConfirm" name="password_confirmation" autocomplete="new-password">
+            </div>
+          </div>
+          <div class="mt-4 d-flex align-items-center gap-2">
+            <button type="submit" class="btn btn-warning" id="adminUserAccountSaveBtn">
+              <i class="icon-base ti tabler-device-floppy me-1"></i>{{ __('Save account changes') }}
+            </button>
+            <span class="text-body-secondary small" id="adminUserAccountFeedback"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+@endif
+
 <!-- Navbar pills -->
 <div class="row mb-4">
   <div class="col-12">
@@ -102,14 +172,14 @@
       </ul>
 
       <div class="d-flex align-items-center gap-2">
-        @if(count($characters ?? []) < 2)
+        @if($isOwnProfile && count($characters ?? []) < 2)
           <button type="button" class="btn btn-warning waves-effect waves-light d-flex align-items-center shadow-sm" data-bs-toggle="modal" data-bs-target="#claimCharacterModal">
             <i class="icon-base ti tabler-user-check icon-sm me-1_5"></i> {{ __('Claim Character') }}
           </button>
           <button type="button" class="btn btn-outline-primary waves-effect d-flex align-items-center" data-bs-toggle="modal" data-bs-target="#createCharacterModal">
             <i class="icon-base ti tabler-user-plus icon-sm me-1_5"></i> {{ __('Create New') }}
           </button>
-        @else
+        @elseif($isOwnProfile)
           <button type="button" class="btn btn-secondary waves-effect d-flex align-items-center disabled" disabled title="{{ __('Maximum 2 characters reached (1 Main and 1 Clerk)') }}">
             <i class="icon-base ti tabler-lock icon-sm me-1_5"></i> {{ __('Character Limit Reached (2/2)') }}
           </button>
@@ -136,12 +206,12 @@
               </div>
               <div class="overflow-hidden">
                 <h5 class="card-title mb-0 fw-bold text-nowrap">{{ __('My Characters') }}</h5>
-                <small class="text-body-secondary text-nowrap">{{ Auth::user()->display_name ?: (Auth::user()->username ?: 'Player') }} &bull; {{ __('Active Heroes') }}</small>
+                <small class="text-body-secondary text-nowrap">{{ $profileUser->display_name ?: ($profileUser->username ?: 'Player') }} &bull; {{ __('Active Heroes') }}</small>
               </div>
             </div>
             <div class="d-flex align-items-center gap-2 flex-shrink-0">
               <span class="badge bg-label-primary rounded-pill font-monospace" id="charListCountBadge">{{ count($characters ?? []) }}/2</span>
-              @if(count($characters ?? []) < 2)
+              @if($isOwnProfile && count($characters ?? []) < 2)
                 <div class="dropdown">
                   <button class="btn btn-sm btn-icon btn-primary dropdown-toggle hide-arrow waves-effect shadow-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ __('Add / Claim Hero') }}">
                     <i class="icon-base ti tabler-plus"></i>
@@ -171,7 +241,7 @@
             @foreach($characters as $c)
               @php
                 $isMain = ($c->rank === 'Main' || $c->character_type === 'Main');
-                $isActive = (Auth::user()?->current_character === $c->character_name);
+                $isActive = ($profileUser?->current_character === $c->character_name);
                 $hd = $c->hit_die ?? 'd10';
                 $curHp = $c->hp ?? 10;
                 $mHp = $c->max_hp ?? $curHp;
@@ -261,7 +331,7 @@
           </button>
         </div>
 
-        @if(count($characters ?? []) < 2)
+        @if($isOwnProfile && count($characters ?? []) < 2)
           <div class="d-flex align-items-center gap-2 mt-3 pt-3 border-top border-secondary border-opacity-10">
             <button type="button" class="btn btn-sm btn-outline-warning w-50 waves-effect d-flex align-items-center justify-content-center gap-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#claimCharacterModal">
               <i class="icon-base ti tabler-user-check icon-xs"></i>
@@ -841,7 +911,7 @@
                           {{ $c->name }}
                         @endif
                       </div>
-                      <small class="text-body-secondary">{{ Auth::user()->display_name ?: (Auth::user()->username ?: 'Player') }}</small>
+                      <small class="text-body-secondary">{{ $profileUser->display_name ?: ($profileUser->username ?: 'Player') }}</small>
                     </div>
                   </div>
                 </td>
@@ -1909,10 +1979,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }).join('');
   }
 
-  const userStorageId = @json(Auth::user()->isAdmin() ? (Auth::user()->uuid ?? Auth::id()) : ('user-' . Auth::id()));
+  const userStorageId = @json(($isOwnProfile && $authUser?->isAdmin()) ? ($authUser->uuid ?? $authUser->id) : ('user-' . $profileUser->id));
   const charStorageKey = 'valiant_shade_characters_' + userStorageId;
 
+  const isOwnProfileView = @json($isOwnProfile);
+
   function syncCharacterWithBackend(characterName) {
+    if (!isOwnProfileView) return;
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     fetch('{{ url("/valiant-shade/app/user/sync-character") }}', {
       method: 'POST',
@@ -3329,6 +3402,65 @@ document.addEventListener('DOMContentLoaded', function () {
       tabTrigger.show();
     }
   }
+
+  const adminUserAccountForm = document.getElementById('adminUserAccountForm');
+  if (adminUserAccountForm) {
+    const adminFeedback = document.getElementById('adminUserAccountFeedback');
+    const adminSaveBtn = document.getElementById('adminUserAccountSaveBtn');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+  const adminUpdateUrl = @json(route('valiant-shade.app-user-list.update-account', ['id' => $profileUser->id]));
+
+    adminUserAccountForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (adminSaveBtn) adminSaveBtn.disabled = true;
+      if (adminFeedback) adminFeedback.textContent = '';
+
+      const formData = new FormData(adminUserAccountForm);
+      const payload = {
+        displayName: formData.get('displayName'),
+        username: formData.get('username'),
+        email: formData.get('email'),
+        status: formData.get('status') ? parseInt(formData.get('status'), 10) : null,
+        password: formData.get('password') || null,
+        password_confirmation: formData.get('password_confirmation') || null,
+      };
+
+      fetch(adminUpdateUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': csrfToken,
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+        .then(response => response.json().then(data => ({ ok: response.ok, data })))
+        .then(({ ok, data }) => {
+          if (!ok) {
+            const msg = data.message || (data.errors && Object.values(data.errors).flat().join(' ')) || '{{ __('Could not update user account.') }}';
+            throw new Error(msg);
+          }
+          if (adminFeedback) {
+            adminFeedback.textContent = data.message || '{{ __('Saved.') }}';
+            adminFeedback.classList.remove('text-danger');
+            adminFeedback.classList.add('text-success');
+          }
+          adminUserAccountForm.querySelector('#adminPassword').value = '';
+          adminUserAccountForm.querySelector('#adminPasswordConfirm').value = '';
+        })
+        .catch(error => {
+          if (adminFeedback) {
+            adminFeedback.textContent = error.message;
+            adminFeedback.classList.remove('text-success');
+            adminFeedback.classList.add('text-danger');
+          }
+        })
+        .finally(() => {
+          if (adminSaveBtn) adminSaveBtn.disabled = false;
+        });
+    });
+  }
+
 });
 </script>
 @endsection

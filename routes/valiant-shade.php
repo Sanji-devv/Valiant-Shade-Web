@@ -85,6 +85,7 @@ Route::post('/god-submissions/{submission}/reject', [GodSubmissionController::cl
     ->name('valiant-shade.god-submissions.reject');
 
 Route::get('/pages/profile-user', [UserProfile::class, 'index'])->name('valiant-shade.pages-profile-user');
+Route::get('/app/user/{user}/profile', [UserProfile::class, 'show'])->name('valiant-shade.app-user-profile');
 Route::post('/pages/profile-user/vault-transfer', [UserProfile::class, 'vaultTransfer'])->name('valiant-shade.pages-profile-user.vault-transfer');
 Route::get('/pages/profile-teams', [UserTeams::class, 'index'])->name('valiant-shade.pages-profile-teams');
 Route::get('/pages/profile-projects', [UserProjects::class, 'index'])->name('valiant-shade.pages-profile-projects');
@@ -301,6 +302,7 @@ Route::delete('/app/user/{id}/character', [UserList::class, 'destroyCharacter'])
 Route::post('/app/user/{id}/character/clear', [UserList::class, 'destroyCharacter'])->name('valiant-shade.app-user-list.clear-character');
 Route::post('/app/user/sync-character', [UserList::class, 'syncCharacter'])->name('valiant-shade.app-user-list.sync-character');
 Route::put('/app/user/{id}/role', [UserList::class, 'updateRole'])->name('valiant-shade.app-user-list.update-role');
+Route::put('/app/user/{id}/account', [UserList::class, 'updateAccount'])->name('valiant-shade.app-user-list.update-account');
 Route::get('/app/user/{id}/access', [UserList::class, 'access'])->name('valiant-shade.app-user-list.access');
 // Roles & Permissions Management (Strictly Admin Only)
 Route::middleware([EnsureUserIsAdmin::class])->group(function () {

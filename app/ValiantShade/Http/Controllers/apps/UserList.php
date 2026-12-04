@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class UserList extends Controller
 {
@@ -262,6 +263,56 @@ class UserList extends Controller
             'roles' => $user->ordered_roles,
             'permissions' => $user->getAllPermissions()->pluck('name')->values()->all(),
             'direct_permissions' => $user->directPermissionNames(),
+        ]);
+    }
+
+    public function updateAccount(Request $request, int $id): JsonResponse
+    {
+        abort_unless($this->canManageUsers('update'), 403);
+
+        $user = User::findOrFail($id);
+
+        $validated = $request->validate([
+            'displayName' => ['required', 'string', 'max:100'],
+            'username' => ['required', 'string', 'max:100', Rule::unique('users', 'username')->ignore($user->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'password' => ['nullable', 'string', 'min:6', 'confirmed'],
+            'status' => ['nullable', 'integer', 'in:0,1,2,3'],
+        ], [
+            'username.unique' => __('This username is already taken.'),
+            'email.unique' => __('This email address is already taken.'),
+            'email.email' => __('Please enter a valid email address.'),
+            'password.min' => __('Password must be at least :min characters.'),
+            'password.confirmed' => __('Password confirmation does not match.'),
+        ]);
+
+        $displayName = trim($validated['displayName']);
+        $user->display_name = $displayName;
+        $user->name = $displayName;
+        $user->username = $validated['username'];
+        $user->email = $validated['email'];
+
+        if (array_key_exists('status', $validated) && $validated['status'] !== null) {
+            $user->status = (int) $validated['status'];
+        }
+
+        if (! empty($validated['password'])) {
+            $user->password = $validated['password'];
+        }
+
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => __('User account updated successfully.'),
+            'user' => [
+                'id' => $user->id,
+                'display_name' => $user->display_name,
+                'name' => $user->name,
+                'username' => $user->username,
+                'email' => $user->email,
+                'status' => (int) ($user->status ?? 1),
+            ],
         ]);
     }
 

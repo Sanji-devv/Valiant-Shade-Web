@@ -15,7 +15,7 @@ document.addEventListener('DOMContentLoaded', function (e) {
 
   const dt_user_table = document.querySelector('.datatables-users');
   const baseAppUrl = typeof baseUrl !== 'undefined' ? baseUrl : '/valiant-shade/';
-  const userView = baseAppUrl + 'pages/profile-user';
+  const userProfileUrl = userId => baseAppUrl + 'app/user/' + userId + '/profile';
   const dataUrl = baseAppUrl + 'app/user/list-data';
   const createUrl = baseAppUrl + 'app/user/create';
   const rolesUrl = baseAppUrl + 'app/roles';
@@ -105,7 +105,7 @@ document.addEventListener('DOMContentLoaded', function (e) {
                   </div>
                 </div>
                 <div class="d-flex flex-column">
-                  <a href="${userView}" class="text-heading text-truncate"><span class="fw-medium">${name}</span></a>
+                  <a href="${userProfileUrl(full.id)}" class="text-heading text-truncate"><span class="fw-medium">${name}</span></a>
                   <small class="text-body-secondary">${email}</small>
                 </div>
               </div>
@@ -204,7 +204,7 @@ document.addEventListener('DOMContentLoaded', function (e) {
 
             return `
               <div class="d-flex align-items-center">
-                <a href="${userView}" class="btn btn-text-secondary rounded-pill waves-effect btn-icon me-1" title="View Profile">
+                <a href="${userProfileUrl(userId)}" class="btn btn-text-secondary rounded-pill waves-effect btn-icon me-1" title="View Profile">
                   <i class="icon-base ti tabler-eye icon-22px"></i>
                 </a>
                 ${accessBtnHtml}

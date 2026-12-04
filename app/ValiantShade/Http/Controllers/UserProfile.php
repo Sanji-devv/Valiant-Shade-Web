@@ -10,8 +10,37 @@ class UserProfile extends Controller
 {
   public function index()
   {
-    $user = Auth::user();
-    abort_unless($user, 403);
+    $authUser = Auth::user();
+    abort_unless($authUser, 403);
+
+    return $this->renderProfile($authUser, $authUser);
+  }
+
+  public function show(\App\Models\User $user)
+  {
+    $authUser = Auth::user();
+    abort_unless($authUser, 403);
+
+    if ($user->id !== $authUser->id) {
+      $canView = $authUser->isAdmin()
+        || strcasecmp($authUser->email, 'admin@valiantshade.com') === 0
+        || $authUser->hasPermission('users.all')
+        || $authUser->hasPermission('users.read')
+        || $authUser->hasPermission('users.update');
+      abort_unless($canView, 403);
+    }
+
+    return $this->renderProfile($user, $authUser);
+  }
+
+  protected function renderProfile(\App\Models\User $user, \App\Models\User $authUser)
+  {
+    $isOwnProfile = $user->id === $authUser->id;
+    $canManageUserAccount = ! $isOwnProfile && (
+      $authUser->isAdmin()
+      || $authUser->hasPermission('users.all')
+      || $authUser->hasPermission('users.update')
+    );
     $loadEnum = function ($file) {
       $candidates = [
         config_path('enums/' . $file),
@@ -105,7 +134,7 @@ class UserProfile extends Controller
           if ($o && !in_array($o, $userIds)) $userIds[] = $o;
         }
       }
-      if ($user->id == 1 || strcasecmp($user->email, 'admin@valiantshade.com') === 0 || stripos($user->name, 'erdem') !== false) {
+      if ($isOwnProfile && ($authUser->id == 1 || strcasecmp($authUser->email, 'admin@valiantshade.com') === 0 || stripos($authUser->name, 'erdem') !== false)) {
         $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
         $matched = \App\Models\User::where('name', $likeOp, '%erdem%')->pluck('id')->toArray();
         foreach ($matched as $m) {
@@ -152,8 +181,14 @@ class UserProfile extends Controller
       ];
     })->values();
 
+    $profileUser = $user;
+
     return view('valiant-shade.content.pages.pages-profile-user', compact(
       'user',
+      'profileUser',
+      'authUser',
+      'isOwnProfile',
+      'canManageUserAccount',
       'characters',
       'charactersData',
       'allCharacters',
