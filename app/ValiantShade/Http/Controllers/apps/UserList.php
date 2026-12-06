@@ -131,6 +131,11 @@ class UserList extends Controller
         ]);
 
         $role = $validated['userRole'] ?? 'PLAYER';
+        if (!empty($validated['currentCharacter'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'currentCharacter' => __('A new user cannot select an unowned character.'),
+            ]);
+        }
 
         $user = User::create([
             'display_name' => $validated['userFullname'],
@@ -139,7 +144,7 @@ class UserList extends Controller
             'password' => Hash::make(Str::random(12)),
             'role' => $role,
             'status' => 1, // Active in Valiant Shade
-            'current_character' => $validated['currentCharacter'] ?? null,
+            'current_character' => null,
         ]);
 
         return response()->json([
@@ -194,8 +199,7 @@ class UserList extends Controller
             ], 403);
         }
 
-        $user->current_character = null;
-        $user->save();
+        app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, null);
 
         return response()->json([
             'success' => true,
@@ -210,7 +214,7 @@ class UserList extends Controller
 
     public function syncCharacter(Request $request): JsonResponse
     {
-        $user = auth()->user() ?: User::orderBy('id', 'asc')->first();
+        $user = auth()->user();
         if (!$user) {
             return response()->json([
                 'success' => false,
@@ -219,8 +223,7 @@ class UserList extends Controller
         }
 
         $charName = $request->input('character');
-        $user->current_character = !empty($charName) ? (string) $charName : null;
-        $user->save();
+        app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, !empty($charName) ? (string) $charName : null);
 
         return response()->json([
             'success' => true,

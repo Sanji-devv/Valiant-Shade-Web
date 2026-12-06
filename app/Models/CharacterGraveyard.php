@@ -48,16 +48,8 @@ class CharacterGraveyard extends BaseModel
         return $this->belongsTo(Quest::class, 'death_quest_id');
     }
 
-    /**
-     * Miras Kuralı:
-     * ex_char_xp = IF(char_type == 'CLERK', 0, SUM(transferred_xp WHERE user_id == X))
-     */
-    public static function calculateExCharXpForUser(int $userId, string $charType = 'MAIN'): float
+    public static function calculateExCharXpForUser(int $userId, string $charType = 'MAIN', ?int $predecessorId = null): float
     {
-        if (strtoupper($charType) === 'CLERK') {
-            return 0.00;
-        }
-
-        return (float) static::where('user_id', $userId)->sum('transferred_xp');
+        return app(\App\Services\GraveyardService::class)->getInheritableXpForUser($userId, $charType, $predecessorId);
     }
 }

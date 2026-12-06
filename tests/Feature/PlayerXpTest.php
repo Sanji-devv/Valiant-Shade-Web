@@ -428,6 +428,23 @@ class PlayerXpTest extends TestCase
         $this->assertEquals(15859, $arelion->getRemainingXpToNextLevel());
     }
 
+    public function test_tracker_displays_the_saved_special_rank_level_and_correct_next_threshold(): void
+    {
+        $user = User::factory()->create();
+        $player = PlayerXp::create([
+            'character_name' => 'Margrave Level', 'rank' => 'Margrave (U)',
+            'level' => 3, 'total_xp' => 1300,
+        ]);
+        $this->assertEquals(3, $player->effective_level);
+        $this->assertEquals(3300, $player->getNextLevelXp());
+        $this->assertEquals('1,300 / 3,300 XP', $player->getXpProgressLabel());
+        $response = $this->actingAs($user)->get('/valiant-shade/pages/xp-tracker')->assertOk();
+        $this->assertMatchesRegularExpression('/data-name="margrave level"[^>]*data-level="3"/', $response->getContent());
+        $maximum = new PlayerXp(['rank' => 'Margrave (U)', 'level' => 20, 'total_xp' => 1700000]);
+        $this->assertEquals(100, $maximum->getProgressPercentage());
+        $this->assertEquals(1700000, $maximum->getNextLevelXp());
+    }
+
     public function test_candidate_and_inactive_records_are_in_the_main_rank_filterable_roster(): void
     {
         $user = User::factory()->create(['role' => 'User']);

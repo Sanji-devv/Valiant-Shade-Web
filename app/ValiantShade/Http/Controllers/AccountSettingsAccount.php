@@ -63,16 +63,18 @@ class AccountSettingsAccount extends Controller
 
         $displayName = trim($validated['displayName'] ?? '');
 
-        $user->display_name = $displayName;
-        $user->name = $displayName;
-        $user->username = $validated['username'];
-        $user->email = $validated['email'];
-
-        if (array_key_exists('current_character', $validated)) {
-            $user->current_character = $validated['current_character'] ?: null;
-        }
-
-        $user->save();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $displayName, $validated) {
+            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $user->display_name = $displayName;
+            $user->name = $displayName;
+            $user->username = $validated['username'];
+            $user->email = $validated['email'];
+            $user->save();
+            if (array_key_exists('current_character', $validated)) {
+                app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $validated['current_character'] ?: null);
+            }
+        });
+        $user->refresh();
 
         if (!empty($validated['language'])) {
             session(['locale' => $validated['language']]);

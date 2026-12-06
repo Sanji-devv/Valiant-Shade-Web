@@ -49,7 +49,7 @@ class PlayerXpImportTest extends TestCase
         $this->artisan('xp:import', ['path' => $this->path])->assertSuccessful();
 
         $this->assertDatabaseCount('player_xps', 4);
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Hero', 'user_id' => $owner->id, 'status' => 'active', 'total_xp' => 1301]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Hero', 'user_id' => $owner->id, 'status' => 'active', 'total_xp' => 1300]);
         $this->assertDatabaseHas('player_xps', ['character_name' => 'Hero', 'player_name' => 'Other Player', 'user_id' => null, 'status' => 'kia', 'mission_xp' => 520, 'total_xp' => 260]);
         $this->assertDatabaseHas('player_xps', ['id' => $existing->id, 'user_id' => $unknown->id, 'player_name' => 'Unknown 8', 'status' => 'inactive']);
         $this->assertDatabaseHas('player_xps', ['character_name' => 'Lost', 'status' => 'mia', 'user_id' => null]);

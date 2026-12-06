@@ -33,6 +33,7 @@ class PlayerXp extends BaseModel
         'allowance_sp',
         'reason',
         'notes',
+        'xp_rounding_adjustment',
     ];
 
     protected $casts = [
@@ -47,6 +48,7 @@ class PlayerXp extends BaseModel
         'total_xp' => 'integer',
         'inactive_threshold_xp' => 'integer',
         'allowance_sp' => 'integer',
+        'xp_rounding_adjustment' => 'integer',
     ];
 
     /**
@@ -104,25 +106,12 @@ class PlayerXp extends BaseModel
      * Calculate guild rank strictly based on level and games played (sessions count):
      * - Level 1: Aday
      * - Level 2-5: Üye
-     * - Level 6-9: Kıdemli
-     * - Level 10: If sessions_count >= 3 => Uzman; otherwise Kıdemli
+     * - Level 6-10: Kıdemli
      * - Level 11+: Uzman
      */
     public static function calculateRankFromLevelAndSessions(int $level, int $sessionsCount = 0): string
     {
-        if ($level <= 1) {
-            return 'Aday';
-        }
-        if ($level >= 2 && $level <= 5) {
-            return 'Üye';
-        }
-        if ($level >= 6 && $level <= 9) {
-            return 'Kıdemli';
-        }
-        if ($level === 10) {
-            return $sessionsCount >= 3 ? 'Uzman' : 'Kıdemli';
-        }
-        return 'Uzman';
+        return Character::calculateRankFromLevelAndSessions($level, $sessionsCount);
     }
 
     public function user(): BelongsTo
@@ -197,11 +186,11 @@ class PlayerXp extends BaseModel
     }
 
     /**
-     * Get effective calculated level strictly based on total_xp and Pathfinder Fast thresholds.
+     * Display the stored level, including special-rank adjustments.
      */
     public function getEffectiveLevelAttribute(): int
     {
-        return self::calculateLevelFromXp($this->total_xp);
+        return min(20, max(1, (int) $this->level));
     }
 
     /**
@@ -238,16 +227,17 @@ class PlayerXp extends BaseModel
 
         $thresholds = self::getXpThresholds();
         $xp = (int) $this->total_xp;
-        $lvl = self::calculateLevelFromXp($xp);
+        $baseLevel = self::calculateLevelFromXp($xp);
+        $lvl = $this->effective_level;
 
-        $currentBase = $thresholds[$lvl] ?? 0;
+        $currentBase = $thresholds[$baseLevel] ?? 0;
         if ($lvl >= 20) {
-            $nextBase = $thresholds[20] ?? 2400000;
+            $nextBase = $thresholds[$baseLevel] ?? ($thresholds[20] ?? 2400000);
             $percent = 100.0;
             $remaining = 0;
             $label = number_format($xp) . ' / ' . number_format($nextBase) . ' XP (MAX)';
         } else {
-            $nextLvl = min(20, $lvl + 1);
+            $nextLvl = min(20, $baseLevel + 1);
             $nextBase = $thresholds[$nextLvl] ?? ($thresholds[20] ?? 2400000);
             $span = $nextBase - $currentBase;
             $percent = $span > 0 ? round(max(0, min(100, (($xp - $currentBase) / $span) * 100)), 1) : 100.0;
@@ -315,7 +305,7 @@ class PlayerXp extends BaseModel
             return $this->total_xp;
         }
 
-        $sum = $this->rank_xp + $this->mission_xp + $this->report_xp + $this->bailiff_xp + $this->extra_xp + $this->bonus_xp;
+        $sum = $this->rank_xp + $this->mission_xp + $this->report_xp + $this->bailiff_xp + $this->extra_xp + $this->bonus_xp + ($this->xp_rounding_adjustment ?? 0);
         return $sum > 0 ? $sum : $this->total_xp;
     }
 

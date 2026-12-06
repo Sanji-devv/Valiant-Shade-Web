@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Quest;
 use App\Models\Character;
 use App\Models\PlayerXp;
+use App\Models\QuestNarrativeReport;
 use App\ValiantShade\Services\QuestReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -80,6 +81,11 @@ class QuestReportsRequirementsTest extends TestCase
         // 7. Game Master (GM) *
         $this->assertStringContainsString('id="addReportGm"', $html);
         $this->assertStringContainsString('name="gm"', $html);
+        $this->assertStringNotContainsString('addReportDistributeXp', $html);
+        $this->assertStringContainsString(
+            'XP is automatically awarded to the reporter and all listed adventurers when the report is saved.',
+            $html
+        );
     }
 
     public function test_redesigned_page_has_one_add_action_and_displays_all_report_xp_values(): void
@@ -112,6 +118,46 @@ class QuestReportsRequirementsTest extends TestCase
             $this->assertSame($expected, trim($cells->item($index)->textContent));
         }
         $this->assertSame(4, $xpath->query('.//button[@aria-label]', $row)->length);
+    }
+
+    public function test_report_page_links_archives_by_title_when_report_id_column_is_missing(): void
+    {
+        $questReport = $this->service->getAllReportsData()[0];
+        $archive = QuestNarrativeReport::create([
+            'title' => $questReport['title'],
+            'report' => 'Archive report',
+        ]);
+        Schema::table('quest_narrative_reports', function ($table): void {
+            $table->dropIndex(['quest_report_id']);
+            $table->dropColumn('quest_report_id');
+        });
+
+        $this->actingAs($this->user)
+            ->get('/valiant-shade/pages/quest-reports')
+            ->assertOk()
+            ->assertSee(route('valiant-shade.pages-archive.show', $archive), false);
+        $this->getJson('/valiant-shade/pages/quest-reports')
+            ->assertOk()
+            ->assertJsonPath('archiveLinks.'.$questReport['id'], $archive->id);
+    }
+
+    public function test_report_page_prefers_explicit_archive_link_over_matching_title(): void
+    {
+        $questReport = $this->service->getAllReportsData()[0];
+        QuestNarrativeReport::create([
+            'title' => $questReport['title'],
+            'report' => 'Title match',
+        ]);
+        $linked = QuestNarrativeReport::create([
+            'quest_report_id' => $questReport['id'],
+            'title' => 'Different title',
+            'report' => 'Explicit link',
+        ]);
+
+        $this->actingAs($this->user)
+            ->getJson('/valiant-shade/pages/quest-reports')
+            ->assertOk()
+            ->assertJsonPath('archiveLinks.'.$questReport['id'], $linked->id);
     }
 
     public function test_create_report_with_date_and_auto_depo_and_fixed_rapor_cut(): void
@@ -229,15 +275,51 @@ class QuestReportsRequirementsTest extends TestCase
             ->assertJsonPath('report.full_report', '');
     }
 
+    public function test_report_xp_changes_do_not_invalidate_transferred_inheritance(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $payload = [
+            'title' => 'Inherited XP', 'date' => '2026-11-16', 'mq' => 'none',
+            'level' => 1, 'gm' => 'GM', 'reporter' => 'Fallen Reporter',
+            'other_players' => [], 'distribute_xp_auto' => true,
+        ];
+        $created = $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', $payload)->assertOk();
+        $source = Character::where('name', 'Fallen Reporter')->firstOrFail();
+        $successor = Character::create(['user_id' => $source->user_id, 'name' => 'Successor']);
+        $successor->inheritance_predecessor_id = $source->id;
+        $successor->saveQuietly();
+        $originalXp = $source->total_xp;
+        $this->actingAs($admin)->deleteJson('/valiant-shade/pages/quest-reports/'.$created->json('report.id'))
+            ->assertUnprocessable();
+        $this->assertEquals($originalXp, $source->fresh()->total_xp);
+        $this->assertDatabaseHas('quest_report_xp_distributions', ['quest_id' => $created->json('report.quest_id')]);
+    }
+
     public function test_party_level_rounds_up_and_awards_are_reconciled_without_double_distribution(): void
     {
         $admin = User::factory()->create(['role' => 'ADMIN']);
+        DB::table('ranks')->insert([
+            'name' => 'Kıdemli', 'base_floor_xp' => 15000, 'hierarchy_order' => 4,
+        ]);
         foreach (['Level Ten' => 71000, 'Level Eleven' => 105000] as $name => $xp) {
             $level = $xp === 71000 ? 10 : 11;
-            DB::table('characters')->insert([
+            $characterId = DB::table('characters')->insertGetId([
                 'user_id' => $admin->id, 'name' => $name, 'current_level' => $level,
                 'quest_xp' => $xp, 'total_xp' => $xp,
             ]);
+            if ($name === 'Level Ten') {
+                DB::table('character_profiles')->insert([
+                    'character_id' => (string) $characterId, 'character_name' => $name,
+                    'level' => $level, 'rank' => 'Kıdemli',
+                    'sheet_data' => json_encode(['currentXp' => $xp, 'sheetData' => ['currentXp' => $xp]]),
+                ]);
+            } else {
+                $otherOwner = User::factory()->create();
+                DB::table('character_profiles')->insert([
+                    'user_id' => $otherOwner->id, 'character_id' => 'other-character',
+                    'character_name' => $name, 'level' => 2,
+                ]);
+            }
             DB::table('player_xps')->insert([
                 'character_name' => $name, 'level' => $level, 'sessions_count' => 3,
                 'mission_xp' => $xp, 'total_xp' => $xp,
@@ -258,6 +340,22 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertDatabaseHas('quest_report_xp_entries', [
             'quest_id' => $questId, 'participant_name' => 'Level Ten', 'state' => 'distributed',
             'quest_xp' => 1381, 'report_xp' => 325,
+        ]);
+        $seniorRankId = DB::table('ranks')->where('name', 'Kıdemli')->value('id');
+        $this->assertDatabaseHas('characters', [
+            'name' => 'Level Ten', 'current_level' => 10, 'rank_id' => $seniorRankId,
+        ]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Level Ten', 'rank' => 'Kıdemli']);
+        $this->assertDatabaseHas('character_profiles', [
+            'character_name' => 'Level Ten', 'level' => 10, 'rank' => 'Kıdemli',
+        ]);
+        $profile = \App\Models\CharacterProfile::where('character_name', 'Level Ten')->firstOrFail();
+        $this->assertEquals(72706, $profile->sheet_data['currentXp']);
+        $this->assertEquals(72706, $profile->sheet_data['sheetData']['currentXp']);
+        $this->assertDatabaseHas('character_profiles', ['character_name' => 'Level Eleven', 'level' => 2]);
+        $this->assertDatabaseHas('character_xp', [
+            'character_id' => Character::where('name', 'Level Ten')->value('id'),
+            'current_level' => 10, 'quest_xp' => 72381, 'report_xp' => 325,
         ]);
         $this->actingAs($admin)->postJson('/valiant-shade/pages/xp-tracker/link-reports')->assertOk();
         $this->assertDatabaseHas('quest_report_xp_entries', [
@@ -288,6 +386,7 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertDatabaseMissing('quest_report_xp_distributions', ['quest_id' => $created->json('report.quest_id')]);
         $this->assertDatabaseMissing('quest_report_xp_entries', ['quest_id' => $questId]);
         $this->assertDatabaseHas('player_xps', ['character_name' => 'Level Ten', 'mission_xp' => 71000, 'report_xp' => 0, 'total_xp' => 71000]);
+        $this->assertEquals(71000, $profile->fresh()->sheet_data['currentXp']);
         $this->assertDatabaseHas('player_xps', ['character_name' => 'New Adventurer', 'mission_xp' => 0, 'total_xp' => 0]);
     }
 
@@ -303,8 +402,8 @@ class QuestReportsRequirementsTest extends TestCase
         $created = $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', $payload)
             ->assertOk()->assertJsonPath('distribution.total_awarded_count', 2);
 
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'player_name' => 'Unknown 16.11.2026 1', 'mission_xp' => 319, 'report_xp' => 75]);
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Another', 'player_name' => 'Unknown 16.11.2026 2', 'mission_xp' => 319]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'player_name' => 'Unknown 16.11.2026 1', 'mission_xp' => 318, 'report_xp' => 75]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Another', 'player_name' => 'Unknown 16.11.2026 2', 'mission_xp' => 318]);
         $owners = [];
         foreach (['Lorenzo' => 'Unknown 16.11.2026 1', 'Another' => 'Unknown 16.11.2026 2'] as $name => $ownerName) {
             $character = Character::where('name', $name)->firstOrFail();
@@ -314,8 +413,8 @@ class QuestReportsRequirementsTest extends TestCase
             $this->assertSame($owner->id, $player->user_id);
             $this->assertSame($ownerName, $owner->display_name);
             $this->assertSame(0, $owner->status);
-            $this->assertNull($owner->password);
-            $this->assertNull($owner->password_hash);
+            $this->assertNotNull($owner->password);
+            $this->assertSame($owner->password, $owner->password_hash);
             $this->assertSame((float) $player->total_xp, $character->total_xp);
             $this->assertDatabaseHas('quest_participants', [
                 'quest_id' => $created->json('report.quest_id'), 'character_id' => $character->id,
@@ -375,28 +474,76 @@ class QuestReportsRequirementsTest extends TestCase
         ];
         $created = $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', $payload)->assertOk();
         $this->assertDatabaseHas('quest_report_xp_entries', [
-            'quest_id' => $created->json('report.quest_id'), 'participant_name' => 'Prior Orphan', 'state' => 'pending',
+            'quest_id' => $created->json('report.quest_id'), 'participant_name' => 'Prior Orphan',
+            'character_id' => Character::where('name', 'Prior Orphan')->value('id'), 'state' => 'distributed',
         ]);
         $character = Character::where('name', 'Prior Orphan')->firstOrFail();
         $player = PlayerXp::where('character_name', 'Prior Orphan')->firstOrFail();
         $this->assertSame($character->user_id, $player->user_id);
         $this->assertSame('Earlier', $player->player_name);
-        $this->assertSame(5000.0, $character->total_xp);
+        $this->assertSame(5393.0, $character->total_xp);
         $this->assertSame(3, $character->current_level);
-        $this->assertSame(4, $player->sessions_count);
-        $this->assertDatabaseHas('characters', ['name' => 'Known Owner', 'user_id' => $owner->id, 'total_xp' => 100]);
+        $this->assertSame(5, $player->sessions_count);
+        $this->assertDatabaseHas('characters', ['name' => 'Known Owner', 'user_id' => $owner->id, 'total_xp' => 418]);
         $this->assertDatabaseMissing('characters', ['name' => 'Unchanged Orphan']);
         $this->assertDatabaseHas('player_xps', ['character_name' => 'Unchanged Orphan', 'user_id' => null]);
 
         $url = '/valiant-shade/pages/quest-reports/'.$created->json('report.id');
-        $this->actingAs($admin)->postJson($url.'/distribute-xp')->assertOk();
-        $this->assertDatabaseHas('quest_report_xp_entries', [
-            'quest_id' => $created->json('report.quest_id'), 'participant_name' => 'Prior Orphan', 'state' => 'distributed',
-        ]);
-        $this->assertDatabaseHas('characters', ['id' => $character->id, 'total_xp' => 5394]);
+        $this->actingAs($admin)->postJson($url.'/distribute-xp')->assertStatus(400);
         $this->actingAs($admin)->deleteJson($url)->assertOk();
         $this->assertDatabaseHas('characters', ['id' => $character->id, 'total_xp' => 5000, 'quest_xp' => 1000, 'report_xp' => 300]);
         $this->assertDatabaseHas('player_xps', ['id' => $player->id, 'total_xp' => 5000, 'sessions_count' => 4]);
+    }
+
+    public function test_report_preserves_wiki_and_inheritance_as_separate_components_when_linking(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $owner = User::factory()->create();
+        PlayerXp::create([
+            'user_id' => $owner->id, 'character_name' => 'Tracker Only', 'mission_xp' => 100,
+            'extra_xp' => 200, 'bonus_xp' => 100, 'xp_rounding_adjustment' => 1, 'total_xp' => 401,
+        ]);
+        Character::create([
+            'user_id' => $owner->id, 'name' => 'Character Only', 'status' => 'ACTIVE',
+            'ex_char_xp' => 400, 'wiki_xp' => 300,
+        ]);
+
+        $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', [
+            'title' => 'Distinct XP Components', 'date' => '2026-11-16', 'level' => 1,
+            'gm' => 'GM', 'reporter' => 'Tracker Only', 'other_players' => ['Character Only'],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('characters', [
+            'name' => 'Tracker Only', 'ex_char_xp' => 200, 'wiki_xp' => 100, 'xp_rounding_adjustment' => 1,
+        ]);
+        $this->assertDatabaseHas('player_xps', [
+            'character_name' => 'Character Only', 'extra_xp' => 400, 'bonus_xp' => 300,
+        ]);
+    }
+
+    public function test_report_preserves_margrave_u_level_bonus(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $rank = \App\Models\Rank::create(['name' => 'Margrave (U)', 'hierarchy_order' => 7]);
+        $character = Character::create(['user_id' => $admin->id, 'name' => 'Margrave Hero', 'quest_xp' => 1300]);
+        $character->rank_id = $rank->id;
+        $character->current_level = 3;
+        $character->saveQuietly();
+        PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name,
+            'rank' => 'Margrave (U)', 'level' => 3, 'mission_xp' => 1300, 'total_xp' => 1300]);
+        $profile = \App\Models\CharacterProfile::create([
+            'user_id' => $admin->id, 'character_id' => (string) $character->id,
+            'character_name' => $character->name, 'level' => 3, 'sheet_data' => [],
+        ]);
+
+        $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', [
+            'title' => 'Margrave Bonus', 'date' => '2026-11-16', 'level' => 1,
+            'gm' => 'GM', 'reporter' => $character->name,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('characters', ['id' => $character->id, 'rank_id' => $rank->id, 'current_level' => 3]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => $character->name, 'rank' => 'Margrave (U)', 'level' => 3]);
+        $this->assertEquals(3300, $profile->fresh()->sheet_data['nextLevelXp']);
     }
 
     public function test_manual_depot_cut_changes_award_and_cannot_exceed_pool(): void
@@ -410,8 +557,8 @@ class QuestReportsRequirementsTest extends TestCase
         ];
         $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', $payload)
             ->assertOk()->assertJsonPath('report.depo_cut', 100)
-            ->assertJsonPath('distribution.xp_per_player', 538);
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'mission_xp' => 538]);
+            ->assertJsonPath('distribution.xp_per_player', 537);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'mission_xp' => 537]);
 
         $payload['title'] = 'Invalid Depot';
         $payload['depo_cut_override'] = 10000;
@@ -460,6 +607,101 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertDatabaseCount('quests', 0);
         $this->assertDatabaseMissing('player_xps', ['character_name' => 'Lorenzo']);
         $this->assertCount(32, $this->service->getAllReportsData());
+    }
+
+    public function test_same_owner_duplicate_tracker_records_use_the_oldest_without_deleting_others(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $character = Character::create([
+            'user_id' => $admin->id, 'name' => 'Repeated Hero', 'character_type' => 'MAIN',
+        ]);
+        $oldest = PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name]);
+        $duplicate = PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name]);
+
+        $created = $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', [
+            'title' => 'Duplicate Tracker', 'date' => '2026-11-16', 'level' => 1,
+            'gm' => 'GM', 'reporter' => $character->name,
+        ])->assertOk();
+
+        $this->assertGreaterThan(0, $oldest->fresh()->total_xp);
+        $this->assertSame(0, $duplicate->fresh()->total_xp);
+        $this->assertDatabaseHas('quest_report_xp_entries', [
+            'quest_id' => $created->json('report.quest_id'), 'character_id' => $character->id,
+            'player_xp_id' => $oldest->id, 'state' => 'distributed',
+        ]);
+        $this->assertDatabaseHas('player_xps', ['id' => $duplicate->id]);
+    }
+
+    public function test_live_level_prefers_the_character_when_tracker_name_has_different_casing(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        Character::create([
+            'user_id' => $admin->id, 'name' => 'Warlock', 'character_type' => 'MAIN',
+            'quest_xp' => 210000, 'total_xp' => 210000,
+        ]);
+        PlayerXp::create([
+            'user_id' => $admin->id, 'character_name' => 'warlock', 'level' => 1,
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/valiant-shade/pages/quest-reports')->assertOk();
+        $this->assertSame(13, $response->json('characterLevels.warlock'));
+        $this->assertArrayNotHasKey('Warlock', $response->json('characterLevels'));
+    }
+
+    public function test_same_name_tracker_records_with_different_owners_are_not_awarded(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $other = User::factory()->create();
+        $character = Character::create([
+            'user_id' => $admin->id, 'name' => 'Ambiguous Hero', 'character_type' => 'MAIN',
+        ]);
+        PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name]);
+        PlayerXp::create(['user_id' => $other->id, 'character_name' => $character->name]);
+
+        $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', [
+            'title' => 'Ambiguous Tracker', 'date' => '2026-11-16', 'level' => 1,
+            'gm' => 'GM', 'reporter' => $character->name,
+        ])->assertUnprocessable()->assertJsonValidationErrors('reporter');
+        $this->assertDatabaseCount('quests', 0);
+    }
+
+    public function test_duplicate_tracker_with_existing_xp_requires_manual_resolution(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $character = Character::create([
+            'user_id' => $admin->id, 'name' => 'Conflicting Hero', 'character_type' => 'MAIN',
+        ]);
+        PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name]);
+        PlayerXp::create([
+            'user_id' => $admin->id, 'character_name' => $character->name, 'mission_xp' => 100, 'total_xp' => 100,
+        ]);
+
+        $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', [
+            'title' => 'Conflicting Tracker', 'date' => '2026-11-16', 'level' => 1,
+            'gm' => 'GM', 'reporter' => $character->name,
+        ])->assertUnprocessable()->assertJsonValidationErrors('reporter');
+        $this->assertDatabaseCount('quests', 0);
+    }
+
+    public function test_duplicate_tracker_with_a_prior_distribution_requires_manual_resolution(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $character = Character::create([
+            'user_id' => $admin->id, 'name' => 'Previously Awarded', 'character_type' => 'MAIN',
+        ]);
+        PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name]);
+        $duplicate = PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name]);
+        $quest = Quest::create(['title' => 'Earlier Award']);
+        DB::table('quest_report_xp_distributions')->insert([
+            'quest_id' => $quest->id,
+            'awards' => json_encode([['player_xp_id' => $duplicate->id]], JSON_THROW_ON_ERROR),
+        ]);
+
+        $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', [
+            'title' => 'Another Award', 'date' => '2026-11-16', 'level' => 1,
+            'gm' => 'GM', 'reporter' => $character->name,
+        ])->assertUnprocessable()->assertJsonValidationErrors('reporter');
+        $this->assertDatabaseCount('quests', 1);
     }
 
     public function test_failed_archive_write_rolls_back_automatic_xp_distribution(): void

@@ -19,6 +19,19 @@ class PlayerXpController extends Controller
         protected PlayerXpService $service
     ) {}
 
+    public function setUserBalance(Request $request, \App\Models\User $user): JsonResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403);
+        $validated = $request->validate([
+            'wiki_xp' => 'required|integer|min:0|max:1000000000',
+            'bailiff_xp' => 'required|integer|min:0|max:1000000000',
+        ]);
+        app(\App\ValiantShade\Services\ActiveCharacterXpService::class)
+            ->setBalance($user, $validated['wiki_xp'], $validated['bailiff_xp']);
+
+        return response()->json(['success' => true]);
+    }
+
     /**
      * Check if current user is an authorized admin.
      */
@@ -96,6 +109,7 @@ class PlayerXpController extends Controller
                 'bailiff_xp' => $adv->bailiff_xp,
                 'extra_xp' => $adv->extra_xp,
                 'bonus_xp' => $adv->bonus_xp,
+                'xp_rounding_adjustment' => $adv->xp_rounding_adjustment,
                 'total_xp' => $adv->total_xp,
                 'category' => $adv->category,
                 'reason' => $adv->reason,
@@ -167,8 +181,8 @@ class PlayerXpController extends Controller
         $validated = $request->validate([
             'character_name' => 'required|string|max:100',
             'player_name' => 'nullable|string|max:100',
-            'status' => 'nullable|string|in:active,inactive,kia,mia,retired',
-            'rank' => 'nullable|string|in:Inaktif,Clerk,Aday,Üye,Uzman,Kıdemli,Gezgin',
+            'status' => 'nullable|string|in:active,inactive,traveler,kia,mia,retired',
+            'rank' => 'nullable|string|in:Inaktif,Clerk,Aday,Üye,Uzman,Kıdemli,Gezgin,Margrave,Margrave (U),Temsilci',
             'level' => 'nullable|integer|min:1|max:20',
             'sessions_count' => 'nullable|integer|min:0',
             'rank_xp' => 'nullable|integer|min:0',

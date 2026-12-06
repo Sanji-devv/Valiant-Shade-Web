@@ -172,17 +172,19 @@
       </ul>
 
       <div class="d-flex align-items-center gap-2">
-        @if($isOwnProfile && count($characters ?? []) < 2)
+        @if($isOwnProfile)
           <button type="button" class="btn btn-warning waves-effect waves-light d-flex align-items-center shadow-sm" data-bs-toggle="modal" data-bs-target="#claimCharacterModal">
             <i class="icon-base ti tabler-user-check icon-sm me-1_5"></i> {{ __('Claim Character') }}
           </button>
+          @if(count($characters ?? []) < 2)
           <button type="button" class="btn btn-outline-primary waves-effect d-flex align-items-center" data-bs-toggle="modal" data-bs-target="#createCharacterModal">
             <i class="icon-base ti tabler-user-plus icon-sm me-1_5"></i> {{ __('Create New') }}
           </button>
-        @elseif($isOwnProfile)
+          @else
           <button type="button" class="btn btn-secondary waves-effect d-flex align-items-center disabled" disabled title="{{ __('Maximum 2 characters reached (1 Main and 1 Clerk)') }}">
             <i class="icon-base ti tabler-lock icon-sm me-1_5"></i> {{ __('Character Limit Reached (2/2)') }}
           </button>
+          @endif
         @endif
       </div>
     </div>
@@ -211,7 +213,7 @@
             </div>
             <div class="d-flex align-items-center gap-2 flex-shrink-0">
               <span class="badge bg-label-primary rounded-pill font-monospace" id="charListCountBadge">{{ count($characters ?? []) }}/2</span>
-              @if($isOwnProfile && count($characters ?? []) < 2)
+              @if($isOwnProfile)
                 <div class="dropdown">
                   <button class="btn btn-sm btn-icon btn-primary dropdown-toggle hide-arrow waves-effect shadow-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ __('Add / Claim Hero') }}">
                     <i class="icon-base ti tabler-plus"></i>
@@ -223,12 +225,14 @@
                         <span>{{ __('Claim Character') }}</span>
                       </a>
                     </li>
+                    @if(count($characters ?? []) < 2)
                     <li>
                       <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#createCharacterModal">
                         <i class="icon-base ti tabler-user-plus text-primary icon-sm"></i>
                         <span>{{ __('Create New') }}</span>
                       </a>
                     </li>
+                    @endif
                   </ul>
                 </div>
               @endif
@@ -331,16 +335,18 @@
           </button>
         </div>
 
-        @if($isOwnProfile && count($characters ?? []) < 2)
+        @if($isOwnProfile)
           <div class="d-flex align-items-center gap-2 mt-3 pt-3 border-top border-secondary border-opacity-10">
             <button type="button" class="btn btn-sm btn-outline-warning w-50 waves-effect d-flex align-items-center justify-content-center gap-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#claimCharacterModal">
               <i class="icon-base ti tabler-user-check icon-xs"></i>
               <span>{{ __('Claim Character') }}</span>
             </button>
+            @if(count($characters ?? []) < 2)
             <button type="button" class="btn btn-sm btn-outline-primary w-50 waves-effect d-flex align-items-center justify-content-center gap-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#createCharacterModal">
               <i class="icon-base ti tabler-plus icon-xs"></i>
               <span>{{ __('Create New') }}</span>
             </button>
+            @endif
           </div>
         @endif
       </div>

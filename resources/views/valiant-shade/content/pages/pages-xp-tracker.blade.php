@@ -857,6 +857,9 @@
             @foreach($ranks as $rk)
               <option value="{{ $rk }}">{{ __($rk) }}</option>
             @endforeach
+            <option value="Margrave">Margrave</option>
+            <option value="Margrave (U)">Margrave (U)</option>
+            <option value="Temsilci">{{ __('Temsilci') }}</option>
           </select>
         </div>
         <div class="col-6">
@@ -864,6 +867,7 @@
           <select class="form-select" id="editStatus" name="status">
             <option value="active">{{ __('Active') }}</option>
             <option value="inactive">{{ __('Inactive') }}</option>
+            <option value="traveler">{{ __('Traveler') }}</option>
             <option value="kia">{{ __('KIA (Fallen)') }}</option>
             <option value="mia">{{ __('MIA (Missing)') }}</option>
             <option value="retired">{{ __('Retired') }}</option>
@@ -1107,7 +1111,7 @@ document.addEventListener('DOMContentLoaded', function() {
   };
 
   // Helper: Fast Progression Level calculation
-  function calculateLevel(xp) {
+  function calculateLevel(xp, rank = '') {
     let lvl = 1;
     for (const [level, threshold] of Object.entries(fastXpThresholds)) {
       if (xp >= threshold) {
@@ -1116,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', function() {
         break;
       }
     }
-    return lvl;
+    return String(rank).toUpperCase().includes('MARGRAVE (U)') ? Math.min(20, lvl + 1) : lvl;
   }
 
   // View Switcher (Table vs Cards)
@@ -1266,7 +1270,7 @@ document.addEventListener('DOMContentLoaded', function() {
       const player = (adv.player_name || '').toLowerCase();
       const matchSearch = !term || name.includes(term) || player.includes(term);
       const matchRank = selectedRanks.length === 0 || selectedRanks.includes(adv.rank);
-      const effLevel = calculateLevel(adv.total_xp);
+      const effLevel = Math.max(1, Math.min(20, Number(adv.level) || calculateLevel(adv.total_xp, adv.rank)));
       const matchLevel = !levelVal || String(effLevel) === levelVal;
 
       if (matchCategory && matchSearch && matchRank && matchLevel) {
@@ -1294,9 +1298,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const levelBadgeColor = effLevel >= 10 ? 'bg-label-danger' : (effLevel >= 6 ? 'bg-label-warning' : (effLevel >= 3 ? 'bg-label-primary' : 'bg-label-secondary'));
-        const nextLevel = Math.min(20, effLevel + 1);
+        const baseLevel = calculateLevel(adv.total_xp);
+        const nextLevel = effLevel >= 20 ? baseLevel : Math.min(20, baseLevel + 1);
         const nextLevelXp = fastXpThresholds[nextLevel] || 2400000;
-        const currentBaseXp = fastXpThresholds[effLevel] || 0;
+        const currentBaseXp = fastXpThresholds[baseLevel] || 0;
         const progressPercent = effLevel >= 20 ? 100 : (nextLevelXp > currentBaseXp 
           ? Math.round(Math.max(0, Math.min(100, ((adv.total_xp - currentBaseXp) / (nextLevelXp - currentBaseXp)) * 100))) 
           : 100);
@@ -1433,10 +1438,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const isFallen = adv.status === 'kia' || adv.status === 'mia';
     const container = document.getElementById('profileDrawerContent');
 
-    const effLevel = calculateLevel(adv.total_xp);
-    const nextLevel = Math.min(20, effLevel + 1);
+    const effLevel = Math.max(1, Math.min(20, Number(adv.level) || calculateLevel(adv.total_xp, adv.rank)));
+    const baseLevel = calculateLevel(adv.total_xp);
+    const nextLevel = effLevel >= 20 ? baseLevel : Math.min(20, baseLevel + 1);
     const nextLevelXp = fastXpThresholds[nextLevel] || 2400000;
-    const currentBaseXp = fastXpThresholds[effLevel] || 0;
+    const currentBaseXp = fastXpThresholds[baseLevel] || 0;
     const progressPercent = effLevel >= 20 ? 100 : (nextLevelXp > currentBaseXp 
       ? Math.round(Math.max(0, Math.min(100, ((adv.total_xp - currentBaseXp) / (nextLevelXp - currentBaseXp)) * 100))) 
       : 100);
@@ -1577,12 +1583,27 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   });
 
+  let editRoundingAdjustment = 0;
+  let editSnapshotTotal = null;
+
   // Edit Offcanvas Drawer
   function openEditDrawer(adv) {
+    editRoundingAdjustment = parseInt(adv.xp_rounding_adjustment) || 0;
+    const componentTotal = ['mission_xp', 'report_xp', 'rank_xp', 'extra_xp', 'bailiff_xp', 'bonus_xp']
+      .reduce((sum, key) => sum + (parseInt(adv[key]) || 0), editRoundingAdjustment);
+    editSnapshotTotal = ['kia', 'mia'].includes(adv.status) && componentTotal !== Number(adv.total_xp)
+      ? Number(adv.total_xp) : null;
     document.getElementById('editAdventurerId').value = adv.id;
     document.getElementById('editCharacterName').value = adv.character_name;
     document.getElementById('editPlayerName').value = adv.player_name || '';
-    document.getElementById('editRank').value = adv.rank;
+    const editRank = document.getElementById('editRank');
+    editRank.querySelectorAll('option[data-temporary-rank]').forEach(option => option.remove());
+    if (![...editRank.options].some(option => option.value === adv.rank)) {
+      const option = new Option(adv.rank, adv.rank);
+      option.dataset.temporaryRank = 'true';
+      editRank.add(option);
+    }
+    editRank.value = adv.rank;
     document.getElementById('editStatus').value = adv.status;
     document.getElementById('editSessionsCount').value = adv.sessions_count;
 
@@ -1611,7 +1632,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const bo = parseInt(document.getElementById('addBonusXp').value) || 0;
 
     const total = m + r + rk + ex + b + bo;
-    const lvl = calculateLevel(total);
+    const lvl = calculateLevel(total, document.getElementById('addRank').value);
 
     document.getElementById('addComputedTotalXp').textContent = total.toLocaleString() + ' XP';
     document.getElementById('addComputedLevel').textContent = i18n.levelPrefix + lvl;
@@ -1629,10 +1650,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const b = parseInt(document.getElementById('editBailiffXp').value) || 0;
     const bo = parseInt(document.getElementById('editBonusXp').value) || 0;
 
-    const computed = m + r + rk + ex + b + bo;
+    const computed = editSnapshotTotal ?? (m + r + rk + ex + b + bo + editRoundingAdjustment);
     document.getElementById('editComputedTotalXp').textContent = computed.toLocaleString() + ' XP';
     document.getElementById('editTotalXp').value = computed;
-    const lvl = calculateLevel(computed);
+    const lvl = calculateLevel(computed, document.getElementById('editRank').value);
     document.getElementById('editLevel').value = lvl;
     document.getElementById('editComputedLevel').textContent = i18n.levelPrefix + lvl;
   }
@@ -1640,6 +1661,8 @@ document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('.xp-input-edit').forEach(input => {
     input.addEventListener('input', updateEditPreview);
   });
+  document.getElementById('addRank').addEventListener('change', updateAddPreview);
+  document.getElementById('editRank').addEventListener('change', updateEditPreview);
 
   // Form Submit: Add Adventurer (Offcanvas)
   const formAdd = document.getElementById('formAddAdventurer');

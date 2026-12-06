@@ -5,6 +5,7 @@ namespace App\ValiantShade\Services;
 use App\Models\Character;
 use App\Models\PlayerXp;
 use App\Models\Quest;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -14,8 +15,55 @@ class QuestReportXpLinkService
     {
         return [
             'characters' => Character::get(['id', 'user_id', 'name'])->groupBy(fn ($item) => $this->key($item->name)),
-            'players' => PlayerXp::get(['id', 'user_id', 'character_name'])->groupBy(fn ($item) => $this->key($item->character_name)),
+            'players' => PlayerXp::get([
+                'id', 'user_id', 'character_name', 'status', 'rank_xp', 'mission_xp',
+                'report_xp', 'bailiff_xp', 'extra_xp', 'bonus_xp', 'total_xp',
+            ])->groupBy(fn ($item) => $this->key($item->character_name)),
         ];
+    }
+
+    public function resolvePlayer(Collection $players, ?Character $character): ?PlayerXp
+    {
+        if ($players->count() <= 1) {
+            return $players->first();
+        }
+
+        if (! $character || ! $character->user_id
+            || $players->contains(fn (PlayerXp $player) => (int) $player->user_id !== (int) $character->user_id)
+            || $players->pluck('status')->unique()->count() !== 1) {
+            return null;
+        }
+
+        $players = $players->sortBy('id')->values();
+        $otherPlayers = $players->slice(1);
+        foreach ($otherPlayers as $player) {
+            foreach (['rank_xp', 'mission_xp', 'report_xp', 'bailiff_xp', 'extra_xp', 'bonus_xp', 'total_xp'] as $field) {
+                if ((int) $player->$field !== 0) {
+                    return null;
+                }
+            }
+        }
+
+        $otherIds = $otherPlayers->pluck('id')->all();
+        if (DB::table('quest_report_xp_entries')->whereIn('player_xp_id', $otherIds)->exists()) {
+            return null;
+        }
+        foreach (DB::table('quest_report_xp_distributions')->pluck('awards') as $json) {
+            $awards = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+            if (! is_array($awards) || ! array_is_list($awards)) {
+                throw ValidationException::withMessages(['report' => __('The quest XP distribution record is invalid.')]);
+            }
+            foreach ($awards as $award) {
+                if (! is_array($award) || ! isset($award['player_xp_id'])) {
+                    throw ValidationException::withMessages(['report' => __('The quest XP distribution record is invalid.')]);
+                }
+                if (in_array((int) $award['player_xp_id'], $otherIds, true)) {
+                    return null;
+                }
+            }
+        }
+
+        return $players->first();
     }
 
     public function sync(Quest $quest, array $report, string $state, array $indexes, array $awards = []): array
@@ -62,7 +110,7 @@ class QuestReportXpLinkService
             $character = $indexes['characters']->get($key, collect());
             $player = $indexes['players']->get($key, collect());
             $char = $character->count() === 1 ? $character->first() : null;
-            $xp = $player->count() === 1 ? $player->first() : null;
+            $xp = $this->resolvePlayer($player, $char);
             if ($char && $xp && $xp->user_id && (int) $char->user_id !== (int) $xp->user_id) {
                 $char = null;
                 $xp = null;

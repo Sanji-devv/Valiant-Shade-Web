@@ -131,6 +131,45 @@ class CharacterProfileTest extends TestCase
         $this->assertEquals(12, $char->max_hp);
     }
 
+    public function test_creating_a_character_at_a_selected_level_sets_consistent_xp(): void
+    {
+        $user = $this->createTestUser();
+        $this->actingAs($user)->postJson('/valiant-shade/character/create', [
+            'character_name' => 'Experienced Hero', 'rank' => 'Main', 'start_level' => 5,
+            'race' => 'Human', 'class_name' => 'Fighter',
+            'str' => 14, 'dex' => 14, 'con' => 14, 'int' => 10, 'wis' => 10, 'cha' => 10,
+        ])->assertOk();
+        $character = \App\Models\Character::where('name', 'Experienced Hero')->firstOrFail();
+        $this->assertEquals(5, $character->current_level);
+        $this->assertEquals(10000, $character->rank_floor_xp);
+        $this->assertEquals(10000, $character->total_xp);
+        $this->assertEquals(0, $character->quest_xp);
+        $this->assertDatabaseHas('player_xps', ['character_name' => $character->name, 'level' => 5, 'rank_xp' => 10000, 'mission_xp' => 0, 'total_xp' => 10000]);
+        $this->assertDatabaseHas('character_xp', ['character_id' => $character->id, 'current_level' => 5, 'total_xp' => 10000, 'quest_xp' => 0]);
+        $profile = CharacterProfile::where('character_name', $character->name)->firstOrFail();
+        $this->assertEquals($character->id, $profile->character_id);
+        $this->assertEquals(5, $profile->level);
+        $this->assertEquals(44, $profile->hp);
+        $this->assertEquals(10000, $profile->sheet_data['currentXp']);
+    }
+
+    public function test_new_clerk_uses_fixed_rank_xp_and_rejects_another_starting_level(): void
+    {
+        $user = $this->createTestUser();
+        $payload = [
+            'character_name' => 'New Clerk', 'rank' => 'Clerk', 'start_level' => 4,
+            'race' => 'Human', 'class_name' => 'Wizard',
+            'str' => 10, 'dex' => 14, 'con' => 12, 'int' => 18, 'wis' => 10, 'cha' => 10,
+        ];
+        $this->actingAs($user)->postJson('/valiant-shade/character/create', $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors(['start_level']);
+        $this->assertDatabaseMissing('characters', ['name' => 'New Clerk']);
+        $payload['start_level'] = 3;
+        $this->actingAs($user)->postJson('/valiant-shade/character/create', $payload)->assertOk();
+        $this->assertDatabaseHas('characters', ['name' => 'New Clerk', 'current_level' => 3, 'rank_floor_xp' => 3300, 'quest_xp' => 0, 'total_xp' => 3300]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'New Clerk', 'rank' => 'Clerk', 'level' => 3, 'rank_xp' => 3300, 'mission_xp' => 0]);
+    }
+
     public function test_cannot_create_duplicate_main_character(): void
     {
         $user = $this->createTestUser();
@@ -1373,9 +1412,287 @@ class CharacterProfileTest extends TestCase
         ]);
     }
 
+    public function test_first_claim_can_set_starting_level_without_changing_report_awards(): void
+    {
+        $user = $this->createTestUser();
+        $placeholder = User::factory()->create(['status' => 0, 'name' => 'Unknown Report Hero']);
+        $character = \App\Models\Character::create([
+            'user_id' => $placeholder->id, 'name' => 'Starting Hero', 'status' => 'PENDING',
+            'quest_xp' => 1000, 'report_xp' => 300,
+        ]);
+        \App\Models\PlayerXp::create([
+            'user_id' => $placeholder->id, 'character_name' => $character->name,
+            'mission_xp' => 1000, 'report_xp' => 300, 'total_xp' => 1300,
+        ]);
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $character->id, 'start_level' => 3,
+            'race' => 'Human', 'class_name' => 'Alchemist',
+            'str' => 14, 'dex' => 16, 'con' => 14, 'int' => 18, 'wis' => 12, 'cha' => 10,
+        ])->assertOk();
+        $this->assertDatabaseHas('characters', ['id' => $character->id, 'quest_xp' => 1000, 'report_xp' => 300, 'rank_floor_xp' => 2000, 'total_xp' => 3300, 'current_level' => 3]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Starting Hero', 'mission_xp' => 1000, 'report_xp' => 300, 'rank_xp' => 2000, 'total_xp' => 3300]);
+        $this->assertDatabaseHas('character_profiles', ['character_name' => 'Starting Hero', 'level' => 3]);
+        $this->assertDatabaseHas('character_xp', ['character_id' => $character->id, 'quest_xp' => 1000, 'report_xp' => 300, 'total_xp' => 3300]);
+    }
+
+    public function test_starting_level_does_not_replace_an_existing_snapshot(): void
+    {
+        $user = $this->createTestUser();
+        $placeholder = User::factory()->create(['status' => 0, 'name' => 'Unknown Snapshot']);
+        $character = \App\Models\Character::create([
+            'user_id' => $placeholder->id, 'name' => 'Existing Snapshot', 'status' => 'PENDING', 'rank_floor_xp' => 5000,
+        ]);
+        \App\Models\PlayerXp::create(['user_id' => $placeholder->id, 'character_name' => $character->name, 'rank_xp' => 5000, 'total_xp' => 5000]);
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $character->id, 'start_level' => 10,
+            'race' => 'Human', 'class_name' => 'Fighter',
+            'str' => 14, 'dex' => 14, 'con' => 14, 'int' => 10, 'wis' => 10, 'cha' => 10,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['start_level']);
+        $this->assertDatabaseHas('characters', ['id' => $character->id, 'user_id' => $placeholder->id, 'total_xp' => 5000]);
+    }
+
+    public function test_first_clerk_claim_adds_the_fixed_floor_to_report_awards(): void
+    {
+        $user = $this->createTestUser();
+        $placeholder = User::factory()->create(['status' => 0, 'name' => 'Unknown Clerk']);
+        $character = \App\Models\Character::create([
+            'user_id' => $placeholder->id, 'name' => 'Report Clerk', 'character_type' => 'CLERK',
+            'status' => 'PENDING', 'quest_xp' => 1000, 'report_xp' => 300,
+        ]);
+        \App\Models\PlayerXp::create([
+            'user_id' => $placeholder->id, 'character_name' => $character->name,
+            'mission_xp' => 1000, 'report_xp' => 300, 'total_xp' => 1300,
+        ]);
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $character->id, 'start_level' => 3,
+            'race' => 'Human', 'class_name' => 'Wizard',
+            'str' => 10, 'dex' => 14, 'con' => 12, 'int' => 18, 'wis' => 10, 'cha' => 10,
+        ])->assertOk();
+        $this->assertDatabaseHas('characters', [
+            'id' => $character->id, 'user_id' => $user->id, 'rank_floor_xp' => 3300,
+            'quest_xp' => 1000, 'report_xp' => 300, 'total_xp' => 4600, 'current_level' => 3,
+        ]);
+        $this->assertDatabaseHas('player_xps', [
+            'character_name' => $character->name, 'user_id' => $user->id, 'rank_xp' => 3300,
+            'mission_xp' => 1000, 'report_xp' => 300, 'total_xp' => 4600,
+        ]);
+    }
+
+    public function test_starting_level_rejects_mismatched_tracker_without_transferring_ownership(): void
+    {
+        $user = $this->createTestUser();
+        $placeholder = User::factory()->create(['status' => 0, 'name' => 'Unknown Mismatch']);
+        $character = \App\Models\Character::create([
+            'user_id' => $placeholder->id, 'name' => 'Mismatch Hero', 'status' => 'PENDING',
+            'quest_xp' => 1000,
+        ]);
+        \App\Models\PlayerXp::create([
+            'user_id' => $placeholder->id, 'character_name' => $character->name,
+            'mission_xp' => 900, 'total_xp' => 900,
+        ]);
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $character->id, 'start_level' => 3,
+            'race' => 'Human', 'class_name' => 'Fighter',
+            'str' => 14, 'dex' => 14, 'con' => 14, 'int' => 10, 'wis' => 10, 'cha' => 10,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['start_level']);
+        $this->assertDatabaseHas('characters', [
+            'id' => $character->id, 'user_id' => $placeholder->id, 'quest_xp' => 1000, 'rank_floor_xp' => 0,
+        ]);
+        $this->assertDatabaseMissing('character_profiles', ['character_name' => $character->name]);
+    }
+
+    public function test_claiming_fallen_characters_preserves_status_and_existing_main_xp(): void
+    {
+        $user = $this->createTestUser();
+        $main = new \App\Models\Character([
+            'user_id' => $user->id, 'name' => 'Caspian', 'character_type' => 'MAIN',
+            'status' => 'ACTIVE', 'total_xp' => 209115, 'ex_char_xp' => 36628,
+        ]);
+        $main->saveQuietly();
+        $user->update(['current_character' => 'Caspian']);
+
+        foreach (['KIA', 'MIA'] as $status) {
+            $placeholder = User::factory()->create(['status' => 0, 'name' => 'Unknown '.$status]);
+            $character = \App\Models\Character::create([
+                'user_id' => $placeholder->id, 'name' => 'Fallen '.$status,
+                'character_type' => 'MAIN', 'status' => $status,
+            ]);
+            \App\Models\PlayerXp::create([
+                'user_id' => $placeholder->id, 'character_name' => $character->name,
+                'player_name' => $placeholder->name, 'status' => strtolower($status), 'total_xp' => 347,
+            ]);
+            $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+                'character_id' => $character->id, 'race' => 'Human', 'class_name' => 'Alchemist',
+                'str' => 14, 'dex' => 16, 'con' => 14, 'int' => 18, 'wis' => 12, 'cha' => 10,
+            ])->assertOk();
+            $this->assertDatabaseHas('characters', ['id' => $character->id, 'user_id' => $user->id, 'status' => $status]);
+            $this->assertDatabaseHas('player_xps', ['character_name' => $character->name, 'user_id' => $user->id, 'total_xp' => 347]);
+        }
+
+        $this->assertSame('Caspian', $user->fresh()->current_character);
+        $this->assertEquals(209115, $main->fresh()->total_xp);
+    }
+
+    public function test_claim_with_explicit_predecessor_updates_tracker_once(): void
+    {
+        $user = $this->createTestUser();
+        $predecessor = \App\Models\Character::create([
+            'user_id' => $user->id, 'name' => 'Fallen First', 'status' => 'KIA',
+            'quest_xp' => 1000, 'report_xp' => 201, 'wiki_xp' => 500, 'bailiff_xp' => 300,
+        ]);
+        $placeholder = User::factory()->create(['status' => 0, 'name' => 'Unknown successor']);
+        $successor = \App\Models\Character::create([
+            'user_id' => $placeholder->id, 'name' => 'Successor', 'status' => 'PENDING', 'quest_xp' => 800,
+        ]);
+        \App\Models\PlayerXp::create([
+            'user_id' => $placeholder->id, 'character_name' => $successor->name,
+            'mission_xp' => 800, 'total_xp' => 800,
+        ]);
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $successor->id, 'predecessor_id' => $predecessor->id,
+            'race' => 'Human', 'class_name' => 'Alchemist',
+            'str' => 14, 'dex' => 16, 'con' => 14, 'int' => 18, 'wis' => 12, 'cha' => 10,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('characters', [
+            'id' => $successor->id, 'user_id' => $user->id, 'inheritance_predecessor_id' => $predecessor->id,
+            'ex_char_xp' => 600, 'total_xp' => 1400,
+        ]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Successor', 'user_id' => $user->id, 'extra_xp' => 600, 'total_xp' => 1400, 'level' => 2]);
+        $this->assertDatabaseHas('character_profiles', ['character_name' => 'Successor', 'level' => 2]);
+        $this->assertDatabaseHas('character_graveyard', ['character_id' => $predecessor->id, 'transferred_xp' => 600]);
+    }
+
+    public function test_claim_with_invalid_predecessor_rolls_back_ownership(): void
+    {
+        $user = $this->createTestUser();
+        $other = User::factory()->create();
+        $predecessor = \App\Models\Character::create(['user_id' => $other->id, 'name' => 'Other Fallen', 'status' => 'KIA']);
+        $placeholder = User::factory()->create(['status' => 0, 'name' => 'Unknown successor']);
+        $successor = \App\Models\Character::create(['user_id' => $placeholder->id, 'name' => 'Unclaimed', 'status' => 'PENDING']);
+        \App\Models\PlayerXp::create(['user_id' => $placeholder->id, 'character_name' => $successor->name, 'total_xp' => 0]);
+
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $successor->id, 'predecessor_id' => $predecessor->id,
+            'race' => 'Human', 'class_name' => 'Alchemist',
+            'str' => 14, 'dex' => 16, 'con' => 14, 'int' => 18, 'wis' => 12, 'cha' => 10,
+        ])->assertUnprocessable();
+        $this->assertDatabaseHas('characters', ['id' => $successor->id, 'user_id' => $placeholder->id]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => $successor->name, 'user_id' => $placeholder->id]);
+        $this->assertDatabaseCount('character_graveyard', 0);
+    }
+
+    public function test_owned_character_can_receive_predecessor_without_reclaiming_its_profile(): void
+    {
+        $user = $this->createTestUser();
+        $predecessor = \App\Models\Character::create([
+            'user_id' => $user->id, 'name' => 'Past Hero', 'status' => 'MIA', 'quest_xp' => 1000,
+        ]);
+        $successor = \App\Models\Character::create([
+            'user_id' => $user->id, 'name' => 'Current Hero', 'status' => 'ACTIVE', 'quest_xp' => 500,
+        ]);
+        \App\Models\PlayerXp::create(['user_id' => $user->id, 'character_name' => $successor->name, 'mission_xp' => 500, 'total_xp' => 500]);
+        $profile = CharacterProfile::create([
+            'user_id' => $user->id, 'character_id' => $successor->id, 'character_name' => $successor->name,
+            'class_name' => 'Wizard', 'sheet_data' => ['custom' => 'preserved', 'sheetData' => ['currentXp' => 500]],
+        ]);
+
+        $payload = ['character_id' => $successor->id, 'predecessor_id' => $predecessor->id];
+        $this->actingAs($user)->postJson('/valiant-shade/character/inheritance', $payload)
+            ->assertOk()->assertJsonPath('total_xp', 1400);
+        $this->actingAs($user)->postJson('/valiant-shade/character/inheritance', $payload)
+            ->assertOk()->assertJsonPath('total_xp', 1400);
+        $profile->refresh();
+        $this->assertSame('Wizard', $profile->class_name);
+        $this->assertSame('preserved', $profile->sheet_data['custom']);
+        $this->assertEquals(1400, $profile->sheet_data['sheetData']['currentXp']);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Current Hero', 'total_xp' => 1400]);
+    }
+
+    public function test_claim_cannot_take_another_players_character(): void
+    {
+        $owner = $this->createTestUser('owner@valiantshade.com', 'Actual Owner');
+        $user = $this->createTestUser();
+        $character = \App\Models\Character::create([
+            'user_id' => $owner->id, 'name' => 'Protected Hero', 'character_type' => 'MAIN', 'status' => 'ACTIVE',
+        ]);
+
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $character->id, 'race' => 'Human', 'class_name' => 'Alchemist',
+            'str' => 14, 'dex' => 16, 'con' => 14, 'int' => 18, 'wis' => 12, 'cha' => 10,
+            'feats' => ['1' => 'Point-Blank Shot'],
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('characters', ['id' => $character->id, 'user_id' => $owner->id]);
+        $this->assertDatabaseMissing('character_feats', ['character_id' => $character->id]);
+        $this->assertDatabaseMissing('character_profiles', ['character_name' => 'Protected Hero']);
+    }
+
+    public function test_claim_creates_a_profile_without_overwriting_another_users_archived_profile(): void
+    {
+        $previous = $this->createTestUser('archived@valiantshade.com', 'Previous Owner');
+        $user = $this->createTestUser();
+        $character = \App\Models\Character::create([
+            'user_id' => $user->id, 'name' => 'Archived Hero', 'character_type' => 'MAIN', 'status' => 'KIA',
+        ]);
+        $old = CharacterProfile::create([
+            'user_id' => $previous->id, 'character_id' => $character->id,
+            'character_name' => 'Archived Hero', 'player_name' => $previous->name,
+        ]);
+        $old->delete();
+
+        $this->actingAs($user)->postJson('/valiant-shade/character/claim', [
+            'character_id' => $character->id, 'race' => 'Human', 'class_name' => 'Alchemist',
+            'str' => 14, 'dex' => 16, 'con' => 14, 'int' => 18, 'wis' => 12, 'cha' => 10,
+        ])->assertOk();
+
+        $this->assertSoftDeleted('character_profiles', ['id' => $old->id, 'user_id' => $previous->id]);
+        $this->assertDatabaseHas('character_profiles', [
+            'character_name' => 'Archived Hero', 'user_id' => $user->id, 'deleted_at' => null,
+        ]);
+    }
+
+    public function test_fallen_profiles_do_not_consume_active_slots_and_claim_remains_available(): void
+    {
+        $user = $this->createTestUser();
+        foreach (['MAIN' => 'ACTIVE', 'CLERK' => 'ACTIVE', 'Fallen' => 'KIA'] as $name => $status) {
+            $character = \App\Models\Character::create([
+                'user_id' => $user->id, 'name' => $name, 'status' => $status,
+                'character_type' => $name === 'CLERK' ? 'CLERK' : 'MAIN',
+            ]);
+            CharacterProfile::create([
+                'user_id' => $user->id, 'character_id' => $character->id,
+                'character_name' => $name, 'character_type' => $name === 'CLERK' ? 'Clerk' : 'Main',
+            ]);
+        }
+
+        $html = $this->actingAs($user)->get('/valiant-shade/pages/profile-user')->assertOk()->getContent();
+        $this->assertStringContainsString('id="charListCountBadge">2/2', $html);
+        $this->assertStringContainsString('data-bs-target="#claimCharacterModal"', $html);
+        $this->assertMatchesRegularExpression('/<button\b(?=[^>]*id="btnSubmitClaimCharacter")(?![^>]*\bdisabled\b)[^>]*>/s', $html);
+    }
+
+    public function test_fallen_profiles_do_not_block_creating_a_new_main(): void
+    {
+        $user = $this->createTestUser();
+        foreach (['KIA', 'MIA'] as $status) {
+            $fallen = \App\Models\Character::create(['user_id' => $user->id, 'name' => 'Past '.$status, 'status' => $status]);
+            CharacterProfile::create([
+                'user_id' => $user->id, 'character_id' => $fallen->id, 'character_name' => $fallen->name,
+                'character_type' => 'Main', 'rank' => 'Main',
+            ]);
+        }
+        $this->actingAs($user)->postJson('/valiant-shade/character/create', [
+            'character_name' => 'New Main', 'rank' => 'Main', 'race' => 'Human', 'class_name' => 'Fighter',
+            'str' => 14, 'dex' => 14, 'con' => 14, 'int' => 10, 'wis' => 10, 'cha' => 10,
+        ])->assertOk();
+        $this->assertDatabaseHas('characters', ['user_id' => $user->id, 'name' => 'New Main', 'status' => 'ACTIVE']);
+    }
+
     public function test_claim_character_succeeds_with_empty_or_three_trait_names(): void
     {
-        $initialOwner = $this->createTestUser('initial@valiantshade.com', 'Initial Owner');
+        $initialOwner = $this->createTestUser('initial@valiantshade.com', 'Unknown Initial Owner');
+        $initialOwner->update(['status' => 0]);
         $user = $this->createTestUser();
 
         $c = \App\Models\Character::create([

@@ -3,24 +3,32 @@
 namespace Tests\Unit;
 
 use App\Models\Character;
-use App\Models\CharacterGraveyard;
-use App\Models\Feat;
 use App\Models\FinancialLedger;
 use App\Models\GuildVault;
+use App\Models\PlayerXp;
 use App\Models\Quest;
 use App\Models\QuestParticipant;
-use App\Models\Rank;
 use App\Models\User;
 use App\Services\CharacterXpService;
 use App\Services\GraveyardService;
 use App\Services\GuildAccountingService;
 use App\Services\QuestCalculationService;
+use App\ValiantShade\Services\PlayerXpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class DomainServicesTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_character_and_tracker_rank_boundaries_match(): void
+    {
+        foreach ([1 => 'Aday', 2 => 'Üye', 5 => 'Üye', 6 => 'Kıdemli', 10 => 'Kıdemli', 11 => 'Uzman'] as $level => $rank) {
+            $this->assertSame($rank, Character::calculateRankFromLevelAndSessions($level, 5));
+            $this->assertSame($rank, PlayerXp::calculateRankFromLevelAndSessions($level, 5));
+        }
+    }
 
     /**
      * Requirement 4.1:
@@ -29,7 +37,7 @@ class DomainServicesTest extends TestCase
      */
     public function test_quest_calculation_service_10_players_3000_base_xp(): void
     {
-        $service = new QuestCalculationService();
+        $service = new QuestCalculationService;
 
         $baseXp = 3000.00;
         $bonusXp = 1000.00;
@@ -105,12 +113,12 @@ class DomainServicesTest extends TestCase
 
     /**
      * Requirement 4.2:
-     * KIA durumunda %50, MIA durumunda %90, Bailiff için %50 miras kaldığını test et.
+     * KIA durumunda %50, MIA durumunda %90 miras kaldığını test et.
      * Clerk karakterlerin miras alamadığını (0 XP) doğrula.
      */
     public function test_graveyard_inheritance_kia_mia_and_bailiff_multipliers(): void
     {
-        $service = new GraveyardService();
+        $service = new GraveyardService;
 
         $questXp = 1000.00;
         $reportXp = 200.00;
@@ -118,23 +126,20 @@ class DomainServicesTest extends TestCase
         $exCharXp = 500.00;
         $bailiffXp = 400.00;
 
-        // Düzenli Havuz = 1000 + 200 + 100 + 500 = 1800.00
-        $regularPool = 1800.00;
+        // Wiki and Bailiff XP stay with the player.
+        $regularPool = 1700.00;
 
-        // --- KIA Senaryosu (%50 regular, %50 bailiff) ---
         $kiaResult = $service->calculateTransferredXp('KIA', $questXp, $reportXp, $wikiXp, $exCharXp, $bailiffXp);
         $this->assertEquals(0.50, $kiaResult['rate']);
-        $this->assertEquals(0.50, $kiaResult['bailiff_rate']);
+        $this->assertEquals(0, $kiaResult['bailiff_transferred']);
         $this->assertEquals($regularPool, $kiaResult['regular_pool']);
-        // (1800 * 0.50) + (400 * 0.50) = 900 + 200 = 1100.00
-        $this->assertEquals(1100.00, $kiaResult['transferred_xp']);
+        $this->assertEquals(850, $kiaResult['transferred_xp']);
 
-        // --- MIA Senaryosu (%90 regular, %50 bailiff) ---
         $miaResult = $service->calculateTransferredXp('MIA', $questXp, $reportXp, $wikiXp, $exCharXp, $bailiffXp);
         $this->assertEquals(0.90, $miaResult['rate']);
-        $this->assertEquals(0.50, $miaResult['bailiff_rate']);
-        // (1800 * 0.90) + (400 * 0.50) = 1620 + 200 = 1820.00
-        $this->assertEquals(1820.00, $miaResult['transferred_xp']);
+        $this->assertEquals(0, $miaResult['bailiff_transferred']);
+        $this->assertEquals(1530, $miaResult['transferred_xp']);
+        $this->assertEquals(0, $service->calculateTransferredXp('KIA', 1, 0, 0, 0, 0)['transferred_xp']);
 
         // --- Database Snapshot & Clerk/Main Miras Enjeksiyonu ---
         $user = User::factory()->create();
@@ -151,7 +156,7 @@ class DomainServicesTest extends TestCase
 
         $graveyardRecord = $service->recordDeathSnapshot($deadChar, 'KIA');
         $this->assertEquals('KIA', $deadChar->fresh()->status);
-        $this->assertEquals(1100.00, $graveyardRecord->transferred_xp);
+        $this->assertEquals(850, $graveyardRecord->transferred_xp);
 
         // MAIN Karakter miras alabilmeli
         $mainChar = Character::create([
@@ -160,8 +165,9 @@ class DomainServicesTest extends TestCase
             'character_type' => 'MAIN',
             'status' => 'ACTIVE',
         ]);
-        $service->injectInheritance($mainChar);
-        $this->assertEquals(1100.00, $mainChar->fresh()->ex_char_xp);
+        PlayerXp::create(['user_id' => $user->id, 'character_name' => $mainChar->name, 'total_xp' => 0]);
+        $service->injectInheritance($mainChar, $deadChar->id);
+        $this->assertEquals(850, $mainChar->fresh()->ex_char_xp);
 
         // CLERK Karakter miras alamaz (ex_char_xp = 0)
         $clerkChar = Character::create([
@@ -174,13 +180,251 @@ class DomainServicesTest extends TestCase
         $this->assertEquals(0.00, $clerkChar->fresh()->ex_char_xp);
     }
 
+    public function test_inheritance_requires_owned_explicit_predecessor_and_preserves_existing_xp(): void
+    {
+        $service = new GraveyardService;
+        $owner = User::factory()->create();
+        $predecessor = Character::create(['user_id' => $owner->id, 'name' => 'Predecessor', 'quest_xp' => 101]);
+        $service->recordDeathSnapshot($predecessor, 'MIA');
+        $successor = Character::create(['user_id' => $owner->id, 'name' => 'Successor']);
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => $successor->name, 'total_xp' => 0]);
+
+        try {
+            $service->injectInheritance($successor);
+            $this->fail('A predecessor must be selected.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('explicit predecessor', $exception->getMessage());
+        }
+        $other = User::factory()->create();
+        $otherCharacter = Character::create(['user_id' => $other->id, 'name' => 'Other']);
+        try {
+            $service->injectInheritance($otherCharacter, $predecessor->id);
+            $this->fail('Another player cannot inherit the snapshot.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('owned KIA or MIA', $exception->getMessage());
+        }
+        $service->injectInheritance($successor, $predecessor->id);
+        $this->assertEquals(90, $successor->fresh()->ex_char_xp);
+        $service->injectInheritance($successor->fresh(), $predecessor->id);
+        $this->assertEquals(90, $successor->fresh()->ex_char_xp);
+        $this->assertEquals(90, PlayerXp::where('character_name', 'Successor')->firstOrFail()->total_xp);
+        $second = Character::create(['user_id' => $owner->id, 'name' => 'Second Successor']);
+        try {
+            $service->injectInheritance($second, $predecessor->id);
+            $this->fail('One predecessor cannot transfer to two successors.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('already transferred', $exception->getMessage());
+        }
+    }
+
+    public function test_duplicate_death_snapshot_is_rejected(): void
+    {
+        $owner = User::factory()->create();
+        $character = Character::create(['user_id' => $owner->id, 'name' => 'Fallen']);
+        $service = new GraveyardService;
+        $service->recordDeathSnapshot($character, 'KIA');
+
+        $this->expectExceptionMessage('already has a death snapshot');
+        $service->recordDeathSnapshot($character, 'KIA');
+    }
+
+    public function test_inheritance_chain_recalculates_when_an_earlier_predecessor_is_linked(): void
+    {
+        $service = new GraveyardService;
+        $owner = User::factory()->create();
+        $first = Character::create(['user_id' => $owner->id, 'name' => 'First', 'quest_xp' => 101]);
+        $second = Character::create(['user_id' => $owner->id, 'name' => 'Second', 'quest_xp' => 10]);
+        $third = Character::create(['user_id' => $owner->id, 'name' => 'Third', 'quest_xp' => 7]);
+        $fourth = Character::create(['user_id' => $owner->id, 'name' => 'Fourth']);
+        foreach ([$second, $third, $fourth] as $character) {
+            PlayerXp::create(['user_id' => $owner->id, 'character_name' => $character->name,
+                'mission_xp' => $character->quest_xp ?? 0, 'total_xp' => $character->total_xp]);
+        }
+        $service->recordDeathSnapshot($first, 'MIA');
+        $service->recordDeathSnapshot($second, 'KIA');
+        $service->injectInheritance($third, $second->id);
+        $service->recordDeathSnapshot($third->fresh(), 'MIA');
+        $service->injectInheritance($fourth, $third->id);
+        $this->assertEquals(10, $fourth->fresh()->ex_char_xp);
+
+        $service->injectInheritance($second->fresh(), $first->id);
+        $this->assertEquals(90, $second->fresh()->ex_char_xp);
+        $this->assertEquals(50, $third->fresh()->ex_char_xp);
+        $this->assertEquals(51, $fourth->fresh()->ex_char_xp);
+        $this->assertEquals(51, PlayerXp::where('character_name', 'Fourth')->firstOrFail()->total_xp);
+        $this->assertEquals(50, $second->graveyardRecord()->firstOrFail()->transferred_xp);
+        $this->assertEquals(51, $third->graveyardRecord()->firstOrFail()->transferred_xp);
+        $service->injectInheritance($second->fresh(), $first->id);
+        $this->assertEquals(51, $fourth->fresh()->total_xp);
+    }
+
+    public function test_inheritance_chain_conflict_rolls_back_every_update(): void
+    {
+        $service = new GraveyardService;
+        $owner = User::factory()->create();
+        $first = Character::create(['user_id' => $owner->id, 'name' => 'Older', 'quest_xp' => 100]);
+        $second = Character::create(['user_id' => $owner->id, 'name' => 'Middle', 'quest_xp' => 10]);
+        $third = Character::create(['user_id' => $owner->id, 'name' => 'Younger']);
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => 'Middle', 'mission_xp' => 10, 'total_xp' => 10]);
+        $tracker = PlayerXp::create(['user_id' => $owner->id, 'character_name' => 'Younger', 'total_xp' => 0]);
+        $service->recordDeathSnapshot($first, 'KIA');
+        $service->recordDeathSnapshot($second, 'KIA');
+        $service->injectInheritance($third, $second->id);
+        $tracker->refresh()->update(['extra_xp' => 999]);
+
+        try {
+            $service->injectInheritance($second->fresh(), $first->id);
+            $this->fail('A conflicting tracker must roll back the entire chain.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('do not agree', $exception->getMessage());
+        }
+        $this->assertNull($second->fresh()->inheritance_predecessor_id);
+        $this->assertEquals(0, $second->fresh()->ex_char_xp);
+        $this->assertEquals(5, $second->graveyardRecord()->firstOrFail()->transferred_xp);
+        $this->assertEquals(5, $third->fresh()->ex_char_xp);
+    }
+
+    public function test_matching_historical_inheritance_can_be_linked_without_being_added_twice(): void
+    {
+        $service = new GraveyardService;
+        $owner = User::factory()->create();
+        $first = Character::create(['user_id' => $owner->id, 'name' => 'Original', 'quest_xp' => 100]);
+        $second = Character::create(['user_id' => $owner->id, 'name' => 'Historical', 'ex_char_xp' => 50]);
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => 'Historical', 'extra_xp' => 50, 'total_xp' => 50]);
+        $service->recordDeathSnapshot($first, 'KIA');
+        $service->injectInheritance($second, $first->id);
+        $this->assertEquals(50, $second->fresh()->total_xp);
+        $this->assertEquals($first->id, $second->fresh()->inheritance_predecessor_id);
+        $this->assertEquals(50, PlayerXp::where('character_name', 'Historical')->firstOrFail()->total_xp);
+    }
+
+    public function test_inheritance_rejects_cycles_without_changing_the_chain(): void
+    {
+        $service = new GraveyardService;
+        $owner = User::factory()->create();
+        $first = Character::create(['user_id' => $owner->id, 'name' => 'Cycle First', 'quest_xp' => 100]);
+        $second = Character::create(['user_id' => $owner->id, 'name' => 'Cycle Second']);
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => 'Cycle Second', 'total_xp' => 0]);
+        $service->recordDeathSnapshot($first, 'KIA');
+        $service->injectInheritance($second, $first->id);
+        $service->recordDeathSnapshot($second->fresh(), 'KIA');
+        try {
+            $service->injectInheritance($first->fresh(), $second->id);
+            $this->fail('A cycle must be rejected.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('cycle', $exception->getMessage());
+        }
+        $this->assertNull($first->fresh()->inheritance_predecessor_id);
+        $this->assertEquals(50, $second->fresh()->ex_char_xp);
+    }
+
+    public function test_inheritance_does_not_overwrite_a_conflicting_character_xp_record(): void
+    {
+        $service = new GraveyardService();
+        $owner = User::factory()->create();
+        $first = Character::create(['user_id' => $owner->id, 'name' => 'XP Source', 'quest_xp' => 100]);
+        $second = Character::create(['user_id' => $owner->id, 'name' => 'XP Target']);
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => 'XP Target', 'total_xp' => 0]);
+        \App\Models\CharacterXp::create(['character_id' => $second->id, 'total_xp' => 3]);
+        $service->recordDeathSnapshot($first, 'KIA');
+
+        try {
+            $service->injectInheritance($second, $first->id);
+            $this->fail('A conflicting XP snapshot must not be overwritten.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('do not agree', $exception->getMessage());
+        }
+        $this->assertNull($second->fresh()->inheritance_predecessor_id);
+        $this->assertEquals(3, $second->xpRecord()->firstOrFail()->total_xp);
+        $this->assertEquals(0, PlayerXp::where('character_name', 'XP Target')->firstOrFail()->total_xp);
+    }
+
+    public function test_inheritance_preserves_margrave_u_level_bonus(): void
+    {
+        $service = new GraveyardService();
+        $owner = User::factory()->create();
+        $first = Character::create(['user_id' => $owner->id, 'name' => 'Fallen for Margrave', 'quest_xp' => 100]);
+        $rank = \App\Models\Rank::create(['name' => 'Margrave (U)', 'hierarchy_order' => 7]);
+        $second = Character::create(['user_id' => $owner->id, 'name' => 'Margrave successor']);
+        $second->rank_id = $rank->id;
+        $second->current_level = 2;
+        $second->saveQuietly();
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => $second->name, 'rank' => 'Margrave (U)', 'level' => 2]);
+        $service->recordDeathSnapshot($first, 'KIA');
+
+        $service->injectInheritance($second, $first->id);
+        $this->assertEquals(2, $second->fresh()->current_level);
+        $this->assertDatabaseHas('player_xps', ['character_name' => $second->name, 'rank' => 'Margrave (U)', 'level' => 2]);
+    }
+
+    public function test_inheritance_rejects_stale_snapshot_and_preserves_existing_xp(): void
+    {
+        $owner = User::factory()->create();
+        $predecessor = Character::create(['user_id' => $owner->id, 'name' => 'Stale Fallen', 'quest_xp' => 100]);
+        $service = new GraveyardService;
+        $snapshot = $service->recordDeathSnapshot($predecessor, 'KIA');
+        $snapshot->update(['transferred_xp' => 999]);
+        $successor = Character::create(['user_id' => $owner->id, 'name' => 'Stale Successor']);
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => $successor->name, 'total_xp' => 0]);
+
+        try {
+            $service->injectInheritance($successor, $predecessor->id);
+            $this->fail('A stale snapshot must be reviewed.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('manual review', $exception->getMessage());
+        }
+        $this->assertEquals(0, $successor->fresh()->total_xp);
+        $this->assertNull($successor->fresh()->inheritance_predecessor_id);
+    }
+
+    public function test_inheritance_rejects_stale_snapshot_even_when_transfer_total_is_unchanged(): void
+    {
+        $owner = User::factory()->create();
+        $predecessor = Character::create(['user_id' => $owner->id, 'name' => 'Changed Fallen', 'quest_xp' => 100]);
+        $service = new GraveyardService();
+        $service->recordDeathSnapshot($predecessor, 'KIA');
+        $predecessor = $predecessor->fresh();
+        $predecessor->quest_xp = 90;
+        $predecessor->report_xp = 10;
+        $predecessor->saveQuietly();
+        $successor = Character::create(['user_id' => $owner->id, 'name' => 'Changed Successor']);
+        PlayerXp::create(['user_id' => $owner->id, 'character_name' => $successor->name, 'total_xp' => 0]);
+
+        try {
+            $service->injectInheritance($successor, $predecessor->id);
+            $this->fail('A snapshot with stale components must be rejected.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('snapshot no longer agree', $exception->getMessage());
+        }
+        $this->assertNull($successor->fresh()->inheritance_predecessor_id);
+    }
+
+    public function test_batch_xp_mutation_rolls_back_when_an_inheritance_link_is_present(): void
+    {
+        $owner = User::factory()->create();
+        $source = Character::create(['user_id' => $owner->id, 'name' => 'Linked Source', 'status' => 'KIA']);
+        $target = Character::create(['user_id' => $owner->id, 'name' => 'Linked Target']);
+        $target->inheritance_predecessor_id = $source->id;
+        $target->saveQuietly();
+        $independent = PlayerXp::create(['user_id' => $owner->id, 'character_name' => 'Independent', 'total_xp' => 0]);
+        $linked = PlayerXp::create(['user_id' => $owner->id, 'character_name' => 'Linked Target', 'total_xp' => 0]);
+        try {
+            app(PlayerXpService::class)->batchAddQuickXp([$independent->id, $linked->id], 100);
+            $this->fail('Linked XP cannot be changed through the tracker.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('inheritance link', $exception->getMessage());
+        }
+        $this->assertEquals(0, $independent->fresh()->total_xp);
+        $this->assertEquals(0, $linked->fresh()->total_xp);
+    }
+
     /**
      * Requirement 4.3:
      * Lonca kasası harcamasında `character_id = null` iken transaction'ın başarıyla çalıştığını teyit et.
      */
     public function test_guild_vault_expense_with_null_character_id(): void
     {
-        $service = new GuildAccountingService();
+        $service = new GuildAccountingService;
 
         // 1. Create Guild Vault with initial balance 5000 SP
         $vault = GuildVault::create([
@@ -226,7 +470,7 @@ class DomainServicesTest extends TestCase
      */
     public function test_character_xp_service_floors_and_margrave_u(): void
     {
-        $xpService = new CharacterXpService();
+        $xpService = new CharacterXpService;
 
         // Inactive floor thresholds (Sütun N)
         $this->assertEquals(0.00, $xpService->calculateInactiveFloor(0));
@@ -244,9 +488,6 @@ class DomainServicesTest extends TestCase
 
         // Clerk fixed floor (3300)
         $this->assertEquals(3300.00, CharacterXpService::CLERK_FLOOR_XP);
-        // Uzman fixed floor (98295)
-        $this->assertEquals(98295.00, CharacterXpService::UZMAN_FLOOR_XP);
-
         // Margrave (U) gets +1 level
         // e.g. at 0 XP, normal level is 1; Margrave (U) becomes 2
         $normalLevel = $xpService->calculateLevel(0, 'Aday');
@@ -254,6 +495,54 @@ class DomainServicesTest extends TestCase
 
         $margraveLevel = $xpService->calculateLevel(0, 'Margrave (U)');
         $this->assertEquals(2, $margraveLevel);
+        $this->assertEquals(3300, $xpService->nextLevelThreshold(1300, 'Margrave (U)'));
+        $this->assertNull($xpService->nextLevelThreshold(1700000, 'Margrave (U)'));
+    }
+
+    public function test_clerk_rank_xp_remains_fixed_when_quest_and_report_xp_increase(): void
+    {
+        $user = User::factory()->create();
+        $character = Character::create([
+            'user_id' => $user->id, 'name' => 'Clerk floor', 'character_type' => 'CLERK',
+            'quest_xp' => 1000, 'report_xp' => 300,
+        ]);
+        (new CharacterXpService)->syncCharacter($character);
+        $this->assertEquals(3300, $character->fresh()->rank_floor_xp);
+        $this->assertEquals(4600, $character->fresh()->total_xp);
+        $this->assertEquals(3, $character->fresh()->current_level);
+    }
+
+    public function test_synchronization_preserves_existing_rank_xp_without_inventing_an_expert_pool_share(): void
+    {
+        $user = User::factory()->create();
+        $rank = \App\Models\Rank::firstOrCreate(['name' => 'Uzman']);
+        $character = Character::create([
+            'user_id' => $user->id, 'name' => 'Expert snapshot',
+            'rank_floor_xp' => 137050, 'quest_xp' => 1000,
+        ]);
+        $character->rank_id = $rank->id;
+        $character->saveQuietly();
+
+        (new CharacterXpService)->syncCharacter($character->fresh());
+        $this->assertEquals(137050, $character->fresh()->rank_floor_xp);
+        $this->assertEquals(138050, $character->fresh()->total_xp);
+
+        $character->rank_floor_xp = 0;
+        $character->saveQuietly();
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Cannot synchronize an expert without a verified rank XP snapshot');
+        (new CharacterXpService)->syncCharacter($character->fresh());
+    }
+
+    public function test_margrave_bonus_survives_synchronization(): void
+    {
+        $user = User::factory()->create();
+        $rank = \App\Models\Rank::firstOrCreate(['name' => 'Margrave (U)']);
+        $character = Character::create(['user_id' => $user->id, 'name' => 'Margrave bonus', 'rank_id' => $rank->id]);
+        $character->rank_id = $rank->id;
+        $character->saveQuietly();
+        (new CharacterXpService)->syncCharacter($character->fresh());
+        $this->assertEquals(2, $character->fresh()->current_level);
     }
 
     /**

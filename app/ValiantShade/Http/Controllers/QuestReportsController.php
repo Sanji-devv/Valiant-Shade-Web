@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class QuestReportsController extends Controller
@@ -426,15 +427,23 @@ class QuestReportsController extends Controller
      */
     private function buildArchiveLinks(Collection $reports): array
     {
+        $columns = ['id', 'search_title'];
+        $hasReportId = Schema::hasColumn('quest_narrative_reports', 'quest_report_id');
+        if ($hasReportId) {
+            $columns[] = 'quest_report_id';
+        } else {
+            Log::warning('Quest archive report links require the quest_report_id migration; matching by title only.');
+        }
+
         $archives = QuestNarrativeReport::query()
-            ->select(['id', 'quest_report_id', 'search_title'])
+            ->select($columns)
             ->get();
 
         $byQuestReportId = [];
         $byTitle = [];
 
         foreach ($archives as $archive) {
-            if ($archive->quest_report_id) {
+            if ($hasReportId && $archive->quest_report_id) {
                 $byQuestReportId[(int) $archive->quest_report_id] = (int) $archive->id;
             }
             if ($archive->search_title !== '' && ! isset($byTitle[$archive->search_title])) {

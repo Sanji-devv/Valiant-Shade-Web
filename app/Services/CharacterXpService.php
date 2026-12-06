@@ -4,11 +4,12 @@ namespace App\Services;
 
 use App\Models\Character;
 use App\Models\LevelThreshold;
+use App\Models\PlayerXp;
+use RuntimeException;
 
 class CharacterXpService
 {
     public const CLERK_FLOOR_XP = 3300.00;
-    public const UZMAN_FLOOR_XP = 98295.00;
 
     /**
      * Inactivity Threshold (Sütun N):
@@ -39,6 +40,7 @@ class CharacterXpService
     public function calculateRankFloorXp(float $directEarnedXp, float $targetBaseFloor): float
     {
         $diff = $targetBaseFloor - $directEarnedXp;
+
         return $diff > 0 ? round($diff, 2) : 0.00;
     }
 
@@ -75,6 +77,24 @@ class CharacterXpService
         return $baseLevel;
     }
 
+    public function nextLevelThreshold(float $totalXp, ?string $rankName = null): ?float
+    {
+        if ($this->calculateLevel($totalXp, $rankName) >= 20) {
+            return null;
+        }
+        $baseLevel = LevelThreshold::calculateLevelFromXp($totalXp);
+        $thresholds = LevelThreshold::orderBy('level')->pluck('required_xp', 'level')->all();
+        if ($thresholds === []) {
+            $thresholds = PlayerXp::getXpThresholds();
+        }
+        foreach ($thresholds as $level => $xp) {
+            if ((int) $level > $baseLevel && is_numeric($xp)) {
+                return (float) $xp;
+            }
+        }
+        throw new RuntimeException('The next XP threshold is not configured.');
+    }
+
     /**
      * Synchronize a Character model's XP components, floors, total XP, and current level.
      */
@@ -87,17 +107,21 @@ class CharacterXpService
         $exCharXp = (float) ($character->ex_char_xp ?? 0.00);
         $wikiXp = (float) ($character->wiki_xp ?? 0.00);
 
-        $directXp = round($questXp + $reportXp + $bailiffXp + $exCharXp + $wikiXp, 2);
+        $directXp = round($questXp + $reportXp + $bailiffXp + $exCharXp + $wikiXp
+            + (int) ($character->xp_rounding_adjustment ?? 0), 2);
 
         // 2. Determine target base floor
         $rankName = $character->rank?->name ?? '';
         $targetFloor = 0.00;
 
-        if (strcasecmp($character->character_type ?? '', 'CLERK') === 0 || strcasecmp($rankName, 'Clerk') === 0) {
+        $isClerk = strcasecmp($character->character_type ?? '', 'CLERK') === 0 || strcasecmp($rankName, 'Clerk') === 0;
+        if (! $isClerk && strcasecmp($rankName, 'Uzman') === 0 && (float) ($character->rank_floor_xp ?? 0) <= 0) {
+            throw new RuntimeException('Cannot synchronize an expert without a verified rank XP snapshot or a calculated guild pool.');
+        }
+        if ($isClerk) {
             $targetFloor = self::CLERK_FLOOR_XP;
-        } elseif (strcasecmp($rankName, 'Uzman') === 0) {
-            $targetFloor = self::UZMAN_FLOOR_XP;
-        } elseif ($character->rank && (float) $character->rank->base_floor_xp > 0) {
+        } elseif (strcasecmp($rankName, 'Uzman') !== 0
+            && $character->rank && (float) $character->rank->base_floor_xp > 0) {
             $targetFloor = (float) $character->rank->base_floor_xp;
         }
 
@@ -116,17 +140,21 @@ class CharacterXpService
         }
 
         // 4. Sütun H: Rank Floor XP
-        $rankFloorXp = $this->calculateRankFloorXp($directXp, $targetFloor);
+        $calculatedFloorXp = $isClerk
+            ? self::CLERK_FLOOR_XP
+            : $this->calculateRankFloorXp($directXp, $targetFloor);
+        $rankFloorXp = max((float) ($character->rank_floor_xp ?? 0), $calculatedFloorXp);
         $character->rank_floor_xp = $rankFloorXp;
 
         // 5. Sütun D: Total XP
-        $totalXp = $this->calculateTotalXp($rankFloorXp, $questXp, $reportXp, $bailiffXp, $exCharXp, $wikiXp);
+        $totalXp = $this->calculateTotalXp($rankFloorXp, $questXp, $reportXp, $bailiffXp, $exCharXp, $wikiXp)
+            + (int) ($character->xp_rounding_adjustment ?? 0);
         $character->total_xp = $totalXp;
 
         // 6. Level transition with Margrave (U) consideration
         $character->current_level = $this->calculateLevel($totalXp, $rankName);
 
-        $character->save();
+        $character->saveQuietly();
 
         return $character;
     }

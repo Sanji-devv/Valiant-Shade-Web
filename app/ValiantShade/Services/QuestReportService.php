@@ -3,6 +3,8 @@
 namespace App\ValiantShade\Services;
 
 use App\Models\Character;
+use App\Models\CharacterProfile;
+use App\Models\CharacterXp;
 use App\Models\GuildSetting;
 use App\Models\LevelThreshold;
 use App\Models\PlayerXp;
@@ -10,6 +12,7 @@ use App\Models\Quest;
 use App\Models\QuestParticipant;
 use App\Models\Rank;
 use App\Models\User;
+use App\Services\CharacterXpService;
 use Carbon\Carbon;
 use Database\Seeders\QuestReportsSeeder;
 use Illuminate\Support\Collection;
@@ -184,6 +187,14 @@ class QuestReportService
     public function clearPlayerXpRecords(): int
     {
         return $this->withArchiveLock(fn () => DB::transaction(function (): int {
+            \App\Models\User::orderBy('id')->lockForUpdate()->get(['id']);
+            if (Schema::hasColumn('user_xp', 'bailiff_xp') && \App\Models\UserXp::whereNotNull('bailiff_xp')->exists()) {
+                throw ValidationException::withMessages(['xp' => __('XP cannot be cleared while user balances are managed.')]);
+            }
+            if (Schema::hasColumn('characters', 'inheritance_predecessor_id')
+                && Character::withTrashed()->whereNotNull('inheritance_predecessor_id')->exists()) {
+                throw ValidationException::withMessages(['xp' => __('XP cannot be cleared while inheritance links exist.')]);
+            }
             if (! Schema::hasTable('quest_report_xp_distributions')) {
                 throw ValidationException::withMessages([
                     'xp' => __('The quest XP distribution table is missing. Run database migrations before modifying XP records.'),
@@ -349,6 +360,14 @@ class QuestReportService
         $writeAttempted = false;
         try {
             DB::transaction(function () use (&$writeAttempted): void {
+                \App\Models\User::orderBy('id')->lockForUpdate()->get(['id']);
+                if (Schema::hasColumn('user_xp', 'bailiff_xp') && \App\Models\UserXp::whereNotNull('bailiff_xp')->exists()) {
+                    throw ValidationException::withMessages(['xp' => __('XP cannot be cleared while user balances are managed.')]);
+                }
+                if (Schema::hasColumn('characters', 'inheritance_predecessor_id')
+                    && Character::withTrashed()->whereNotNull('inheritance_predecessor_id')->exists()) {
+                    throw ValidationException::withMessages(['xp' => __('XP cannot be cleared while inheritance links exist.')]);
+                }
                 DB::table('quest_participants')->delete();
                 DB::table('quests')->delete();
                 DB::table('xp_ledger')->delete();
@@ -563,7 +582,7 @@ class QuestReportService
                 $computed['avg_reward'] = $avgReward;
                 $computed['player_count'] = $playerCount;
                 foreach ($computed['party'] as &$member) {
-                    $member['xp'] = (int) round($avgReward);
+                    $member['xp'] = (int) floor($avgReward);
                 }
                 unset($member);
 
@@ -844,7 +863,7 @@ class QuestReportService
                 'depo_cut_override' => 'Kesintiler dağıtılabilir toplam XP’yi aşamaz.',
             ]);
         }
-        $avgReward = round($netPool / max($playerCount, 1), 2);
+        $avgReward = $netPool / max($playerCount, 1);
 
         // Build party list for dossier modal
         $party = [];
@@ -853,7 +872,7 @@ class QuestReportService
             'role' => 'Reporter',
             'class' => $data['reporter_class'] ?? 'Fighter',
             'level' => $level,
-            'xp' => (int) round($avgReward),
+            'xp' => (int) floor($avgReward),
         ];
 
         foreach ($otherPlayers as $playerName) {
@@ -862,7 +881,7 @@ class QuestReportService
                 'role' => 'Member',
                 'class' => 'Adventurer',
                 'level' => $level,
-                'xp' => (int) round($avgReward),
+                'xp' => (int) floor($avgReward),
             ];
         }
 
@@ -928,7 +947,7 @@ class QuestReportService
             'full_report' => trim($data['full_report'] ?? ''),
         ], $computed);
 
-        $this->transactionWithArchive(function (callable $saveReports) use (&$newReport, &$distribution, $data, $dbQuestDate, $all): void {
+        $this->transactionWithArchive(function (callable $saveReports) use (&$newReport, &$distribution, $dbQuestDate, $all): void {
             if (Schema::hasTable('quests')) {
                 $gmChar = Character::where('name', $newReport['gm'])->first();
 
@@ -955,19 +974,14 @@ class QuestReportService
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
-                if (! empty($data['distribute_xp_auto'])) {
-                    $distribution = $this->applyReportAwards($quest, $newReport);
-                } else {
-                    $participants = $this->ensureReportParticipants($quest, $newReport);
-                    $this->syncReportParticipants($quest, $newReport, $participants);
-                }
+                $distribution = $this->applyReportAwards($quest, $newReport);
                 $links = app(QuestReportXpLinkService::class);
                 $links->sync(
                     $quest,
                     $newReport,
-                    $distribution ? 'distributed' : 'pending',
+                    'distributed',
                     $links->indexes(),
-                    $distribution['players_awarded'] ?? []
+                    $distribution['players_awarded']
                 );
             }
 
@@ -1034,6 +1048,7 @@ class QuestReportService
         $xpWarning = null;
         $unlinkedPlayers = [];
         $this->transactionWithArchive(function (callable $saveReports) use ($qRecord, &$updated, &$xpWarning, &$unlinkedPlayers, $dbQuestDate, $foundIndex, $all): void {
+            $result = ['players_awarded' => []];
             if ($qRecord) {
                 $qRecord = Quest::whereKey($qRecord->id)->lockForUpdate()->firstOrFail();
                 $qRecord->update([
@@ -1053,19 +1068,16 @@ class QuestReportService
                     $awards = json_decode($distribution->awards, true, 512, JSON_THROW_ON_ERROR);
                     if ($awards !== []) {
                         $this->reverseReportAwards($awards);
-                        $result = $this->applyReportAwards($qRecord, $updated);
-                        $unlinkedPlayers = array_column(array_filter(
-                            $result['players_awarded'], fn ($award) => $award['character_id'] === null
-                        ), 'name');
-                    } else {
-                        $participants = $this->ensureReportParticipants($qRecord, $updated);
-                        $this->syncReportParticipants($qRecord, $updated, $participants);
                     }
+                    $result = $this->applyReportAwards($qRecord, $updated);
+                    $unlinkedPlayers = array_column(array_filter(
+                        $result['players_awarded'], fn ($award) => $award['character_id'] === null
+                    ), 'name');
                 } else {
                     $xpWarning = 'Bu eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.';
                 }
                 $links = app(QuestReportXpLinkService::class);
-                $state = ! $distribution ? 'historical' : ($awards === [] ? 'pending' : 'distributed');
+                $state = ! $distribution ? 'historical' : 'distributed';
                 $links->sync($qRecord, $updated, $state, $links->indexes(), $result['players_awarded'] ?? []);
             } else {
                 $xpWarning = 'Bu eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.';
@@ -1080,10 +1092,15 @@ class QuestReportService
 
     public function getCharacterLevels(): array
     {
-        return array_merge(
-            PlayerXp::pluck('level', 'character_name')->toArray(),
-            Character::pluck('current_level', 'name')->toArray()
-        );
+        $levels = [];
+        foreach (PlayerXp::orderByDesc('id')->get(['character_name', 'level']) as $player) {
+            $levels[mb_strtolower(trim($player->character_name))] = $player->level;
+        }
+        foreach (Character::get(['name', 'current_level']) as $character) {
+            $levels[mb_strtolower(trim($character->name))] = $character->current_level;
+        }
+
+        return $levels;
     }
 
     private function prepareAutomaticCalculation(array $data): array
@@ -1231,19 +1248,32 @@ class QuestReportService
         if (in_array('', $normalized, true) || count($normalized) !== count(array_unique($normalized))) {
             throw ValidationException::withMessages(['reporter' => 'Kadroda boş veya tekrarlanan karakter adı olamaz.']);
         }
-        $charactersByName = Character::get(['id', 'name'])->groupBy(fn ($character) => mb_strtolower(trim($character->name)));
-        $playersByName = PlayerXp::get(['id', 'character_name'])->groupBy(fn ($player) => mb_strtolower(trim($player->character_name)));
+        $links = app(QuestReportXpLinkService::class);
+        $indexes = $links->indexes();
+        $charactersByName = $indexes['characters'];
+        $playersByName = $indexes['players'];
         $participants = [];
 
         foreach ($names as $name) {
             $name = trim($name);
             $characters = $charactersByName->get(mb_strtolower($name), collect());
             $players = $playersByName->get(mb_strtolower($name), collect());
-            if ($characters->count() > 1 || $players->count() > 1) {
+            if ($characters->count() > 1) {
                 throw ValidationException::withMessages(['reporter' => "{$name} için birden fazla karakter kaydı bulundu."]);
             }
             $character = $characters->isEmpty() ? null : Character::whereKey($characters->first()->id)->lockForUpdate()->firstOrFail();
-            $player = $players->isEmpty() ? null : PlayerXp::whereKey($players->first()->id)->lockForUpdate()->firstOrFail();
+            $matchingPlayer = $links->resolvePlayer($players, $character);
+            if ($players->isNotEmpty() && ! $matchingPlayer) {
+                throw ValidationException::withMessages(['reporter' => "{$name} için birden fazla karakter kaydı bulundu."]);
+            }
+            if ($players->count() > 1) {
+                Log::warning('Multiple XP tracker records share a character owner; using the oldest record.', [
+                    'character_id' => $character->id,
+                    'player_xp_id' => $matchingPlayer->id,
+                    'record_count' => $players->count(),
+                ]);
+            }
+            $player = $matchingPlayer ? PlayerXp::whereKey($matchingPlayer->id)->lockForUpdate()->firstOrFail() : null;
 
             if ($character && $player && $player->user_id && (int) $player->user_id !== (int) $character->user_id) {
                 throw ValidationException::withMessages(['reporter' => "{$name} için karakter ve XP kayıtlarının kullanıcıları farklı."]);
@@ -1269,11 +1299,14 @@ class QuestReportService
                     'quest_xp' => $player?->mission_xp ?? 0,
                     'report_xp' => $player?->report_xp ?? 0,
                     'bailiff_xp' => $player?->bailiff_xp ?? 0,
-                    'ex_char_xp' => ($player?->extra_xp ?? 0) + ($player?->bonus_xp ?? 0),
+                    'ex_char_xp' => $player?->extra_xp ?? 0,
+                    'wiki_xp' => $player?->bonus_xp ?? 0,
+                    'xp_rounding_adjustment' => $player?->xp_rounding_adjustment ?? 0,
                 ]);
                 $components = (float) $character->rank_floor_xp + (float) $character->quest_xp
                     + (float) $character->report_xp + (float) $character->bailiff_xp
-                    + (float) $character->ex_char_xp + (float) $character->wiki_xp;
+                    + (float) $character->ex_char_xp + (float) $character->wiki_xp
+                    + (int) $character->xp_rounding_adjustment;
                 if (($components > 0 && abs($components - (float) $character->total_xp) > 0.001)
                     || ($character->total_xp > 0 && LevelThreshold::calculateLevelFromXp($character->total_xp) !== $character->current_level)) {
                     $rank = Character::calculateRankFromLevelAndSessions($character->current_level, $player?->sessions_count ?? 0);
@@ -1291,12 +1324,14 @@ class QuestReportService
                     'player_name' => $character->user?->display_name,
                     'level' => $character->current_level,
                     'sessions_count' => 0,
-                    'rank_xp' => (int) round($character->rank_floor_xp ?? 0),
-                    'mission_xp' => (int) round($character->quest_xp ?? 0),
-                    'report_xp' => (int) round($character->report_xp ?? 0),
-                    'bailiff_xp' => (int) round($character->bailiff_xp ?? 0),
-                    'extra_xp' => (int) round(($character->ex_char_xp ?? 0) + ($character->wiki_xp ?? 0)),
-                    'total_xp' => (int) round($character->total_xp ?? 0),
+                    'rank_xp' => (int) floor($character->rank_floor_xp ?? 0),
+                    'mission_xp' => (int) floor($character->quest_xp ?? 0),
+                    'report_xp' => (int) floor($character->report_xp ?? 0),
+                    'bailiff_xp' => (int) floor($character->bailiff_xp ?? 0),
+                    'extra_xp' => (int) floor($character->ex_char_xp ?? 0),
+                    'bonus_xp' => (int) floor($character->wiki_xp ?? 0),
+                    'total_xp' => (int) floor($character->total_xp ?? 0),
+                    'xp_rounding_adjustment' => $character->xp_rounding_adjustment ?? 0,
                 ]);
             } elseif (! $player->user_id) {
                 $player->user_id = $character->user_id;
@@ -1327,6 +1362,7 @@ class QuestReportService
             'username' => $username,
             'email' => $email,
             'name' => $name,
+            'password' => \Illuminate\Support\Str::random(64),
             'role' => 'PLAYER',
             'status' => 0,
         ]);
@@ -1339,9 +1375,9 @@ class QuestReportService
             QuestParticipant::create([
                 'quest_id' => $quest->id,
                 'character_id' => $participant['character']->id,
-                'earned_quest_xp' => $distributed ? (int) round($report['avg_reward']) : (float) $report['avg_reward'],
+                'earned_quest_xp' => $distributed ? (int) floor($report['avg_reward']) : (float) $report['avg_reward'],
                 'earned_report_xp' => $index === 0
-                    ? ($distributed ? (int) round($report['rapor_cut']) : (float) $report['rapor_cut'])
+                    ? ($distributed ? (int) floor($report['rapor_cut']) : (float) $report['rapor_cut'])
                     : 0,
                 'is_kia' => false,
                 'is_mia' => false,
@@ -1353,8 +1389,8 @@ class QuestReportService
 
     private function applyReportAwards(Quest $quest, array $report): array
     {
-        $questXp = (int) round($report['avg_reward']);
-        $reportXp = (int) round($report['rapor_cut'] ?? 0);
+        $questXp = (int) floor($report['avg_reward']);
+        $reportXp = (int) floor($report['rapor_cut'] ?? 0);
         $participants = $this->ensureReportParticipants($quest, $report);
         $awards = [];
 
@@ -1398,6 +1434,10 @@ class QuestReportService
         if (! $player || ($award['character_id'] && ! $character)) {
             throw ValidationException::withMessages(['reporter' => "{$award['name']} için önceki XP kaydı bulunamadı."]);
         }
+        if ($character && Schema::hasColumn('characters', 'inheritance_predecessor_id')
+            && Character::withTrashed()->where('inheritance_predecessor_id', $character->id)->exists()) {
+            throw ValidationException::withMessages(['reporter' => "{$award['name']} için miras aktarılmış; rapor XP değişikliği önce manuel olarak incelenmeli."]);
+        }
 
         $questXp = $direction * $award['quest_xp'];
         $reportXp = $direction * $award['report_xp'];
@@ -1412,19 +1452,81 @@ class QuestReportService
         $player->report_xp += $reportXp;
         $player->total_xp += $questXp + $reportXp;
         $player->sessions_count = max(0, $player->sessions_count + $direction);
-        $player->level = PlayerXp::calculateLevelFromXp($player->total_xp);
+        $player->level = app(CharacterXpService::class)->calculateLevel($player->total_xp, $player->rank);
+        if (! in_array($player->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
+            $player->rank = PlayerXp::calculateRankFromLevelAndSessions($player->level, $player->sessions_count);
+        }
         $player->save();
 
         if ($character) {
             $character->quest_xp += $questXp;
             $character->report_xp += $reportXp;
             $character->total_xp += $questXp + $reportXp;
-            $character->current_level = LevelThreshold::calculateLevelFromXp($character->total_xp);
+            $character->current_level = app(CharacterXpService::class)->calculateLevel($character->total_xp, $player->rank);
+
+            if (strtoupper($character->character_type ?? '') !== 'CLERK'
+                && ! in_array((int) $character->rank_id, [2, 6, 7, 8], true)) {
+                $rankName = Character::calculateRankFromLevelAndSessions(
+                    $character->current_level,
+                    $player->sessions_count
+                );
+                $character->rank_id = Rank::where('name', $rankName)->value('id') ?? $character->rank_id;
+            }
+
             $character->saveQuietly();
+
+            if (Schema::hasTable('character_xp')) {
+                $xpRecord = CharacterXp::withTrashed()
+                    ->where('character_id', $character->id)
+                    ->first();
+                if (! $xpRecord) {
+                    $xpRecord = new CharacterXp(['character_id' => $character->id]);
+                } elseif ($xpRecord->trashed()) {
+                    $xpRecord->restore();
+                }
+                $xpRecord->fill([
+                    'current_level' => $character->current_level,
+                    'total_xp' => $character->total_xp,
+                    'quest_xp' => $character->quest_xp,
+                    'report_xp' => $character->report_xp,
+                    'bailiff_xp' => $character->bailiff_xp,
+                    'ex_char_xp' => $character->ex_char_xp,
+                    'wiki_xp' => $character->wiki_xp,
+                ])->save();
+            }
+
+            if (Schema::hasTable('character_profiles')) {
+                $profiles = CharacterProfile::where('character_id', (string) $character->id)
+                    ->where(function ($query) use ($character): void {
+                        $query->whereNull('user_id')->orWhere('user_id', $character->user_id);
+                    })->lockForUpdate()->get();
+                foreach ($profiles as $profile) {
+                    $sheet = $profile->sheet_data ?? [];
+                    if (! is_array($sheet)) {
+                        throw ValidationException::withMessages(['reporter' => __('The character sheet has invalid XP data.')]);
+                    }
+                    $next = app(CharacterXpService::class)->nextLevelThreshold($character->total_xp, $player->rank);
+                    $sheet['level'] = $character->current_level;
+                    $sheet['currentXp'] = $character->total_xp;
+                    $sheet['nextLevelXp'] = $next ?? $character->total_xp;
+                    if (isset($sheet['sheetData']) && is_array($sheet['sheetData'])) {
+                        $sheet['sheetData']['level'] = $character->current_level;
+                        $sheet['sheetData']['currentXp'] = $character->total_xp;
+                        $sheet['sheetData']['nextLevelXp'] = $next ?? $character->total_xp;
+                    }
+                    $profile->level = $character->current_level;
+                    $profile->rank = $character->rank?->name;
+                    $profile->sheet_data = $sheet;
+                    $profile->save();
+                }
+            }
         }
 
-        DB::table('character_profiles')->where('character_name', $character?->name ?? $player->character_name)
-            ->update(['level' => $character?->current_level ?? $player->level]);
+        if (! $character && $player->user_id && Schema::hasTable('character_profiles')) {
+            DB::table('character_profiles')->where('character_name', $player->character_name)
+                ->where('user_id', $player->user_id)
+                ->update(['level' => $player->level]);
+        }
     }
 
     /**

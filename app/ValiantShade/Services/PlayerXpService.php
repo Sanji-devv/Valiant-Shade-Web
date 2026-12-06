@@ -2,10 +2,16 @@
 
 namespace App\ValiantShade\Services;
 
-use App\Models\PlayerXp;
+use App\Models\Character;
 use App\Models\GuildSetting;
+use App\Models\PlayerXp;
+use App\Models\User;
+use App\Services\CharacterXpService;
 use App\ValiantShade\Contracts\PlayerXpRepositoryInterface;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class PlayerXpService
 {
@@ -36,13 +42,38 @@ class PlayerXpService
 
     public function updateAdventurer(int $id, array $data): PlayerXp
     {
-        $data = $this->prepareAdventurerData($data);
-        return $this->repository->update($id, $data);
+        return DB::transaction(function () use ($id, $data) {
+            $service = app(ActiveCharacterXpService::class);
+            $records = $service->lockLinkedTracker($id);
+            if ($records) {
+                $player = $records['player'];
+                foreach (['character_name', 'player_name', 'status', 'bailiff_xp', 'bonus_xp'] as $field) {
+                    if (array_key_exists($field, $data) && $data[$field] !== null
+                        && (string) $data[$field] !== (string) ($player->$field ?? '')) {
+                        throw ValidationException::withMessages([$field => __('Ownership, status and user XP balances require a separate operation.')]);
+                    }
+                }
+                foreach (['rank_xp', 'mission_xp', 'report_xp', 'extra_xp', 'sessions_count', 'rank', 'notes', 'reason'] as $field) {
+                    if (array_key_exists($field, $data) && $data[$field] !== null) {
+                        $player->$field = $data[$field];
+                    }
+                }
+                return $service->saveLinkedTracker($records, isset($data['total_xp']) ? (int) $data['total_xp'] : null);
+            }
+            $existing = $this->lockUnlinkedTracker($id);
+            if (empty($data['rank']) && $existing && stripos((string) $existing->rank, 'Margrave (U)') !== false) {
+                $data['rank'] = $existing->rank;
+            }
+            return $this->repository->update($id, $this->prepareAdventurerData($data));
+        });
     }
 
     public function deleteAdventurer(int $id): bool
     {
-        return $this->repository->delete($id);
+        return DB::transaction(function () use ($id) {
+            $this->lockUnlinkedTracker($id);
+            return $this->repository->delete($id);
+        });
     }
 
     /**
@@ -50,46 +81,92 @@ class PlayerXpService
      */
     public function addQuickXp(int $id, int $amount, string $category = 'mission', ?string $note = null): PlayerXp
     {
-        $adventurer = $this->repository->find($id);
-        if (!$adventurer) {
-            throw new \InvalidArgumentException("Adventurer with ID {$id} not found.");
-        }
+        return DB::transaction(function () use ($id, $amount, $category, $note) {
+            $service = app(ActiveCharacterXpService::class);
+            $records = $service->lockLinkedTracker($id);
+            if ($records) {
+                $adventurer = $records['player'];
+                $owner = $records['owner'];
+                if ($amount <= 0) {
+                    throw ValidationException::withMessages(['amount' => __('XP awards must be positive.')]);
+                }
+                if ($category === 'bailiff') {
+                    if ($owner->current_character !== $adventurer->character_name) {
+                        throw ValidationException::withMessages(['xp' => __('Bailiff XP must be awarded to the selected character.')]);
+                    }
+                    $balance = $records['balance'];
+                    $service->setBalance($owner, (int) $balance->wiki_xp, (int) $balance->bailiff_xp + $amount);
+                    $adventurer->refresh();
+                } else {
+                    $field = match ($category) {
+                        'mission' => 'mission_xp',
+                        'report' => 'report_xp',
+                        'rank' => 'rank_xp',
+                        'extra' => 'extra_xp',
+                        default => throw ValidationException::withMessages(['category' => __('Invalid XP category.')]),
+                    };
+                    $adventurer->$field += $amount;
+                    if ($category === 'mission') {
+                        $adventurer->sessions_count++;
+                    }
+                    $total = $adventurer->rank_xp + $adventurer->mission_xp + $adventurer->report_xp
+                        + $adventurer->extra_xp + $adventurer->bailiff_xp + $adventurer->bonus_xp
+                        + $adventurer->xp_rounding_adjustment;
+                    if (!in_array($adventurer->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
+                        $level = \App\Models\LevelThreshold::calculateLevelFromXp($total);
+                        $adventurer->rank = PlayerXp::calculateRankFromLevelAndSessions($level, $adventurer->sessions_count);
+                    }
+                }
+                if ($note) {
+                    $adventurer->notes = ($adventurer->notes ? $adventurer->notes."\n" : '')."[".now()->format('Y-m-d H:i')."] +{$amount} XP ({$category}): {$note}";
+                }
+                if ($category === 'bailiff') {
+                    $adventurer->save();
+                    return $adventurer;
+                }
+                return $service->saveLinkedTracker($records);
+            }
+            $adventurer = $this->lockUnlinkedTracker($id);
+            if (!$adventurer) {
+                throw new \InvalidArgumentException("Adventurer with ID {$id} not found.");
+            }
 
-        switch ($category) {
-            case 'mission':
-                $adventurer->mission_xp += $amount;
-                $adventurer->sessions_count += 1;
-                break;
-            case 'report':
-                $adventurer->report_xp += $amount;
-                break;
-            case 'rank':
-                $adventurer->rank_xp += $amount;
-                break;
-            case 'extra':
-                $adventurer->extra_xp += $amount;
-                break;
-            case 'bailiff':
-                $adventurer->bailiff_xp += $amount;
-                break;
-            default:
-                $adventurer->mission_xp += $amount;
-                break;
-        }
+            switch ($category) {
+                case 'mission':
+                    $adventurer->mission_xp += $amount;
+                    $adventurer->sessions_count += 1;
+                    break;
+                case 'report':
+                    $adventurer->report_xp += $amount;
+                    break;
+                case 'rank':
+                    $adventurer->rank_xp += $amount;
+                    break;
+                case 'extra':
+                    $adventurer->extra_xp += $amount;
+                    break;
+                case 'bailiff':
+                    $adventurer->bailiff_xp += $amount;
+                    break;
+                default:
+                    $adventurer->mission_xp += $amount;
+                    break;
+            }
 
-        $adventurer->total_xp = $adventurer->calculateComputedTotalXp();
-        $adventurer->level = PlayerXp::calculateLevelFromXp($adventurer->total_xp);
-        if (!in_array($adventurer->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
-            $adventurer->rank = PlayerXp::calculateRankFromLevelAndSessions($adventurer->level, (int) $adventurer->sessions_count);
-        }
+            $adventurer->total_xp = $adventurer->calculateComputedTotalXp();
+            $adventurer->level = app(CharacterXpService::class)->calculateLevel($adventurer->total_xp, $adventurer->rank);
+            if (!in_array($adventurer->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
+                $adventurer->rank = PlayerXp::calculateRankFromLevelAndSessions($adventurer->level, (int) $adventurer->sessions_count);
+            }
 
-        if ($note) {
-            $existingNotes = $adventurer->notes ? $adventurer->notes . "\n" : '';
-            $adventurer->notes = $existingNotes . "[" . now()->format('Y-m-d H:i') . "] +{$amount} XP ({$category}): {$note}";
-        }
+            if ($note) {
+                $existingNotes = $adventurer->notes ? $adventurer->notes . "\n" : '';
+                $adventurer->notes = $existingNotes . "[" . now()->format('Y-m-d H:i') . "] +{$amount} XP ({$category}): {$note}";
+            }
 
-        $adventurer->save();
-        return $adventurer;
+            $adventurer->save();
+            return $adventurer;
+        });
     }
 
     /**
@@ -97,23 +174,25 @@ class PlayerXpService
      */
     public function updateStatus(int $id, string $status, ?string $reason = null): PlayerXp
     {
-        $adventurer = $this->repository->find($id);
-        if (!$adventurer) {
-            throw new \InvalidArgumentException("Adventurer with ID {$id} not found.");
-        }
+        return DB::transaction(function () use ($id, $status, $reason) {
+            $adventurer = $this->lockUnlinkedTracker($id);
+            if (!$adventurer) {
+                throw new \InvalidArgumentException("Adventurer with ID {$id} not found.");
+            }
 
-        $adventurer->status = $status;
-        if ($reason !== null) {
-            $adventurer->reason = $reason;
-        }
+            $adventurer->status = $status;
+            if ($reason !== null) {
+                $adventurer->reason = $reason;
+            }
 
-        // If reviving back to active
-        if ($status === PlayerXp::STATUS_ACTIVE && in_array($adventurer->reason, ['KIA', 'MIA'])) {
-            $adventurer->reason = null;
-        }
+            // If reviving back to active
+            if ($status === PlayerXp::STATUS_ACTIVE && in_array($adventurer->reason, ['KIA', 'MIA'])) {
+                $adventurer->reason = null;
+            }
 
-        $adventurer->save();
-        return $adventurer;
+            $adventurer->save();
+            return $adventurer;
+        });
     }
 
     /**
@@ -121,11 +200,13 @@ class PlayerXpService
      */
     public function batchAddQuickXp(array $ids, int $amount, string $category = 'mission', ?string $note = null): array
     {
-        $updated = [];
-        foreach ($ids as $id) {
-            $updated[] = $this->addQuickXp((int) $id, $amount, $category, $note);
-        }
-        return $updated;
+        return DB::transaction(function () use ($ids, $amount, $category, $note) {
+            $updated = [];
+            foreach ($ids as $id) {
+                $updated[] = $this->addQuickXp((int) $id, $amount, $category, $note);
+            }
+            return $updated;
+        });
     }
 
     /**
@@ -133,11 +214,42 @@ class PlayerXpService
      */
     public function bulkUpdateStatus(array $ids, string $status, ?string $reason = null): array
     {
-        $updated = [];
-        foreach ($ids as $id) {
-            $updated[] = $this->updateStatus((int) $id, $status, $reason);
+        return DB::transaction(function () use ($ids, $status, $reason) {
+            $updated = [];
+            foreach ($ids as $id) {
+                $updated[] = $this->updateStatus((int) $id, $status, $reason);
+            }
+            return $updated;
+        });
+    }
+
+    private function lockUnlinkedTracker(int $id): ?PlayerXp
+    {
+        $candidate = PlayerXp::find($id);
+        if (! $candidate) {
+            return null;
         }
-        return $updated;
+        if ($candidate->user_id) {
+            User::whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
+        }
+        $player = PlayerXp::whereKey($id)->lockForUpdate()->firstOrFail();
+        if ((int) $candidate->user_id !== (int) $player->user_id) {
+            throw ValidationException::withMessages(['xp' => __('The XP owner changed; retry the operation.')]);
+        }
+        if ($player->user_id && Schema::hasColumn('user_xp', 'bailiff_xp')
+            && \App\Models\UserXp::where('user_id', $player->user_id)->whereNotNull('bailiff_xp')->exists()
+            && Character::where('name', $player->character_name)->where('user_id', $player->user_id)->exists()) {
+            throw ValidationException::withMessages(['xp' => __('Managed character XP requires a synchronized update.')]);
+        }
+        if (Schema::hasColumn('characters', 'inheritance_predecessor_id')) {
+            $characters = Character::withTrashed()->where('name', $player->character_name)->lockForUpdate()->get();
+            $ids = $characters->modelKeys();
+            if ($characters->contains(fn ($character) => $character->inheritance_predecessor_id !== null)
+                || ($ids !== [] && Character::withTrashed()->whereIn('inheritance_predecessor_id', $ids)->exists())) {
+                throw ValidationException::withMessages(['xp' => __('An inheritance link requires manual reconciliation before changing this XP record.')]);
+            }
+        }
+        return $player;
     }
 
     /**
@@ -161,8 +273,7 @@ class PlayerXpService
             $totalXp = $computedXp;
         }
 
-        // Calculate Level strictly based on Pathfinder Fast Progression table
-        $level = PlayerXp::calculateLevelFromXp($totalXp);
+        $level = app(CharacterXpService::class)->calculateLevel($totalXp, $data['rank'] ?? null);
         $sessionsCount = max(0, (int) ($data['sessions_count'] ?? 1));
 
         $rank = !empty($data['rank']) ? $data['rank'] : PlayerXp::calculateRankFromLevelAndSessions($level, $sessionsCount);
@@ -196,6 +307,15 @@ class PlayerXpService
      */
     public function resetToDefaults(): void
     {
+        DB::transaction(function () {
+        User::orderBy('id')->lockForUpdate()->get(['id']);
+        if (Schema::hasColumn('user_xp', 'bailiff_xp') && \App\Models\UserXp::whereNotNull('bailiff_xp')->exists()) {
+            throw ValidationException::withMessages(['xp' => __('XP cannot be reset while user balances are managed.')]);
+        }
+        if (Schema::hasColumn('characters', 'inheritance_predecessor_id')
+            && Character::withTrashed()->whereNotNull('inheritance_predecessor_id')->exists()) {
+            throw ValidationException::withMessages(['xp' => __('XP cannot be reset while inheritance links exist.')]);
+        }
         $this->repository->truncate();
 
         // 32 Active / Inactive Characters (Left Table)
@@ -273,6 +393,7 @@ class PlayerXpService
         foreach (array_merge($activeAdventurers, $fallenAdventurers) as $data) {
             $this->createAdventurer($data);
         }
+        });
     }
 
     /**

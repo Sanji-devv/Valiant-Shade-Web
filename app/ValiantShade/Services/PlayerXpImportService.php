@@ -64,7 +64,20 @@ class PlayerXpImportService
                     'total_xp' => $total,
                     'inactive_threshold_xp' => $fallen ? null : $this->number($row, 'Inaktif', $index),
                     'reason' => $fallen ? $cause : null,
+                    'xp_rounding_adjustment' => 0,
                 ];
+                if (! $fallen) {
+                    $parts = ['Rütbe_2', 'Görev_2', 'Rapor', 'Bailiff', 'EX', 'Wiki'];
+                    $sourceTotal = array_sum(array_map(
+                        static fn (string $column): float => (float) ($row[$column] ?? 0),
+                        $parts
+                    ));
+                    $flooredParts = $data['rank_xp'] + $data['mission_xp'] + $data['report_xp']
+                        + $data['bailiff_xp'] + $data['extra_xp'] + $data['bonus_xp'];
+                    if (abs($sourceTotal - (float) ($row['XP'] ?? 0)) < 0.01) {
+                        $data['xp_rounding_adjustment'] = $total - $flooredParts;
+                    }
+                }
                 $key = $this->key($name)."\0".$this->key($player)."\0".($fallen ? 'fallen' : 'roster');
                 if (isset($records[$key]) && $records[$key] !== $data) {
                     throw new PlayerXpImportException(__(':name: duplicate records have conflicting values.', ['name' => $name]));
@@ -81,8 +94,12 @@ class PlayerXpImportService
         }
 
         return DB::transaction(function () use ($records) {
-            $users = User::all()->groupBy(fn ($user) => $this->key($user->name));
-            $characters = Character::with('user')->get()->groupBy(fn ($character) => $this->key($character->name));
+            $users = User::orderBy('id')->lockForUpdate()->get()->groupBy(fn ($user) => $this->key($user->name));
+            $characters = Character::with('user')->lockForUpdate()->get()->groupBy(fn ($character) => $this->key($character->name));
+            $inheritanceIds = Schema::hasColumn('characters', 'inheritance_predecessor_id')
+                ? Character::withTrashed()->whereNotNull('inheritance_predecessor_id')->get(['id', 'inheritance_predecessor_id'])
+                    ->flatMap(fn ($character) => [$character->id, $character->inheritance_predecessor_id])->flip()
+                : collect();
             $existing = PlayerXp::all()->groupBy(fn ($xp) => $this->key($xp->character_name));
             $sourceNames = collect($records)->groupBy(fn ($record) => $this->key($record['character_name']));
             $awardedIds = [];
@@ -110,6 +127,9 @@ class PlayerXpImportService
                 $playerKey = $this->key($data['player_name'] ?? '');
                 $owners = $playerKey === '' ? collect() : $users->get($playerKey, collect());
                 $chars = $characters->get($nameKey, collect());
+                if ($chars->contains(fn ($character) => $inheritanceIds->has($character->id))) {
+                    throw new PlayerXpImportException(__(':name: an inheritance link requires manual reconciliation before importing XP.', ['name' => $data['character_name']]));
+                }
                 $matchingChars = $chars->filter(fn ($char) => $this->key($char->user?->name ?? '') === $playerKey && $playerKey !== '');
                 if ($matchingChars->count() === 1) {
                     $owner = $matchingChars->first()->user;
@@ -142,6 +162,10 @@ class PlayerXpImportService
                     throw new PlayerXpImportException(__(':name: the XP record and character belong to different users.', ['name' => $data['character_name']]));
                 }
                 $data['user_id'] = $owner?->id ?? $xp?->user_id;
+                if ($data['user_id'] && Schema::hasColumn('user_xp', 'bailiff_xp')
+                    && \App\Models\UserXp::where('user_id', $data['user_id'])->whereNotNull('bailiff_xp')->exists()) {
+                    throw new PlayerXpImportException(__(':name: the user XP balance requires manual reconciliation before importing.', ['name' => $data['character_name']]));
+                }
                 if (! $data['user_id']) {
                     $unmatched[] = $data['character_name'].' ('.($data['player_name'] ?? 'Unknown').')';
                 }
@@ -167,7 +191,7 @@ class PlayerXpImportService
             throw new PlayerXpImportException(__('Invalid value in the XP file: row :row, :column.', ['row' => $index + 1, 'column' => $key]));
         }
 
-        return (int) round((float) $value);
+        return (int) floor((float) $value);
     }
 
     private function key(string $value): string

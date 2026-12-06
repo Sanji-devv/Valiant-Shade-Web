@@ -4,20 +4,24 @@ namespace App\Services;
 
 use App\Models\Character;
 use App\Models\CharacterGraveyard;
+use App\Models\CharacterProfile;
+use App\Models\CharacterXp;
+use App\Models\PlayerXp;
+use App\Models\Rank;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use InvalidArgumentException;
+use RuntimeException;
 
 class GraveyardService
 {
     public const KIA_RATE = 0.50;
+
     public const MIA_RATE = 0.90;
-    public const BAILIFF_RATE = 0.50;
 
     /**
-     * Calculate transferred inheritance XP:
-     * Düzenli Havuz = quest_xp + report_xp + wiki_xp + ex_char_xp
-     * Katsayı: KIA için 0.50, MIA için 0.90
-     * Bailiff Katsayısı: Her zaman 0.50
-     * Transferred XP = (Düzenli Havuz * Katsayı) + (bailiff_xp * 0.50)
+     * Wiki and Bailiff XP belong to the player and are not inherited.
      */
     public function calculateTransferredXp(
         string $cause,
@@ -28,12 +32,18 @@ class GraveyardService
         float $bailiffXp
     ): array {
         $causeUpper = strtoupper($cause);
-        $rate = ($causeUpper === 'MIA') ? self::MIA_RATE : self::KIA_RATE;
+        if (! in_array($causeUpper, ['KIA', 'MIA'], true)) {
+            throw new InvalidArgumentException('Inheritance cause must be KIA or MIA.');
+        }
+        foreach ([$questXp, $reportXp, $wikiXp, $exCharXp, $bailiffXp] as $xp) {
+            if (! is_finite($xp) || $xp < 0) {
+                throw new InvalidArgumentException('XP values must be finite and non-negative.');
+            }
+        }
+        $rate = $causeUpper === 'MIA' ? self::MIA_RATE : self::KIA_RATE;
 
-        $regularPool = round($questXp + $reportXp + $wikiXp + $exCharXp, 2);
-        $regularTransferred = round($regularPool * $rate, 2);
-        $bailiffTransferred = round($bailiffXp * self::BAILIFF_RATE, 2);
-        $transferredXp = round($regularTransferred + $bailiffTransferred, 2);
+        $regularPool = $questXp + $reportXp + $exCharXp;
+        $regularTransferred = floor($regularPool * $rate);
 
         return [
             'cause' => $causeUpper,
@@ -41,9 +51,9 @@ class GraveyardService
             'rate' => $rate,
             'regular_transferred' => $regularTransferred,
             'bailiff_xp' => round($bailiffXp, 2),
-            'bailiff_rate' => self::BAILIFF_RATE,
-            'bailiff_transferred' => $bailiffTransferred,
-            'transferred_xp' => $transferredXp,
+            'bailiff_rate' => 0.0,
+            'bailiff_transferred' => 0.0,
+            'transferred_xp' => $regularTransferred,
         ];
     }
 
@@ -56,7 +66,11 @@ class GraveyardService
         ?int $deathQuestId = null
     ): CharacterGraveyard {
         return DB::transaction(function () use ($character, $cause, $deathQuestId) {
-            $causeUpper = in_array(strtoupper($cause), ['KIA', 'MIA']) ? strtoupper($cause) : 'KIA';
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $causeUpper = strtoupper($cause);
+            if (CharacterGraveyard::where('character_id', $character->id)->exists()) {
+                throw new RuntimeException('This character already has a death snapshot.');
+            }
 
             $calculation = $this->calculateTransferredXp(
                 $causeUpper,
@@ -69,7 +83,7 @@ class GraveyardService
 
             // Update character status
             $character->status = $causeUpper;
-            $character->save();
+            $character->saveQuietly();
 
             // Create graveyard record
             return CharacterGraveyard::create([
@@ -86,37 +100,245 @@ class GraveyardService
         });
     }
 
-    /**
-     * Calculate available unspent or total inheritance XP from graveyard records for a user.
-     * CLERK characters cannot inherit (ex_char_xp = 0).
-     */
-    public function getInheritableXpForUser(int $userId, string $characterType = 'MAIN'): float
+    public function getInheritableXpForUser(int $userId, string $characterType = 'MAIN', ?int $predecessorId = null): float
     {
         if (strcasecmp($characterType, 'CLERK') === 0) {
             return 0.00;
         }
 
-        return (float) CharacterGraveyard::where('user_id', $userId)->sum('transferred_xp');
+        if ($predecessorId === null) {
+            if (CharacterGraveyard::where('user_id', $userId)->exists()) {
+                throw new InvalidArgumentException('Choose an explicit predecessor before applying inheritance.');
+            }
+
+            return 0.00;
+        }
+
+        $snapshots = CharacterGraveyard::where('user_id', $userId)
+            ->where('character_id', $predecessorId)->get();
+        if ($snapshots->count() !== 1) {
+            throw new InvalidArgumentException('The selected predecessor has no owned death snapshot.');
+        }
+        $snapshot = $snapshots->first();
+        $character = Character::whereKey($predecessorId)->where('user_id', $userId)->first();
+        if (! $character || $character->status !== $snapshot->cause
+            || (float) $snapshot->quest_xp_at_death !== (float) $character->quest_xp
+            || (float) $snapshot->report_xp_at_death !== (float) $character->report_xp) {
+            throw new InvalidArgumentException('The predecessor and death snapshot no longer agree.');
+        }
+        $expected = $this->calculateTransferredXp(
+            $snapshot->cause,
+            (float) $character->quest_xp,
+            (float) $character->report_xp,
+            (float) $character->wiki_xp,
+            (float) $character->ex_char_xp,
+            (float) $character->bailiff_xp
+        )['transferred_xp'];
+        if ((float) $snapshot->transferred_xp !== $expected) {
+            throw new InvalidArgumentException('The predecessor death snapshot requires manual review.');
+        }
+
+        return (float) $snapshot->transferred_xp;
     }
 
     /**
      * Inject transferred inheritance XP to a newly created character.
-     * Yeni açılan MAIN karakterin ex_char_xp sütununa oyuncunun mezarlıktaki toplam devir bakiyesi enjekte edilir.
+     * Yeni açılan MAIN karakterin ex_char_xp sütununa seçilen öncülün mirası aktarılır.
      * CLERK karakterler miras alamaz (ex_char_xp = 0).
      */
-    public function injectInheritance(Character $newCharacter): Character
+    public function injectInheritance(Character $newCharacter, ?int $predecessorId = null): Character
     {
-        $charType = strtoupper($newCharacter->character_type ?? 'MAIN');
+        return DB::transaction(function () use ($newCharacter, $predecessorId) {
+            User::whereKey($newCharacter->user_id)->lockForUpdate()->firstOrFail();
+            $character = Character::whereKey($newCharacter->id)->lockForUpdate()->firstOrFail();
+            if ((int) $character->user_id !== (int) $newCharacter->user_id) {
+                throw new InvalidArgumentException('The successor owner changed; retry the operation.');
+            }
+            if (strtoupper($character->character_type ?? 'MAIN') === 'CLERK') {
+                if ($predecessorId !== null) {
+                    throw new InvalidArgumentException('Clerk characters cannot inherit XP.');
+                }
 
-        if ($charType === 'CLERK') {
-            $newCharacter->ex_char_xp = 0.00;
-        } else {
-            $newCharacter->ex_char_xp = $this->getInheritableXpForUser((int) $newCharacter->user_id, $charType);
+                return $character;
+            }
+            if ($predecessorId === null) {
+                $this->getInheritableXpForUser((int) $character->user_id);
+
+                return $character;
+            }
+            if ($character->inheritance_predecessor_id === $predecessorId) {
+                return $character;
+            }
+            if ($character->inheritance_predecessor_id !== null) {
+                throw new InvalidArgumentException('Existing inherited XP cannot be replaced automatically.');
+            }
+            if ((int) $character->id === $predecessorId) {
+                throw new InvalidArgumentException('A character cannot inherit from itself.');
+            }
+            $predecessor = Character::whereKey($predecessorId)->lockForUpdate()->first();
+            if (! $predecessor || (int) $predecessor->user_id !== (int) $character->user_id
+                || ! in_array($predecessor->status, ['KIA', 'MIA'], true)) {
+                throw new InvalidArgumentException('The selected predecessor must be an owned KIA or MIA character.');
+            }
+            if (Character::withTrashed()->where('inheritance_predecessor_id', $predecessorId)->exists()) {
+                throw new InvalidArgumentException('The selected predecessor has already transferred its inheritance.');
+            }
+            $ancestor = $predecessor;
+            $visited = [];
+            while ($ancestor) {
+                if ($ancestor->id === $character->id || isset($visited[$ancestor->id])) {
+                    throw new InvalidArgumentException('Inheritance cannot contain a cycle.');
+                }
+                $visited[$ancestor->id] = true;
+                $ancestor = $ancestor->inheritance_predecessor_id
+                    ? Character::whereKey($ancestor->inheritance_predecessor_id)->lockForUpdate()->firstOrFail()
+                    : null;
+            }
+            if (! CharacterGraveyard::where('character_id', $predecessorId)->exists()) {
+                $this->recordDeathSnapshot($predecessor, $predecessor->status);
+            }
+            $amount = $this->getInheritableXpForUser((int) $character->user_id, 'MAIN', $predecessorId);
+            if ((float) $character->ex_char_xp !== 0.0 && (float) $character->ex_char_xp !== $amount) {
+                throw new InvalidArgumentException('Existing inherited XP cannot be replaced automatically.');
+            }
+            $oldTransfer = $this->existingSnapshotTransfer($character);
+            $character->inheritance_predecessor_id = $predecessorId;
+            $this->setInheritanceAmount($character, (int) $amount);
+            $this->propagateInheritance($character, $oldTransfer);
+
+            return $character;
+        });
+    }
+
+    private function existingSnapshotTransfer(Character $character): ?int
+    {
+        $snapshots = CharacterGraveyard::where('character_id', $character->id)->lockForUpdate()->get();
+        if ($snapshots->isEmpty()) {
+            if (Character::withTrashed()->where('inheritance_predecessor_id', $character->id)->exists()) {
+                throw new InvalidArgumentException('The linked inheritance chain requires manual review.');
+            }
+
+            return null;
+        }
+        if ($snapshots->count() !== 1) {
+            throw new InvalidArgumentException('The character death snapshot requires manual review.');
+        }
+        if ((float) $snapshots->first()->quest_xp_at_death !== (float) $character->quest_xp
+            || (float) $snapshots->first()->report_xp_at_death !== (float) $character->report_xp) {
+            throw new InvalidArgumentException('The character death snapshot requires manual review.');
         }
 
-        $newCharacter->recalculateTotalXp();
-        $newCharacter->save();
+        return (int) $this->getInheritableXpForUser((int) $character->user_id, 'MAIN', (int) $character->id);
+    }
 
-        return $newCharacter;
+    private function propagateInheritance(Character $character, ?int $oldTransfer): void
+    {
+        $seen = [];
+        while ($oldTransfer !== null) {
+            if (isset($seen[$character->id])) {
+                throw new InvalidArgumentException('Inheritance cannot contain a cycle.');
+            }
+            $seen[$character->id] = true;
+            $snapshot = CharacterGraveyard::where('character_id', $character->id)->lockForUpdate()->firstOrFail();
+            $newTransfer = (int) $this->calculateTransferredXp(
+                $snapshot->cause, (float) $character->quest_xp, (float) $character->report_xp,
+                (float) $character->wiki_xp, (float) $character->ex_char_xp, (float) $character->bailiff_xp
+            )['transferred_xp'];
+            $snapshot->transferred_xp = $newTransfer;
+            $snapshot->save();
+            $successor = Character::withTrashed()->where('inheritance_predecessor_id', $character->id)
+                ->lockForUpdate()->first();
+            if (! $successor) {
+                return;
+            }
+            if ($successor->trashed() || (int) $successor->user_id !== (int) $character->user_id
+                || (float) $successor->ex_char_xp !== (float) $oldTransfer) {
+                throw new InvalidArgumentException('The linked inheritance chain requires manual review.');
+            }
+            $nextOldTransfer = $this->existingSnapshotTransfer($successor);
+            $this->setInheritanceAmount($successor, $newTransfer);
+            $character = $successor;
+            $oldTransfer = $nextOldTransfer;
+        }
+    }
+
+    private function setInheritanceAmount(Character $character, int $amount): void
+    {
+        $players = PlayerXp::where('character_name', $character->name)->lockForUpdate()->get();
+        if ($players->count() !== 1 || (int) $players->first()->user_id !== (int) $character->user_id) {
+            throw new InvalidArgumentException('The successor XP record is ambiguous or has a different owner.');
+        }
+        $player = $players->first();
+        if ((float) $player->extra_xp !== (float) $character->ex_char_xp
+            || (float) $player->total_xp !== (float) $character->total_xp) {
+            throw new InvalidArgumentException('The successor XP records do not agree.');
+        }
+        $xpRecord = null;
+        if (Schema::hasTable('character_xp')) {
+            $xpRecords = CharacterXp::withTrashed()->where('character_id', $character->id)->lockForUpdate()->get();
+            if ($xpRecords->count() > 1) {
+                throw new InvalidArgumentException('The successor XP records are ambiguous.');
+            }
+            $xpRecord = $xpRecords->first();
+            if ($xpRecord) {
+                foreach (['total_xp', 'quest_xp', 'report_xp', 'bailiff_xp', 'ex_char_xp', 'wiki_xp'] as $field) {
+                    if ((float) $xpRecord->$field !== (float) $character->$field) {
+                        throw new InvalidArgumentException('The successor XP records do not agree.');
+                    }
+                }
+            } else {
+                $xpRecord = new CharacterXp(['character_id' => $character->id]);
+            }
+        }
+        $delta = $amount - (float) $character->ex_char_xp;
+        $character->ex_char_xp = $amount;
+        $character->total_xp += $delta;
+        $character->current_level = app(CharacterXpService::class)->calculateLevel($character->total_xp, $player->rank);
+        $player->extra_xp = $amount;
+        $player->total_xp += (int) $delta;
+        $player->level = $character->current_level;
+        if (! in_array($player->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
+            $player->rank = Character::calculateRankFromLevelAndSessions($player->level, $player->sessions_count);
+            $character->rank_id = Rank::where('name', $player->rank)->value('id') ?? $character->rank_id;
+        }
+        $character->saveQuietly();
+        $player->save();
+        if ($xpRecord) {
+            if ($xpRecord->trashed()) {
+                $xpRecord->restore();
+            }
+            $xpRecord->fill([
+                'current_level' => $character->current_level,
+                'total_xp' => $character->total_xp,
+                'quest_xp' => $character->quest_xp,
+                'report_xp' => $character->report_xp,
+                'bailiff_xp' => $character->bailiff_xp,
+                'ex_char_xp' => $character->ex_char_xp,
+                'wiki_xp' => $character->wiki_xp,
+            ])->save();
+        }
+        if (Schema::hasTable('character_profiles')) {
+            $profile = CharacterProfile::where('character_id', (string) $character->id)
+                ->where('user_id', $character->user_id)->lockForUpdate()->first();
+            if ($profile) {
+                $sheet = $profile->sheet_data ?? [];
+                if (! is_array($sheet)) {
+                    throw new InvalidArgumentException('The successor character sheet is invalid.');
+                }
+                $sheet['level'] = $character->current_level;
+                $sheet['currentXp'] = $character->total_xp;
+                $next = app(CharacterXpService::class)->nextLevelThreshold($character->total_xp, $player->rank);
+                $sheet['nextLevelXp'] = $next ?? $character->total_xp;
+                if (isset($sheet['sheetData']) && is_array($sheet['sheetData'])) {
+                    $sheet['sheetData']['level'] = $character->current_level;
+                    $sheet['sheetData']['currentXp'] = $character->total_xp;
+                    $sheet['sheetData']['nextLevelXp'] = $next ?? $character->total_xp;
+                }
+                $profile->level = $character->current_level;
+                $profile->sheet_data = $sheet;
+                $profile->save();
+            }
+        }
+
     }
 }

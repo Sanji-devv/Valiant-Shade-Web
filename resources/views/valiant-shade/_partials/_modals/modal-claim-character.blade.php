@@ -18,8 +18,8 @@
   }
 
   $currentUser = Auth::user();
-  $userChars = $currentUser ? \App\Models\CharacterProfile::where('user_id', $currentUser->id)->get() : collect();
-  $isFull = $currentUser && ($userChars->count() >= 2);
+  $activeTypes = $currentUser ? \App\Models\Character::where('user_id', $currentUser->id)->where('status', 'ACTIVE')->pluck('character_type') : collect();
+  $isFull = $activeTypes->contains('MAIN') && $activeTypes->contains('CLERK');
 @endphp
 
 <!-- Modal Claim Character from XP List -->
@@ -43,7 +43,7 @@
             <i class="icon-base ti tabler-alert-triangle fs-4 me-2 flex-shrink-0"></i>
             <div>
               <strong>{{ __('Character Limit Reached (2/2)') }}</strong>
-              <div class="small">{{ __('Each player account is strictly limited to 2 characters: one Main and one Clerk. You already have both.') }}</div>
+              <div class="small">{{ __('The active character limit does not prevent claiming KIA or MIA characters.') }}</div>
             </div>
           </div>
         @else
@@ -100,6 +100,24 @@
                     <option value="" disabled selected>{{ __('Loading characters from XP records...') }}</option>
                   </select>
                   <small class="text-body-secondary mt-1 d-block" id="claimSelectSubtext">{{ __('All characters in registry sorted alphabetically A to Z.') }}</small>
+                </div>
+              </div>
+
+              <div class="mt-3">
+                <label class="form-label fw-medium" for="claimStartLevel">{{ __('Starting level (optional)') }}</label>
+                <input id="claimStartLevel" type="number" class="form-control" min="1" max="20" placeholder="{{ __('Keep recorded level') }}" />
+                <small class="text-body-secondary">{{ __('Only available on an unclaimed character without existing rank or inherited XP. Past quest and report awards are not changed.') }}</small>
+              </div>
+
+              <div class="mt-3">
+                <label class="form-label fw-medium" for="claimPredecessor">{{ __('Previous KIA/MIA character (optional)') }}</label>
+                <select id="claimPredecessor" class="form-select">
+                  <option value="">{{ __('Do not add inheritance') }}</option>
+                </select>
+                <small class="text-body-secondary">{{ __('Select a character you already own only if its inheritance is not already included in this XP snapshot.') }}</small>
+                <div class="mt-2">
+                  <button type="button" class="btn btn-outline-warning btn-sm" id="btnLinkOwnedInheritance">{{ __('Apply to an already claimed character') }}</button>
+                  <span class="small ms-2" id="inheritanceFeedback" role="status"></span>
                 </div>
               </div>
 
@@ -288,7 +306,7 @@
             <button type="button" class="btn btn-label-secondary waves-effect" data-bs-dismiss="modal">
               <i class="icon-base ti tabler-x me-1"></i> {{ __('Cancel') }}
             </button>
-            <button type="submit" class="btn btn-warning waves-effect waves-light shadow-sm fw-bold px-4" id="btnSubmitClaimCharacter" {{ $isFull ? 'disabled' : '' }}>
+            <button type="submit" class="btn btn-warning waves-effect waves-light shadow-sm fw-bold px-4" id="btnSubmitClaimCharacter">
               <i class="icon-base ti tabler-user-check me-1_5"></i>
               <span id="btnSubmitClaimText">{{ __('Claim Character & Start at Level') }}</span>
             </button>
@@ -324,6 +342,9 @@ document.addEventListener('DOMContentLoaded', function () {
   const claimSearchInput = document.getElementById('claimSearchInput');
   const btnClaimClearSearch = document.getElementById('btnClaimClearSearch');
   const claimCharacterSelect = document.getElementById('claimCharacterSelect');
+  const claimPredecessor = document.getElementById('claimPredecessor');
+  const btnLinkOwnedInheritance = document.getElementById('btnLinkOwnedInheritance');
+  const inheritanceFeedback = document.getElementById('inheritanceFeedback');
   const claimCharCountBadge = document.getElementById('claimCharCountBadge');
   const claimSelectSubtext = document.getElementById('claimSelectSubtext');
   const claimSelectedDossierCard = document.getElementById('claimSelectedDossierCard');
@@ -356,6 +377,36 @@ document.addEventListener('DOMContentLoaded', function () {
   let activeClaimChar = null;
   let allCharactersList = [];
   let isClaimLoaded = false;
+
+  btnLinkOwnedInheritance.addEventListener('click', async function () {
+    const selected = allCharactersList.find(c => String(c.id) === claimCharacterSelect.value);
+    if (!selected || !selected.is_owned || !claimPredecessor.value) {
+      inheritanceFeedback.textContent = @json(__('Select an owned character and its owned KIA/MIA predecessor.'));
+      return;
+    }
+    btnLinkOwnedInheritance.disabled = true;
+    inheritanceFeedback.textContent = '';
+    try {
+      const response = await fetch('{{ route("valiant-shade.character.inheritance") }}', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': document.querySelector('#formClaimCharacter input[name="_token"]').value,
+        },
+        body: JSON.stringify({character_id: selected.id, predecessor_id: claimPredecessor.value}),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || @json(__('Inheritance could not be applied.')));
+      }
+      inheritanceFeedback.textContent = @json(__('Inheritance applied. Reloading...'));
+      window.location.reload();
+    } catch (error) {
+      inheritanceFeedback.textContent = error.message || @json(__('Inheritance could not be applied.'));
+      btnLinkOwnedInheritance.disabled = false;
+    }
+  });
 
   function renderSelectOptions(list) {
     if (!claimCharacterSelect) return;
@@ -395,7 +446,8 @@ document.addEventListener('DOMContentLoaded', function () {
     list.forEach(c => {
       const opt = document.createElement('option');
       opt.value = c.id;
-      opt.textContent = `${c.name} (Lvl ${c.level} • ${Number(c.total_xp).toLocaleString()} XP • ${c.rank_name})`;
+      const status = ['KIA', 'MIA'].includes(c.status) ? ` • ${c.status}` : '';
+      opt.textContent = `${c.name} (Lvl ${c.level} • ${Number(c.total_xp).toLocaleString()} XP • ${c.rank_name}${status})`;
       if (activeClaimChar && String(activeClaimChar.id) === String(c.id)) {
         opt.selected = true;
       }
@@ -420,6 +472,12 @@ document.addEventListener('DOMContentLoaded', function () {
       .then(data => {
         if (data.success && Array.isArray(data.characters)) {
           allCharactersList = data.characters;
+          allCharactersList.filter(c => c.is_owned && ['KIA', 'MIA'].includes(c.status)).forEach(c => {
+            const option = document.createElement('option');
+            option.value = c.id;
+            option.textContent = `${c.name} (${c.status})`;
+            claimPredecessor.appendChild(option);
+          });
           isClaimLoaded = true;
           renderSelectOptions(allCharactersList);
         } else {
@@ -564,6 +622,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function updateClaimLivePreview() {
     if (!activeClaimChar) return;
+    if (document.getElementById('claimStartLevel').value || claimPredecessor.value) {
+      if (claimPreviewLevel) claimPreviewLevel.textContent = @json(__('Calculated on claim'));
+      if (claimPreviewHp) claimPreviewHp.textContent = '-';
+      if (claimPreviewBab) claimPreviewBab.textContent = '-';
+      if (claimPreviewSaves) claimPreviewSaves.textContent = '-';
+      return;
+    }
     const lvl = activeClaimChar.level || 1;
     const conVal = parseInt(document.getElementById('claimStat_con')?.value, 10) || 10;
     const conMod = Math.floor((conVal - 10) / 2);
@@ -644,6 +709,8 @@ document.addEventListener('DOMContentLoaded', function () {
       updateAllStatMods();
       updateClaimLivePreview();
     });
+    document.getElementById('claimStartLevel').addEventListener('input', updateClaimLivePreview);
+    claimPredecessor.addEventListener('change', updateClaimLivePreview);
   });
 
   if (btnClaimRollStats) {
@@ -705,6 +772,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const payload = {
       character_id: activeClaimChar.id,
+      predecessor_id: claimPredecessor.value || null,
+      start_level: document.getElementById('claimStartLevel').value || null,
       race: charRace,
       class_name: charClass,
       archetype: claimCharArchetype ? claimCharArchetype.value.trim() : '',
@@ -737,14 +806,14 @@ document.addEventListener('DOMContentLoaded', function () {
       if (status >= 200 && status < 300 && body.success) {
         if (typeof Swal !== 'undefined') {
           Swal.fire({
-            icon: 'success',
+            icon: body.warning ? 'warning' : 'success',
             title: '{{ __("Character Claimed!") }}',
-            text: body.message || `${activeClaimChar.name} {{ __("successfully claimed at level") }} ${activeClaimChar.level}!`,
-            timer: 2000,
-            showConfirmButton: false,
+            text: [body.message || `${activeClaimChar.name} {{ __("successfully claimed at level") }} ${activeClaimChar.level}!`, body.warning].filter(Boolean).join('\n'),
+            timer: body.warning ? undefined : 2000,
+            showConfirmButton: !!body.warning,
           }).then(() => window.location.reload());
         } else {
-          alert(body.message || `${activeClaimChar.name} {{ __("successfully claimed!") }}`);
+          alert([body.message || `${activeClaimChar.name} {{ __("successfully claimed!") }}`, body.warning].filter(Boolean).join('\n'));
           window.location.reload();
         }
       } else {

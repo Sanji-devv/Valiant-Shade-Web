@@ -18,6 +18,7 @@ class UserXp extends BaseModel
         'total_xp',
         'ex_char_xp',
         'ex_bailiff_xp',
+        'bailiff_xp',
         'wiki_xp',
     ];
 
@@ -26,6 +27,7 @@ class UserXp extends BaseModel
         'total_xp' => 'decimal:2',
         'ex_char_xp' => 'decimal:2',
         'ex_bailiff_xp' => 'decimal:2',
+        'bailiff_xp' => 'decimal:2',
         'wiki_xp' => 'decimal:2',
     ];
 

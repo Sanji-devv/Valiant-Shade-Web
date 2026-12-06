@@ -215,11 +215,13 @@ class CharacterSheet extends Controller
         ], 401);
       }
 
+      return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $user) {
+      $user = \App\Models\User::whereKey($user->id)->lockForUpdate()->firstOrFail();
       $charId = $request->input('id') ?? $request->input('character_id');
       $charName = trim($request->input('name') ?? $request->input('character_name') ?? '');
 
       $profile = null;
-      $userQuery = CharacterProfile::where('user_id', $user->id);
+      $userQuery = CharacterProfile::where('user_id', $user->id)->lockForUpdate();
       if (!empty($charId)) {
         $profile = (clone $userQuery)->where(function ($q) use ($charId) {
           $q->where('character_id', $charId);
@@ -291,8 +293,13 @@ class CharacterSheet extends Controller
       $profile->save();
 
       // Update current user's active character
-      $user->current_character = $profile->character_name;
-      $user->save();
+      $selectionWarning = null;
+      if (!\App\Models\Character::where('name', $profile->character_name)->exists()
+          && !\App\Models\PlayerXp::where('character_name', $profile->character_name)->exists()) {
+        $selectionWarning = __('Sheet saved without changing the active character: the character is not linked to XP records.');
+      } else {
+        app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $profile->character_name);
+      }
 
       // Sync character feats to character_feats table
       $feats = $sheetData['feats'] ?? [];
@@ -356,7 +363,11 @@ class CharacterSheet extends Controller
         'success'   => true,
         'message'   => 'Karakter detayları veritabanına başarıyla kaydedildi.',
         'character' => $profile->fresh(),
+        'warning' => $selectionWarning,
       ]);
+      });
+    } catch (\Illuminate\Validation\ValidationException $e) {
+      throw $e;
     } catch (\Throwable $e) {
       return response()->json([
         'success' => false,

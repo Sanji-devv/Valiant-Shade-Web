@@ -31,9 +31,8 @@ class SyncRanks extends Command
         $this->line("--- SYNCING RANKS ACCORDING TO NEW RULES ---");
         $this->line("Rule 1: Level 1 -> Aday");
         $this->line("Rule 2: Level 2-5 -> Üye");
-        $this->line("Rule 3: Level 6-9 -> Kıdemli");
-        $this->line("Rule 4: Level 10 (sessions >= 3) -> Uzman, otherwise Kıdemli");
-        $this->line("Rule 5: Level 11+ -> Uzman\n");
+        $this->line("Rule 3: Level 6-10 -> Kıdemli");
+        $this->line("Rule 4: Level 11+ -> Uzman\n");
 
         $isDryRun = $this->option('dry-run');
         if ($isDryRun) {

@@ -20,6 +20,7 @@ class Character extends BaseModel
     protected $fillable = [
         'user_id',
         'parent_id',
+        'inheritance_predecessor_id',
         'name',
         'character_type',
         'status',
@@ -33,10 +34,12 @@ class Character extends BaseModel
         'bailiff_xp',
         'ex_char_xp',
         'wiki_xp',
+        'xp_rounding_adjustment',
     ];
 
     protected $casts = [
         'parent_id' => 'integer',
+        'inheritance_predecessor_id' => 'integer',
         'current_level' => 'integer',
         'allowance_sp' => 'float',
         'total_xp' => 'float',
@@ -46,6 +49,7 @@ class Character extends BaseModel
         'bailiff_xp' => 'float',
         'ex_char_xp' => 'float',
         'wiki_xp' => 'float',
+        'xp_rounding_adjustment' => 'integer',
     ];
 
     protected static function booted(): void
@@ -56,7 +60,8 @@ class Character extends BaseModel
                 (float) ($char->report_xp ?? 0) +
                 (float) ($char->bailiff_xp ?? 0) +
                 (float) ($char->ex_char_xp ?? 0) +
-                (float) ($char->wiki_xp ?? 0);
+                (float) ($char->wiki_xp ?? 0) +
+                (int) ($char->xp_rounding_adjustment ?? 0);
 
             if ($subTotal > 0 || (float) ($char->total_xp ?? 0) == 0) {
                 $char->total_xp = round($subTotal, 2);
@@ -91,8 +96,7 @@ class Character extends BaseModel
      * Calculate guild rank strictly based on level and games played (sessions count):
      * - Level 1: Aday
      * - Level 2-5: Üye
-     * - Level 6-9: Kıdemli
-     * - Level 10: If sessions_count >= 3 => Uzman; otherwise Kıdemli
+     * - Level 6-10: Kıdemli
      * - Level 11+: Uzman
      */
     public static function calculateRankFromLevelAndSessions(int $level, int $sessionsCount = 0): string
@@ -103,11 +107,8 @@ class Character extends BaseModel
         if ($level >= 2 && $level <= 5) {
             return 'Üye';
         }
-        if ($level >= 6 && $level <= 9) {
+        if ($level <= 10) {
             return 'Kıdemli';
-        }
-        if ($level === 10) {
-            return $sessionsCount >= 3 ? 'Uzman' : 'Kıdemli';
         }
         return 'Uzman';
     }
@@ -271,7 +272,8 @@ class Character extends BaseModel
             (float) $this->report_xp +
             (float) $this->bailiff_xp +
             (float) $this->ex_char_xp +
-            (float) $this->wiki_xp,
+            (float) $this->wiki_xp +
+            (int) ($this->xp_rounding_adjustment ?? 0),
             2
         );
         $this->current_level = LevelThreshold::calculateLevelFromXp($this->total_xp);

@@ -4930,8 +4930,8 @@ document.addEventListener('DOMContentLoaded', function () {
     .then(res => {
       if (res.success) {
         if (indicator) {
-          indicator.className = 'text-success small me-1 d-none d-sm-inline animate__animated animate__fadeIn';
-          indicator.innerHTML = '<i class="icon-base ti tabler-database-check fs-6 me-1"></i>' + i18n.savedToDb;
+          indicator.className = (res.warning ? 'text-warning' : 'text-success') + ' small me-1 d-none d-sm-inline animate__animated animate__fadeIn';
+          indicator.textContent = res.warning || i18n.savedToDb;
         }
       } else {
         if (indicator) {

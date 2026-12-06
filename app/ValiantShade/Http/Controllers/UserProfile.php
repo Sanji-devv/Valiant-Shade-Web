@@ -70,12 +70,7 @@ class UserProfile extends Controller
       ->orderBy('character_name', 'asc')
       ->get();
 
-    $userCharacters = $user
-      ? \App\Models\CharacterProfile::where('user_id', $user->id)
-          ->orderByRaw("CASE WHEN rank = 'Main' OR character_type = 'Main' THEN 1 WHEN rank = 'Clerk' OR character_type = 'Clerk' THEN 2 ELSE 3 END")
-          ->orderBy('id', 'asc')
-          ->get()
-      : collect();
+    $userCharacters = $user ? $this->activeProfilesForUser($user) : collect();
 
     // If current user has own characters use them; otherwise fallback to first 2 from guild characters
     $characters = ($user && $userCharacters->isNotEmpty()) ? $userCharacters : ($user ? collect() : $allCharacters->take(2));
@@ -263,29 +258,21 @@ class UserProfile extends Controller
       ], 401);
     }
 
-    return $this->createCharacterForUser($request, $user);
+    return \Illuminate\Support\Facades\DB::transaction(fn () => $this->createCharacterForUser($request, $user));
   }
 
   public function createCharacterForUser(Request $request, \App\Models\User $user)
   {
+    $user = \App\Models\User::whereKey($user->id)->lockForUpdate()->firstOrFail();
     $actor = Auth::user();
     $isAdmin = $actor && ($actor->isAdmin() || strcasecmp($actor->email, 'admin@valiantshade.com') === 0 || $actor->hasRole('admin'));
-
-    if (!$isAdmin) {
-      $existingCount = \App\Models\CharacterProfile::where('user_id', $user->id)->count();
-      if ($existingCount >= 2) {
-        return response()->json([
-          'success' => false,
-          'message' => __('Character limit reached. Each player can have at most 2 characters (1 Main and 1 Clerk).'),
-        ], 422);
-      }
-    }
 
     $validated = $request->validate([
       'character_name' => ['required', 'string', 'min:2', 'max:50'],
       'rank' => ['required', 'string', 'in:Main,Clerk'],
       'race' => ['required', 'string', 'max:50'],
       'class_name' => ['required', 'string', 'max:50'],
+      'start_level' => ['nullable', 'integer', 'min:1', 'max:20'],
       'str' => ['required', 'integer', 'min:1', 'max:30'],
       'dex' => ['required', 'integer', 'min:1', 'max:30'],
       'con' => ['required', 'integer', 'min:1', 'max:30'],
@@ -307,19 +294,33 @@ class UserProfile extends Controller
 
     $isClerk = (strcasecmp($validated['rank'], 'Clerk') === 0);
     $charType = $isClerk ? 'Clerk' : 'Main';
-    $guildRank = $isClerk ? 'Clerk' : 'Aday'; // Level 1 adventurer rank is Aday
+    $startLevel = (int) ($validated['start_level'] ?? ($isClerk ? 3 : 1));
+    if ($isClerk && $startLevel !== 3) {
+      throw \Illuminate\Validation\ValidationException::withMessages([
+        'start_level' => __('A new Clerk starts at level 3 with 3,300 rank XP.'),
+      ]);
+    }
+    $thresholds = \App\Models\LevelThreshold::orderBy('level')->pluck('required_xp', 'level')->all();
+    if ($thresholds === []) {
+      $thresholds = \App\Models\PlayerXp::getXpThresholds();
+    }
+    $startingXp = $isClerk ? 3300 : $this->startingXpForLevel($startLevel);
+    if (\App\Models\LevelThreshold::calculateLevelFromXp($startingXp) !== $startLevel) {
+      throw \Illuminate\Validation\ValidationException::withMessages(['start_level' => __('The selected starting level has no valid XP threshold.')]);
+    }
+    $guildRank = $isClerk ? 'Clerk' : \App\Models\Character::calculateRankFromLevelAndSessions($startLevel, 0);
 
     // Check if user already has an active character of this type
     if (!$isAdmin) {
-      $slotTaken = \App\Models\CharacterProfile::where('user_id', $user->id)
-        ->where(function ($q) use ($isClerk) {
+      $slotTaken = \App\Models\Character::where('user_id', $user->id)->where('status', 'ACTIVE')
+        ->where('character_type', strtoupper($charType))->exists()
+        || $this->activeProfilesForUser($user)->contains(function ($profile) use ($isClerk) {
           if ($isClerk) {
-            $q->whereIn('character_type', ['CLERK', 'Clerk'])->orWhere('rank', 'Clerk');
-          } else {
-            $q->whereIn('character_type', ['MAIN', 'Main'])->orWhereIn('rank', ['Main', 'Aday', 'Üye', 'Kıdemli', 'Uzman']);
+            return in_array($profile->character_type, ['CLERK', 'Clerk'], true) || $profile->rank === 'Clerk';
           }
-        })
-        ->exists();
+          return in_array($profile->character_type, ['MAIN', 'Main'], true)
+            || in_array($profile->rank, ['Main', 'Aday', 'Üye', 'Kıdemli', 'Uzman'], true);
+        });
 
       if ($slotTaken) {
         return response()->json([
@@ -372,25 +373,25 @@ class UserProfile extends Controller
     $hitDie = $clsInfo['hit_die'] ?? 'd10';
     $hdNumber = (int) filter_var($hitDie, FILTER_SANITIZE_NUMBER_INT) ?: 10;
     $conMod = (int) floor(($validated['con'] - 10) / 2);
-    $startingHp = max(1, $hdNumber + $conMod);
+    $startingHp = max(1, $hdNumber + $conMod) + ($startLevel - 1) * max(1, (int) ceil($hdNumber / 2) + 1 + $conMod);
 
-    // BAB and Saves at level 1
+    // BAB and saves at the selected level
     $babConfig = $loadEnum('bab.php');
     $babTableKey = $clsInfo['bab_table'] ?? 'bab_section_1';
-    $bab = $babConfig[$babTableKey][1] ?? '+1';
-    $classSaves = $clsInfo['saves'][1] ?? ['fort' => '+2', 'ref' => '+0', 'will' => '+0'];
+    $bab = $babConfig[$babTableKey][$startLevel] ?? '+1';
+    $classSaves = $clsInfo['saves'][$startLevel] ?? ['fort' => '+2', 'ref' => '+0', 'will' => '+0'];
     $castingStat = $clsInfo['casting_stat'] ?? 'none';
 
     $initialSpecials = [];
-    if (!empty($clsInfo['specials'][1])) {
-      $specStr = $clsInfo['specials'][1];
+    foreach (($clsInfo['specials'] ?? []) as $specialLevel => $specStr) {
+      if ((int) $specialLevel < 1 || (int) $specialLevel > $startLevel || empty($specStr)) continue;
       if ($specStr !== '—' && $specStr !== '-') {
         $parts = array_filter(array_map('trim', explode(',', $specStr)));
         foreach ($parts as $part) {
           $initialSpecials[] = [
-            'badge' => 'Lvl 1',
+            'badge' => 'Lvl ' . $specialLevel,
             'title' => ucfirst($part),
-            'desc' => "{$classDisplayName} Lvl 1 Class Feature",
+            'desc' => "{$classDisplayName} Lvl {$specialLevel} Class Feature",
           ];
         }
       }
@@ -403,7 +404,7 @@ class UserProfile extends Controller
       'name' => $validated['character_name'],
       'player' => $user->name,
       'alignment' => 'Lawful Good (LG)',
-      'level' => 1,
+      'level' => $startLevel,
       'deity' => '',
       'classKey' => $classKey,
       'className' => $classDisplayName,
@@ -476,15 +477,15 @@ class UserProfile extends Controller
           'atkType' => 'ranged',
           'type' => 'Fire',
           'range' => '20 ft.',
-          'baseDie' => '1d6',
+          'baseDie' => (int) ceil($startLevel / 2) . 'd6',
           'enh' => 0,
           'miscAtk' => 0,
           'critRange' => '20',
           'critMult' => 2,
-          'ammo' => max(1, 1 + (int) floor(($validated['int'] - 10) / 2)) . '/day',
-          'atkBonus' => sprintf('%+d', (int) filter_var($bab, FILTER_SANITIZE_NUMBER_INT) + (int) floor(($validated['dex'] - 10) / 2)),
-          'dmg' => '1d6' . (((int) floor(($validated['int'] - 10) / 2)) !== 0 ? sprintf('%+d', (int) floor(($validated['int'] - 10) / 2)) : ''),
-          'critDmg' => '2d6' . (((int) floor(($validated['int'] - 10) / 2)) !== 0 ? sprintf('%+d', (int) floor(($validated['int'] - 10) / 2) * 2) : ''),
+          'ammo' => max(1, $startLevel + (int) floor(($validated['int'] - 10) / 2)) . '/day',
+          'atkBonus' => sprintf('%+d', (int) explode('/', $bab)[0] + (int) floor(($validated['dex'] - 10) / 2)),
+          'dmg' => (int) ceil($startLevel / 2) . 'd6' . (((int) floor(($validated['int'] - 10) / 2)) !== 0 ? sprintf('%+d', (int) floor(($validated['int'] - 10) / 2)) : ''),
+          'critDmg' => (int) ceil($startLevel / 2) * 2 . 'd6' . (((int) floor(($validated['int'] - 10) / 2)) !== 0 ? sprintf('%+d', (int) floor(($validated['int'] - 10) / 2) * 2) : ''),
         ]
       ] : [],
       'acItems' => [],
@@ -499,8 +500,8 @@ class UserProfile extends Controller
       'castingStat' => $castingStat,
       'spells' => ['castingStat' => $castingStat, 'slots' => [], 'list' => []],
       'money' => ['cp' => 0, 'sp' => 0, 'gp' => 150, 'pp' => 0],
-      'currentXp' => 0,
-      'nextLevelXp' => 1300,
+      'currentXp' => $startingXp,
+      'nextLevelXp' => $thresholds[$startLevel + 1] ?? $startingXp,
     ];
 
     $profile = \App\Models\CharacterProfile::create([
@@ -510,7 +511,7 @@ class UserProfile extends Controller
       'player_name' => $user->name,
       'race' => $raceDisplayName,
       'class_name' => $classDisplayName,
-      'level' => 1,
+      'level' => $startLevel,
       'rank' => ucfirst(strtolower($validated['rank'])),
       'character_type' => $charType,
       'str' => $validated['str'],
@@ -544,17 +545,34 @@ class UserProfile extends Controller
         'character_type' => strtoupper($charType),
         'status' => 'ACTIVE',
         'rank_id' => $rankModel?->id,
-        'current_level' => 1,
+        'current_level' => $startLevel,
         'allowance_sp' => 0.00,
-        'total_xp' => 0.00,
+        'rank_floor_xp' => $startingXp,
+        'total_xp' => $startingXp,
       ]
     );
+    if ((int) $char->user_id !== (int) $user->id) {
+      throw \Illuminate\Validation\ValidationException::withMessages([
+        'character_name' => __('The character name is already in use.'),
+      ]);
+    }
+    $profile->character_id = (string) $char->id;
+    $profileSheet = $profile->sheet_data;
+    $profileSheet['charId'] = (string) $char->id;
+    $profile->sheet_data = $profileSheet;
+    $profile->save();
+    if (\Illuminate\Support\Facades\Schema::hasTable('character_xp')) {
+      \App\Models\CharacterXp::create([
+        'character_id' => $char->id, 'current_level' => $startLevel, 'total_xp' => $startingXp,
+        'quest_xp' => 0, 'report_xp' => 0, 'bailiff_xp' => 0, 'ex_char_xp' => 0, 'wiki_xp' => 0,
+      ]);
+    }
 
     // Ensure CharacterInfo exists
     \App\Models\CharacterInfo::firstOrCreate(
       ['character_id' => $char->id],
       [
-        'class_and_level' => "{$classDisplayName} 1",
+        'class_and_level' => "{$classDisplayName} {$startLevel}",
         'race' => $raceDisplayName,
         'alignment' => 'TN',
         'hp_max' => $startingHp,
@@ -574,23 +592,23 @@ class UserProfile extends Controller
         'player_name' => $user->name,
         'status' => 'active',
         'rank' => $guildRank,
-        'level' => 1,
+        'level' => $startLevel,
         'sessions_count' => 0,
-        'total_xp' => 0,
+        'rank_xp' => $startingXp,
+        'total_xp' => $startingXp,
         'allowance_sp' => 0,
       ]
     );
 
     // Assign active character on user if not set
-    if ($charType === 'MAIN' && !$user->active_main_character_id) {
+    if (!$isClerk && !$user->active_main_character_id) {
       $user->update(['active_main_character_id' => $char->id]);
-    } elseif ($charType === 'CLERK' && !$user->active_clerk_character_id) {
+    } elseif ($isClerk && !$user->active_clerk_character_id) {
       $user->update(['active_clerk_character_id' => $char->id]);
     }
 
     if (empty($user->current_character)) {
-      $user->current_character = $profile->character_name;
-      $user->save();
+      app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $profile->character_name);
     }
 
     return response()->json([
@@ -598,6 +616,39 @@ class UserProfile extends Controller
       'message' => __(':name (:rank) created successfully!', ['name' => $profile->character_name, 'rank' => $profile->rank]),
       'character' => $profile,
     ]);
+  }
+
+  private function startingXpForLevel(int $level): int
+  {
+    $thresholds = \App\Models\LevelThreshold::orderBy('level')->pluck('required_xp', 'level')->all();
+    if ($thresholds === []) {
+      $thresholds = \App\Models\PlayerXp::getXpThresholds();
+    }
+    $threshold = $thresholds[$level] ?? null;
+    if (!is_numeric($threshold) || $threshold < 0) {
+      throw \Illuminate\Validation\ValidationException::withMessages(['start_level' => __('The selected starting level has no valid XP threshold.')]);
+    }
+    $xp = (int) floor((float) $threshold);
+    if (\App\Models\LevelThreshold::calculateLevelFromXp($xp) !== $level) {
+      throw \Illuminate\Validation\ValidationException::withMessages(['start_level' => __('The selected starting level has no valid XP threshold.')]);
+    }
+    return $xp;
+  }
+
+  private function activeProfilesForUser(\App\Models\User $user): \Illuminate\Support\Collection
+  {
+    $profiles = \App\Models\CharacterProfile::where('user_id', $user->id)
+      ->orderByRaw("CASE WHEN rank = 'Main' OR character_type = 'Main' THEN 1 WHEN rank = 'Clerk' OR character_type = 'Clerk' THEN 2 ELSE 3 END")
+      ->orderBy('id', 'asc')->get();
+    $ids = $profiles->map(fn ($profile) => (string) $profile->getRawOriginal('character_id'))
+      ->filter(fn ($id) => $id !== '' && ctype_digit($id))->all();
+    $characters = \App\Models\Character::whereIn('id', $ids)->get()->keyBy('id');
+
+    return $profiles->filter(function ($profile) use ($characters, $user) {
+      $character = $characters->get((string) $profile->getRawOriginal('character_id'));
+      return !$character || ((int) $character->user_id === (int) $user->id
+        && !in_array($character->status, ['KIA', 'MIA', 'INACTIVE', 'TRAVELER'], true));
+    })->values();
   }
 
   public function deleteCharacter(Request $request, $id)
@@ -626,14 +677,17 @@ class UserProfile extends Controller
       ], 404);
     }
 
-    $name = $profile->character_name;
-    $profile->delete();
+    \Illuminate\Support\Facades\DB::transaction(function () use ($user, $profile) {
+      $user = \App\Models\User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+      $profile = \App\Models\CharacterProfile::whereKey($profile->id)->where('user_id', $user->id)->lockForUpdate()->firstOrFail();
+      if ($user->current_character === $profile->character_name) {
+        $nextChar = $this->activeProfilesForUser($user)->first(fn ($item) => $item->id !== $profile->id);
+        app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $nextChar?->character_name);
+      }
+      $profile->delete();
+    });
 
-    if ($user->current_character === $name) {
-      $nextChar = \App\Models\CharacterProfile::where('user_id', $user->id)->first();
-      $user->current_character = $nextChar ? $nextChar->character_name : null;
-      $user->save();
-    }
+    $name = $profile->character_name;
 
     return response()->json([
       'success' => true,
@@ -654,12 +708,29 @@ class UserProfile extends Controller
       ->first();
 
     if ($profile) {
-      $user->current_character = $profile->character_name;
-      $user->save();
+      app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $profile->character_name);
       return response()->json(['success' => true, 'character' => $profile->character_name]);
     }
 
     return response()->json(['success' => false, 'message' => __('Character not found.')], 404);
+  }
+
+  public function linkInheritance(Request $request)
+  {
+    $validated = $request->validate([
+      'character_id' => ['required', 'integer', 'min:1'],
+      'predecessor_id' => ['required', 'integer', 'min:1'],
+    ]);
+    $character = \App\Models\Character::where('user_id', $request->user()->id)
+      ->whereKey($validated['character_id'])->firstOrFail();
+    try {
+      $character = app(\App\Services\GraveyardService::class)
+        ->injectInheritance($character, (int) $validated['predecessor_id']);
+    } catch (\InvalidArgumentException $exception) {
+      throw \Illuminate\Validation\ValidationException::withMessages(['predecessor_id' => $exception->getMessage()]);
+    }
+
+    return response()->json(['success' => true, 'total_xp' => $character->total_xp, 'level' => $character->current_level]);
   }
 
   /**
@@ -671,6 +742,12 @@ class UserProfile extends Controller
     $query = \App\Models\Character::with('rank')
       ->whereNotNull('name')
       ->where('name', '!=', '')
+      ->where(function ($query) use ($request) {
+        $query->where('user_id', $request->user()->id)
+          ->orWhereHas('user', function ($owner) {
+            $owner->where('status', 0)->whereRaw('LOWER(name) LIKE ?', ['unknown%']);
+          });
+      })
       ->orderByRaw('LOWER(TRIM(name)) ASC');
 
     if (!empty($search)) {
@@ -678,13 +755,15 @@ class UserProfile extends Controller
       $query->whereRaw('LOWER(name) LIKE ?', ["%{$term}%"]);
     }
 
-    $chars = $query->get()->map(function ($c) {
+    $chars = $query->get()->map(function ($c) use ($request) {
       return [
         'id' => $c->id,
         'name' => $c->name,
         'level' => (int) $c->current_level,
         'total_xp' => (float) $c->total_xp,
         'character_type' => $c->character_type ?: 'MAIN',
+        'status' => $c->status,
+        'is_owned' => (int) $c->user_id === (int) $request->user()->id,
         'rank_name' => $c->rank?->name ?? 'Üye',
         'allowance_sp' => (float) ($c->allowance_sp ?? 0),
       ];
@@ -824,16 +903,10 @@ class UserProfile extends Controller
       ], 401);
     }
 
-    $existingCount = \App\Models\CharacterProfile::where('user_id', $user->id)->count();
-    if ($existingCount >= 2) {
-      return response()->json([
-        'success' => false,
-        'message' => __('Character limit reached. Each player can have at most 2 characters (1 Main and 1 Clerk).'),
-      ], 422);
-    }
-
     $validated = $request->validate([
-      'character_id' => ['required'],
+      'character_id' => ['required', 'integer', 'min:1'],
+      'predecessor_id' => ['nullable', 'integer', 'min:1'],
+      'start_level' => ['nullable', 'integer', 'min:1', 'max:20'],
       'race' => ['required', 'string', 'max:50'],
       'class_name' => ['required', 'string', 'max:50'],
       'archetype' => ['nullable', 'string', 'max:50'],
@@ -855,10 +928,12 @@ class UserProfile extends Controller
       'feats' => ['nullable', 'array'],
     ]);
 
-    // Find the character from characters table
+    return \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user) {
+    \App\Models\User::whereKey($user->id)->lockForUpdate()->firstOrFail();
     $character = \App\Models\Character::with('rank')
-      ->where('id', is_numeric($validated['character_id']) ? (int)$validated['character_id'] : 0)
-      ->orWhere('name', $validated['character_id'])
+      ->with('user')
+      ->whereKey($validated['character_id'])
+      ->lockForUpdate()
       ->first();
 
     if (!$character) {
@@ -868,14 +943,32 @@ class UserProfile extends Controller
       ], 404);
     }
 
-    $charRankType = ($character->character_type === 'CLERK' || strcasecmp($character->rank?->name ?? '', 'Clerk') === 0) ? 'Clerk' : 'Main';
+    $previousOwner = $character->user;
+    $placeholder = $previousOwner && (int) $previousOwner->status === 0
+      && str_starts_with(mb_strtolower(trim((string) $previousOwner->name)), 'unknown');
+    if ((int) $character->user_id !== (int) $user->id && ! $placeholder) {
+      return response()->json(['success' => false, 'message' => __('This character belongs to another player.')], 403);
+    }
 
-    // Check if user already has this rank type
-    $rankTaken = \App\Models\CharacterProfile::where('user_id', $user->id)
-      ->where(function ($q) use ($charRankType) {
-        $q->where('rank', $charRankType)
-          ->orWhere('character_type', $charRankType);
-      })
+    $existingProfile = \App\Models\CharacterProfile::where('character_name', $character->name)->lockForUpdate()->first();
+    if ($existingProfile && (($existingProfile->character_id && (int) $existingProfile->character_id !== (int) $character->id)
+      || ($existingProfile->user_id && !in_array((int) $existingProfile->user_id, [(int) $user->id, (int) $character->user_id], true)))) {
+      return response()->json(['success' => false, 'message' => __('The character profile conflicts with an existing record.')], 422);
+    }
+
+    $trackers = \App\Models\PlayerXp::where('character_name', $character->name)
+      ->where('user_id', $character->user_id)->lockForUpdate()->get();
+    if ($trackers->count() > 1) {
+      return response()->json(['success' => false, 'message' => __('Multiple XP records match this character.')], 422);
+    }
+
+    $charRankType = ($character->character_type === 'CLERK' || strcasecmp($character->rank?->name ?? '', 'Clerk') === 0) ? 'Clerk' : 'Main';
+    $fallen = in_array($character->status, ['KIA', 'MIA'], true);
+
+    $rankTaken = !$fallen && \App\Models\Character::where('user_id', $user->id)
+      ->where('id', '!=', $character->id)
+      ->where('status', 'ACTIVE')
+      ->where('character_type', strtoupper($charRankType))
       ->exists();
 
     if ($rankTaken) {
@@ -883,6 +976,85 @@ class UserProfile extends Controller
         'success' => false,
         'message' => __("You already have a :rank character. You can only own one Main and one Clerk.", ['rank' => $charRankType]),
       ], 422);
+    }
+
+    if (isset($validated['start_level'])) {
+      if ($fallen || $existingProfile || $trackers->count() !== 1 || (float) $character->rank_floor_xp !== 0.0
+        || (float) $character->ex_char_xp !== 0.0 || (int) $trackers->first()->rank_xp !== 0) {
+        throw \Illuminate\Validation\ValidationException::withMessages([
+          'start_level' => __('Starting level can only be set on an unclaimed character without existing rank or inheritance XP.'),
+        ]);
+      }
+      if ($charRankType === 'Clerk' && (int) $validated['start_level'] !== 3) {
+        throw \Illuminate\Validation\ValidationException::withMessages(['start_level' => __('A new Clerk starts at level 3 with 3,300 rank XP.')]);
+      }
+      $tracker = $trackers->first();
+      $components = (float) $character->quest_xp + (float) $character->report_xp
+        + (float) $character->bailiff_xp + (float) $character->wiki_xp
+        + (int) $character->xp_rounding_adjustment;
+      if (abs($components - (float) $character->total_xp) > 0.001
+        || (float) $tracker->total_xp !== (float) $character->total_xp
+        || (float) $tracker->mission_xp !== (float) $character->quest_xp
+        || (float) $tracker->report_xp !== (float) $character->report_xp
+        || (float) $tracker->bailiff_xp !== (float) $character->bailiff_xp
+        || (float) $tracker->bonus_xp !== (float) $character->wiki_xp
+        || (int) $tracker->extra_xp !== 0
+        || (int) $tracker->xp_rounding_adjustment !== (int) $character->xp_rounding_adjustment) {
+        throw \Illuminate\Validation\ValidationException::withMessages(['start_level' => __('The character and XP tracker do not agree; starting level requires manual review.')]);
+      }
+      $floor = $charRankType === 'Clerk' ? 3300 : $this->startingXpForLevel((int) $validated['start_level']);
+      if (\App\Models\LevelThreshold::calculateLevelFromXp($floor) !== (int) $validated['start_level']) {
+        throw \Illuminate\Validation\ValidationException::withMessages(['start_level' => __('The selected starting level has no valid XP threshold.')]);
+      }
+      $xpRecord = null;
+      if (\Illuminate\Support\Facades\Schema::hasTable('character_xp')) {
+        $xpRecord = \App\Models\CharacterXp::withTrashed()->where('character_id', $character->id)->lockForUpdate()->first();
+        if ($xpRecord) {
+          foreach (['total_xp', 'quest_xp', 'report_xp', 'bailiff_xp', 'ex_char_xp', 'wiki_xp'] as $field) {
+            if ((float) $xpRecord->$field !== (float) $character->$field) {
+              throw \Illuminate\Validation\ValidationException::withMessages(['start_level' => __('The character XP record does not agree; starting level requires manual review.')]);
+            }
+          }
+          if ($xpRecord->trashed()) $xpRecord->restore();
+        } else {
+          $xpRecord = new \App\Models\CharacterXp(['character_id' => $character->id]);
+        }
+      }
+      $additional = $charRankType === 'Clerk' ? $floor : max(0, $floor - (int) $character->total_xp);
+      $character->rank_floor_xp = $additional;
+      $character->total_xp += $additional;
+      $character->current_level = \App\Models\LevelThreshold::calculateLevelFromXp($character->total_xp);
+      $tracker->rank_xp = $additional;
+      $tracker->total_xp += $additional;
+      $tracker->level = $character->current_level;
+      if ($charRankType !== 'Clerk') {
+        $tracker->rank = \App\Models\Character::calculateRankFromLevelAndSessions($tracker->level, $tracker->sessions_count);
+        $character->rank_id = \App\Models\Rank::where('name', $tracker->rank)->value('id') ?? $character->rank_id;
+      }
+      $character->saveQuietly();
+      $tracker->save();
+      if ($xpRecord) {
+        $xpRecord->fill([
+          'current_level' => $character->current_level, 'total_xp' => $character->total_xp,
+          'quest_xp' => $character->quest_xp, 'report_xp' => $character->report_xp,
+          'bailiff_xp' => $character->bailiff_xp, 'ex_char_xp' => $character->ex_char_xp,
+          'wiki_xp' => $character->wiki_xp,
+        ])->save();
+      }
+    }
+
+    if (!empty($validated['predecessor_id'])) {
+      $character->user_id = $user->id;
+      $character->saveQuietly();
+      if ($trackers->count() === 1) {
+        $trackers->first()->update(['user_id' => $user->id, 'player_name' => $user->display_name]);
+      }
+      try {
+        $character = app(\App\Services\GraveyardService::class)
+          ->injectInheritance($character, (int) $validated['predecessor_id']);
+      } catch (\InvalidArgumentException $exception) {
+        throw \Illuminate\Validation\ValidationException::withMessages(['predecessor_id' => $exception->getMessage()]);
+      }
     }
 
     $lvl = max(1, (int) $character->current_level);
@@ -1069,10 +1241,10 @@ class UserProfile extends Controller
       ]
     );
 
-    \Illuminate\Support\Facades\DB::transaction(function () use ($character, $user) {
-      $previousOwnerId = $character->user_id;
       $character->user_id = $user->id;
-      $character->status = 'ACTIVE';
+      if (!$fallen) {
+        $character->status = 'ACTIVE';
+      }
       $components = (float) $character->rank_floor_xp + (float) $character->quest_xp
         + (float) $character->report_xp + (float) $character->bailiff_xp
         + (float) $character->ex_char_xp + (float) $character->wiki_xp;
@@ -1083,13 +1255,27 @@ class UserProfile extends Controller
         $character->save();
       }
 
-      \App\Models\PlayerXp::where('character_name', $character->name)
-        ->where('user_id', $previousOwnerId)
-        ->update(['user_id' => $user->id, 'player_name' => $user->display_name]);
+      if ($trackers->count() === 1) {
+        $trackers->first()->update(['user_id' => $user->id, 'player_name' => $user->display_name]);
+      }
 
-      $user->current_character = $character->name;
-      $user->save();
-    });
+      $selectionWarning = null;
+      if (!$fallen) {
+        try {
+          app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $character->name);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+          $balance = \App\Models\UserXp::where('user_id', $user->id)->lockForUpdate()->get();
+          $canDeferSelection = empty($user->fresh()->current_character)
+            && (float) $character->wiki_xp === 0.0 && (float) $character->bailiff_xp === 0.0
+            && $trackers->every(fn ($tracker) => (float) $tracker->bonus_xp === 0.0 && (float) $tracker->bailiff_xp === 0.0)
+            && $balance->count() <= 1
+            && $balance->every(fn ($row) => (float) $row->wiki_xp === 0.0 && (float) $row->bailiff_xp === 0.0);
+          if (!$canDeferSelection) {
+            throw $exception;
+          }
+          $selectionWarning = __('Character claimed but not selected: XP snapshots require manual reconciliation.');
+        }
+      }
 
     return response()->json([
       'success' => true,
@@ -1099,6 +1285,8 @@ class UserProfile extends Controller
         'xp' => number_format($character->total_xp, 2)
       ]),
       'character' => $profile,
+      'warning' => $selectionWarning,
     ]);
+    });
   }
 }

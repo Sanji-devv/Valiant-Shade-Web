@@ -174,7 +174,7 @@
                         <span class="badge bg-label-primary font-monospace" style="font-size: 0.68rem;">{{ __('Primary Slot') }}</span>
                       @endif
                     </span>
-                    <small class="text-body-secondary d-block mt-1">{{ __('Level 1 Candidate adventurer') }}</small>
+                    <small class="text-body-secondary d-block mt-1">{{ __('Choose a starting level below.') }}</small>
                   </label>
                 </div>
               </div>
@@ -192,11 +192,17 @@
                         <span class="badge bg-label-info font-monospace" style="font-size: 0.68rem;">{{ __('Guild Scribe') }}</span>
                       @endif
                     </span>
-                    <small class="text-body-secondary d-block mt-1">{{ __('Level 1 Guild Scribe') }}</small>
+                    <small class="text-body-secondary d-block mt-1">{{ __('Starts at level 3 with 3,300 rank XP.') }}</small>
                   </label>
                 </div>
               </div>
             </div>
+          </div>
+
+          <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="charStartLevel">{{ __('Starting level') }}</label>
+            <input id="charStartLevel" type="number" class="form-control" min="1" max="20" value="1" required />
+            <small class="text-body-secondary">{{ __('A Clerk starts at level 3; quest and report XP start at zero.') }}</small>
           </div>
 
           <!-- 2. Character Name -->
@@ -443,7 +449,7 @@
                     <i class="icon-base ti tabler-heart me-1"></i> HP: 10
                   </span>
                   <span class="badge bg-label-primary px-2 py-1 fw-semibold">
-                    <i class="icon-base ti tabler-shield-check me-1"></i> Level 1
+                    <i class="icon-base ti tabler-shield-check me-1"></i> <span id="previewStartingLevel">Level 1</span>
                   </span>
                 </div>
               </div>
@@ -783,10 +789,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // Rank Badge
     const rankRadio = document.querySelector('input[name="charModalRank"]:checked');
     const rankVal = rankRadio ? rankRadio.value : 'Main';
+    const level = parseInt(document.getElementById('charStartLevel').value, 10) || 1;
     if (previewRankBadge) {
-      previewRankBadge.textContent = (rankVal === 'Main') ? 'Aday' : 'Clerk';
+      previewRankBadge.textContent = rankVal === 'Clerk' ? 'Clerk' : (level <= 1 ? 'Aday' : level <= 5 ? 'Üye' : level <= 10 ? 'Kıdemli' : 'Uzman');
       previewRankBadge.className = (rankVal === 'Main') ? 'badge bg-primary text-white' : 'badge bg-info text-white';
     }
+    document.getElementById('previewStartingLevel').textContent = `Level ${level}`;
 
     // Race
     const selectedRaceOption = raceSelect.options[raceSelect.selectedIndex];
@@ -821,7 +829,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const conInput = document.getElementById('charStatCon');
     const conVal = conInput ? (parseInt(conInput.value, 10) || 10) : 10;
     const conMod = Math.floor((conVal - 10) / 2);
-    const startHp = Math.max(1, hitDieVal + conMod);
+    const startHp = Math.max(1, hitDieVal + conMod) + (level - 1) * Math.max(1, Math.ceil(hitDieVal / 2) + 1 + conMod);
     if (previewHpBadge) {
       previewHpBadge.innerHTML = `<i class="icon-base ti tabler-heart me-1"></i> HP: ${startHp}`;
     }
@@ -830,10 +838,24 @@ document.addEventListener('DOMContentLoaded', function () {
   if (nameInput) nameInput.addEventListener('input', updatePreview);
   if (raceSelect) raceSelect.addEventListener('change', updatePreview);
   if (classSelect) classSelect.addEventListener('change', updatePreview);
-  document.querySelectorAll('input[name="charModalRank"]').forEach(r => r.addEventListener('change', updatePreview));
+  const startLevelInput = document.getElementById('charStartLevel');
+  let mainStartingLevel = 1;
+  function updateStartingLevel() {
+    const clerk = document.querySelector('input[name="charModalRank"]:checked')?.value === 'Clerk';
+    if (clerk) {
+      if (!startLevelInput.readOnly) mainStartingLevel = startLevelInput.value;
+      startLevelInput.value = 3;
+    } else if (startLevelInput.readOnly) {
+      startLevelInput.value = mainStartingLevel;
+    }
+    startLevelInput.readOnly = clerk;
+    updatePreview();
+  }
+  startLevelInput.addEventListener('input', updatePreview);
+  document.querySelectorAll('input[name="charModalRank"]').forEach(r => r.addEventListener('change', updateStartingLevel));
 
   // Initial preview update
-  updatePreview();
+  updateStartingLevel();
 
   // --- 5. Form Submission ---
   if (submitBtn) {
@@ -849,6 +871,10 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
       }
       const rankVal = rankRadio.value;
+      if (!startLevelInput.checkValidity()) {
+        startLevelInput.reportValidity();
+        return;
+      }
 
       if (!charName || charName.length < 2) {
         nameInput.classList.add('is-invalid');
@@ -924,6 +950,7 @@ document.addEventListener('DOMContentLoaded', function () {
         body: JSON.stringify({
           character_name: charName,
           rank: rankVal,
+          start_level: Number(startLevelInput.value),
           race: raceText,
           class_name: classText,
           str: stats.str,
@@ -937,7 +964,7 @@ document.addEventListener('DOMContentLoaded', function () {
       .then(res => res.json())
       .then(data => {
         if (data.success) {
-          successTitle.textContent = `${charName} (${rankVal === 'Main' ? 'Aday' : 'Clerk'}) Created Successfully!`;
+          successTitle.textContent = `${charName} Created Successfully!`;
           successMsg.textContent = `Your ${raceText} ${classText} hero is permanently registered in the world of Valiant Shade.`;
           successAlert.classList.remove('d-none');
           if (typeof Swal !== 'undefined') {

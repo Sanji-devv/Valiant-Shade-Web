@@ -101,6 +101,7 @@ Route::get('/character/claimable-list', [UserProfile::class, 'getClaimableCharac
 Route::get('/character/claimable-details/{id}', [UserProfile::class, 'getClaimableCharacterDetails'])->name('valiant-shade.character.claimable-details');
 Route::get('/character/traits', [UserProfile::class, 'getTraits'])->name('valiant-shade.character.traits');
 Route::post('/character/claim', [UserProfile::class, 'claimCharacter'])->name('valiant-shade.character.claim');
+Route::post('/character/inheritance', [UserProfile::class, 'linkInheritance'])->middleware('auth')->name('valiant-shade.character.inheritance');
 Route::post('/character/delete/{id}', [UserProfile::class, 'deleteCharacter'])->name('valiant-shade.character.delete');
 Route::delete('/character/{id}', [UserProfile::class, 'deleteCharacter'])->name('valiant-shade.character.destroy');
 Route::post('/character/set-active', [UserProfile::class, 'setActiveCharacter'])->name('valiant-shade.character.set-active');
@@ -141,6 +142,7 @@ Route::post('/pages/news/{id}/editorial-reaction', [NewsController::class, 'edit
 Route::get('/pages/xp-tracker', [PlayerXpController::class, 'index'])->name('valiant-shade.pages-xp-tracker');
 Route::post('/pages/xp-tracker', [PlayerXpController::class, 'store'])->name('valiant-shade.pages-xp-tracker.store');
 Route::post('/pages/xp-tracker/import', [PlayerXpController::class, 'import'])->middleware(EnsureUserIsAdmin::class)->name('valiant-shade.pages-xp-tracker.import');
+Route::put('/pages/xp-tracker/user-balance/{user}', [PlayerXpController::class, 'setUserBalance'])->middleware(EnsureUserIsAdmin::class)->name('valiant-shade.pages-xp-tracker.user-balance');
 Route::post('/pages/xp-tracker/link-reports', [PlayerXpController::class, 'linkReports'])->middleware(EnsureUserIsAdmin::class)->name('valiant-shade.pages-xp-tracker.link-reports');
 Route::delete('/pages/xp-tracker', [PlayerXpController::class, 'clear'])->middleware(EnsureUserIsAdmin::class)->name('valiant-shade.pages-xp-tracker.clear');
 Route::put('/pages/xp-tracker/{id}', [PlayerXpController::class, 'update'])->name('valiant-shade.pages-xp-tracker.update');

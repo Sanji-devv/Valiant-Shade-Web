@@ -2161,13 +2161,11 @@
               </div>
             </div>
 
-            <!-- Auto Distribute XP Checkbox Switch -->
+            <!-- Automatic XP Distribution -->
             <div class="p-2 rounded bg-black bg-opacity-30 border border-secondary border-opacity-20">
-              <div class="form-check form-switch mb-0">
-                <input class="form-check-input cursor-pointer" type="checkbox" id="addReportDistributeXp" name="distribute_xp_auto" value="1" checked>
-                <label class="form-check-label text-heading fw-semibold small cursor-pointer" for="addReportDistributeXp">
-                  {{ __('Automatically transfer XP to adventurer profiles (XP Tracker & Characters)') }}
-                </label>
+              <div class="text-heading fw-semibold small">
+                <i class="icon-base ti tabler-bolt text-warning me-1"></i>
+                {{ __('XP is automatically awarded to the reporter and all listed adventurers when the report is saved.') }}
               </div>
               <small class="text-body-secondary d-block mt-1 ps-4" id="liveAddDistributeHint" style="font-size: 0.72rem;">
                 <i class="icon-base ti tabler-info-circle text-info me-1"></i>{{ __("When saved, +175.63 XP will be automatically awarded to 4 adventurers in the party.") }}
@@ -3103,7 +3101,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!name) return 1;
     const clean = String(name).trim().toLowerCase();
     for (const [charName, lvl] of Object.entries(characterLevelsMap)) {
-      if (charName.toLowerCase() === clean) {
+      if (charName.trim().toLowerCase() === clean) {
         return Math.max(1, parseInt(lvl, 10) || 1);
       }
     }
@@ -3158,7 +3156,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Ortalama = (XP - Lonca - Depo - Rapor + Ek) / Oyuncu
     const netPool = Math.round((totalXp - guildCut - depoCut - raporCut + extraReward) * 100) / 100;
-    const avgReward = Math.round((netPool / playerCount) * 100) / 100;
+    const avgReward = netPool / playerCount;
 
     return {
       level,
@@ -3272,16 +3270,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (distSummaryBadge) {
-      distSummaryBadge.textContent = `${totalPlayers} {{ __("Players") }} • {{ __("Per Person:") }} ${Math.round(calc.avgReward)} XP`;
+      distSummaryBadge.textContent = `${totalPlayers} {{ __("Players") }} • {{ __("Per Person:") }} ${Math.floor(calc.avgReward)} XP`;
     }
 
     if (distHint) {
-      distHint.textContent = `Kaydedildiğinde ${totalPlayers} oyuncuya kişi başı ${Math.round(calc.avgReward)} XP, raporlayana ayrıca ${Math.round(calc.raporCut)} rapor XP’si aktarılır.`;
+      distHint.textContent = `Kaydedildiğinde ${totalPlayers} oyuncuya kişi başı ${Math.floor(calc.avgReward)} XP, raporlayana ayrıca ${Math.floor(calc.raporCut)} rapor XP’si aktarılır.`;
     }
 
     if (sumCheckText) {
-      const sumTotal = totalPlayers * Math.round(calc.avgReward);
-      sumCheckText.textContent = `{{ __("Total Distributed:") }} ${totalPlayers} × ${Math.round(calc.avgReward)} = ${sumTotal} XP ({{ __("Net Pool:") }} ${calc.netPool.toFixed(2)} XP)`;
+      const sumTotal = totalPlayers * Math.floor(calc.avgReward);
+      sumCheckText.textContent = `{{ __("Total Distributed:") }} ${totalPlayers} × ${Math.floor(calc.avgReward)} = ${sumTotal} XP ({{ __("Net Pool:") }} ${calc.netPool.toFixed(2)} XP)`;
     }
 
     // Render Per-Player Interactive Roster in Add modal
@@ -3302,7 +3300,7 @@ document.addEventListener('DOMContentLoaded', function () {
           </div>
           <div class="d-flex align-items-center gap-2">
             <div class="text-end">
-              <div class="fw-bold text-warning font-monospace" style="font-size: 0.85rem;">+${Math.round(calc.avgReward)} XP + ${Math.round(calc.raporCut)} {{ __("Rapor") }}</div>
+              <div class="fw-bold text-warning font-monospace" style="font-size: 0.85rem;">+${Math.floor(calc.avgReward)} XP + ${Math.floor(calc.raporCut)} {{ __("Rapor") }}</div>
               <small class="text-muted" style="font-size: 0.65rem;">{{ __("Share Per Person") }}</small>
             </div>
             <span class="badge bg-label-secondary py-1 px-2" style="font-size: 0.7rem;" title="{{ __("Leader cannot be removed from party") }}">
@@ -3330,7 +3328,7 @@ document.addEventListener('DOMContentLoaded', function () {
               </div>
               <div class="d-flex align-items-center gap-2">
                 <div class="text-end">
-                  <div class="fw-bold text-primary font-monospace" style="font-size: 0.85rem;">+${Math.round(calc.avgReward)} XP</div>
+                  <div class="fw-bold text-primary font-monospace" style="font-size: 0.85rem;">+${Math.floor(calc.avgReward)} XP</div>
                   <small class="text-muted" style="font-size: 0.65rem;">{{ __("Share Per Person") }}</small>
                 </div>
                 <button type="button" class="btn btn-remove-roster-player btn-add-modal-remove" data-name="${escapeHtml(pName)}" title="{{ __("Remove adventurer from party") }}">
@@ -3493,7 +3491,6 @@ document.addEventListener('DOMContentLoaded', function () {
         location: document.getElementById('addReportLocation').value.trim(),
         enemies: document.getElementById('addReportEnemies').value.trim(),
         full_report: document.getElementById('addReportFullText').value.trim(),
-        distribute_xp_auto: document.getElementById('addReportDistributeXp')?.checked ? 1 : 0,
         _token: document.querySelector('input[name="_token"]')?.value
       };
 
@@ -3665,12 +3662,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (distSummaryBadge) {
-      distSummaryBadge.textContent = `${totalPlayers} {{ __("Players") }} • {{ __("Per Person:") }} ${Math.round(calc.avgReward)} XP`;
+      distSummaryBadge.textContent = `${totalPlayers} {{ __("Players") }} • {{ __("Per Person:") }} ${Math.floor(calc.avgReward)} XP`;
     }
 
     if (sumCheckText) {
-      const sumTotal = totalPlayers * Math.round(calc.avgReward);
-      sumCheckText.textContent = `{{ __("Total Distributed:") }} ${totalPlayers} × ${Math.round(calc.avgReward)} = ${sumTotal} XP ({{ __("Net Pool:") }} ${calc.netPool.toFixed(2)} XP)`;
+      const sumTotal = totalPlayers * Math.floor(calc.avgReward);
+      sumCheckText.textContent = `{{ __("Total Distributed:") }} ${totalPlayers} × ${Math.floor(calc.avgReward)} = ${sumTotal} XP ({{ __("Net Pool:") }} ${calc.netPool.toFixed(2)} XP)`;
     }
 
     // Render Per-Player Interactive Roster in Edit modal
@@ -3690,7 +3687,7 @@ document.addEventListener('DOMContentLoaded', function () {
           </div>
           <div class="d-flex align-items-center gap-2">
             <div class="text-end">
-              <div class="fw-bold text-warning font-monospace" style="font-size: 0.85rem;">+${Math.round(calc.avgReward)} XP + ${Math.round(calc.raporCut)} {{ __("Rapor") }}</div>
+              <div class="fw-bold text-warning font-monospace" style="font-size: 0.85rem;">+${Math.floor(calc.avgReward)} XP + ${Math.floor(calc.raporCut)} {{ __("Rapor") }}</div>
               <small class="text-muted" style="font-size: 0.65rem;">{{ __("Share Per Person") }}</small>
             </div>
             <span class="badge bg-label-secondary py-1 px-2" style="font-size: 0.7rem;" title="{{ __("Leader cannot be removed from party") }}">
@@ -3717,7 +3714,7 @@ document.addEventListener('DOMContentLoaded', function () {
               </div>
               <div class="d-flex align-items-center gap-2">
                 <div class="text-end">
-                  <div class="fw-bold text-primary font-monospace" style="font-size: 0.85rem;">+${Math.round(calc.avgReward)} XP</div>
+                  <div class="fw-bold text-primary font-monospace" style="font-size: 0.85rem;">+${Math.floor(calc.avgReward)} XP</div>
                   <small class="text-muted" style="font-size: 0.65rem;">{{ __("Share Per Person") }}</small>
                 </div>
                 <button type="button" class="btn btn-remove-roster-player btn-edit-modal-remove" data-name="${escapeHtml(pName)}" title="{{ __("Remove adventurer from party") }}">
