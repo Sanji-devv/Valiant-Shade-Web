@@ -1425,6 +1425,12 @@
        TAB VIEW 2: GUILD XP & RANKS POOL (COLUMNS BU..CA)
        ==================================================== -->
   <div id="tabViewGuildPool" class="tab-pane-view d-none">
+    @php
+      $expertRow = collect($guildPoolData['ranks'])->firstWhere('rank', 'Uzman');
+      $guildSpan = ($guildPoolData['guild_xp']['next_level_threshold'] ?? $guildPoolData['guild_xp']['base']) - $guildPoolData['guild_xp']['base'];
+      $guildProgress = $guildSpan > 0 ? min(100, max(0, ($guildPoolData['guild_xp']['total'] - $guildPoolData['guild_xp']['base']) / $guildSpan * 100)) : 100;
+      $wikiProgress = $guildPoolData['wiki_xp']['total'] > 0 ? min(100, max(0, $guildPoolData['wiki_xp']['distributed'] / $guildPoolData['wiki_xp']['total'] * 100)) : 0;
+    @endphp
     
     <!-- Hero Banner for Guild Pool -->
     <div class="card reports-hero-banner guild-pool-hero p-3 p-md-4 mb-4">
@@ -1449,6 +1455,9 @@
           <p class="text-body-secondary small guild-pool-subtitle mb-2">
             {{ __('Guild XP, expert pool and rank allocations.') }}
           </p>
+          @if($guildPoolData['dynamic_xp'] ?? false)
+            <p class="text-body-secondary small mb-2">{{ __('Guild XP, expert pool and rank data are calculated automatically. Wiki XP remains a manual input.') }}</p>
+          @endif
           <span class="guild-pool-version-note">
             <i class="icon-base ti tabler-file-spreadsheet text-warning"></i>
             Görev Raporları 2.0 · JSON içe aktarımı desteklenir
@@ -1534,7 +1543,7 @@
                 <div>
                   <div class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.5px;">{{ __('Expert Share (=BV5/BW10)') }}</div>
                   <div class="fw-bolder fs-5 text-success font-monospace" id="kpiPoolPayVal">
-                    {{ number_format($guildPoolData['pool_share_uzman'] ?? 98295.22, 2) }} XP
+                    {{ $guildPoolData['pool_share_uzman'] !== null ? number_format($guildPoolData['pool_share_uzman'], 2).' XP' : '-' }}
                   </div>
                 </div>
               </div>
@@ -1593,7 +1602,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
           <span class="badge bg-label-success font-monospace px-3 py-1">
-            <i class="icon-base ti tabler-check me-1"></i> {{ __('Formulas Active & Verified') }}
+            <i class="icon-base ti tabler-check me-1"></i> {{ __('Calculated values and manual inputs') }}
           </span>
         </div>
       </div>
@@ -1622,9 +1631,9 @@
                   <span>{{ number_format($guildPoolData['guild_xp']['base'] ?? 145000) }} / {{ number_format($guildPoolData['guild_xp']['next_level_threshold'] ?? 210000) }}</span>
                 </div>
                 <div class="progress mt-2" style="height: 6px;">
-                  <div class="progress-bar bg-warning" role="progressbar" style="width: 24.2%;" aria-valuenow="24.2" aria-valuemin="0" aria-valuemax="100"></div>
+                  <div class="progress-bar bg-warning" id="guildProgressBar" role="progressbar" style="width: {{ $guildProgress }}%;" aria-valuenow="{{ $guildProgress }}" aria-valuemin="0" aria-valuemax="100"></div>
                 </div>
-                <div class="text-end text-muted mt-1" style="font-size: 0.72rem;">Kalan: 529 XP (%24.2)</div>
+                <div class="text-end text-muted mt-1" id="guildProgressText" style="font-size: 0.72rem;">{{ __('Remaining') }}: {{ number_format($guildPoolData['guild_xp']['remaining'], 2) }} ({{ number_format($guildProgress, 1) }}%)</div>
               </div>
             </div>
           </div>
@@ -1650,9 +1659,9 @@
                   <b class="text-warning">{{ number_format($guildPoolData['wiki_xp']['distributed'] ?? 39547, 2) }}</b>
                 </div>
                 <div class="progress mt-2" style="height: 6px;">
-                  <div class="progress-bar bg-info" role="progressbar" style="width: 73.5%;" aria-valuenow="73.5" aria-valuemin="0" aria-valuemax="100"></div>
+                  <div class="progress-bar bg-info" id="wikiProgressBar" role="progressbar" style="width: {{ $wikiProgress }}%;" aria-valuenow="{{ $wikiProgress }}" aria-valuemin="0" aria-valuemax="100"></div>
                 </div>
-                <div class="text-end text-muted mt-1" style="font-size: 0.72rem;">%73.5 {{ __('Distributed to Players') }}</div>
+                <div class="text-end text-muted mt-1" id="wikiProgressText" style="font-size: 0.72rem;">{{ number_format($wikiProgress, 1) }}% {{ __('Distributed to Players') }}</div>
               </div>
             </div>
           </div>
@@ -1662,11 +1671,11 @@
             <div class="p-3 rounded-3 bg-dark bg-opacity-75 border border-secondary border-opacity-25 h-100 position-relative">
               <div class="d-flex align-items-center justify-content-between mb-2">
                 <span class="badge bg-success text-dark font-monospace fw-bold">{{ __("3. Expert Share") }}</span>
-                <code class="text-success small">=BV5 / 21</code>
+                <code class="text-success small">=BV5 / BW11</code>
               </div>
               <h6 class="fw-bold text-heading mb-1" style="font-size: 0.92rem;">{{ __('Net Share Per Expert') }}</h6>
               <div class="fs-5 fw-bold text-success font-monospace mb-2" id="calcCockpitUzmanPay">
-                {{ number_format($guildPoolData['pool_share_uzman'] ?? 98295.22, 2) }} XP
+                {{ $guildPoolData['pool_share_uzman'] !== null ? number_format($guildPoolData['pool_share_uzman'], 2).' XP' : '-' }}
               </div>
               <div class="text-body-secondary small font-monospace" style="font-size: 0.78rem;">
                 <div class="d-flex justify-content-between mb-1">
@@ -1675,10 +1684,10 @@
                 </div>
                 <div class="d-flex justify-content-between mb-1">
                   <span>{{ __('Expert Count') }} (BW11):</span>
-                  <b class="text-success">21 {{ __('Uzman') }}</b>
+                  <b class="text-success">{{ $expertRow['current_count'] ?? 0 }} {{ __('Uzman') }}</b>
                 </div>
                 <div class="p-1 rounded bg-black bg-opacity-40 text-center text-success mt-2 font-monospace" style="font-size: 0.72rem;">
-                  Pay = 2,064,199.61 / 21 = 98,295.22 XP
+                  {{ __('Expert Share:') }} {{ $guildPoolData['pool_share_uzman'] !== null ? number_format($guildPoolData['pool_share_uzman'], 2).' XP' : '-' }}
                 </div>
               </div>
             </div>
@@ -1705,7 +1714,7 @@
                   <b class="text-info">+{{ number_format($guildPoolData['extra_fund'] ?? 20570, 2) }}</b>
                 </div>
                 <div class="p-1 rounded bg-black bg-opacity-40 text-center text-primary mt-2 font-monospace" style="font-size: 0.72rem;">
-                  CA2 = 3,439,017.50 + 20,570.00
+                  CA7 + CA4
                 </div>
               </div>
             </div>
@@ -1739,7 +1748,7 @@
               <div class="p-2 rounded bg-dark border border-success border-opacity-30 d-flex align-items-center justify-content-between">
                 <div>
                   <small class="text-body-secondary d-block font-monospace" style="font-size: 0.72rem;">{{ __('Calculated Expert Share') }}:</small>
-                  <span class="fs-6 fw-bold text-success font-monospace" id="simUzmanPayOutput">{{ number_format($guildPoolData['pool_share_uzman'] ?? 98295.22, 2) }} XP</span>
+                  <span class="fs-6 fw-bold text-success font-monospace" id="simUzmanPayOutput">{{ $guildPoolData['pool_share_uzman'] !== null ? number_format($guildPoolData['pool_share_uzman'], 2).' XP' : '-' }}</span>
                 </div>
                 <div class="text-end">
                   <small class="text-body-secondary d-block font-monospace" style="font-size: 0.72rem;">{{ __('Uzman Kapasite XP (%60)') }}:</small>
@@ -1900,8 +1909,8 @@
                 <i class="icon-base ti tabler-book"></i> {{ __('Wiki & Guild Formulas') }}
               </h6>
               <ul class="list-unstyled mb-0 font-monospace small" style="line-height: 1.9;">
-                <li><code class="text-warning">=BW2-BX2</code> <span class="text-body-secondary">&rarr; Wiki Kalan: 53,800 - 39,547 = <b>14,253</b></span></li>
-                <li><code class="text-warning">=BW3*0.6</code> <span class="text-body-secondary">&rarr; Uzman Kapasite XP: 157,150 &times; 0.6 = <b>94,290</b></span></li>
+                <li><code class="text-warning">=BW2-BX2</code> <span class="text-body-secondary">&rarr; Wiki Kalan: <b>{{ number_format($guildPoolData['wiki_xp']['remaining'], 2) }}</b></span></li>
+                <li><code class="text-warning">=BW3*0.6</code> <span class="text-body-secondary">&rarr; Uzman Kapasite XP: <b>{{ number_format($expertRow['capacity_xp'] ?? 0, 2) }}</b></span></li>
                 <li><code class="text-warning">=SUM(G2:G)</code> <span class="text-body-secondary">&rarr; {{ __("Expedition Guild Vault:") }} <b>{{ number_format($stats['total_guild_cut'], 1) }} SP</b></span></li>
                 <li><code class="text-warning">=SUM(BT:BT)</code> <span class="text-body-secondary">&rarr; Sefer Lonca Kolonu Kesinti Hacmi</span></li>
                 <li><code class="text-warning">=COUNTA('Görev Raporları'!A2:A)</code> <span class="text-body-secondary">&rarr; {{ __("Total Expeditions:") }} <b>{{ $stats['total_quests'] }}</b></span></li>
@@ -1916,10 +1925,10 @@
                 <i class="icon-base ti tabler-coins"></i> {{ __('Pool & Net Share Formulas') }}
               </h6>
               <ul class="list-unstyled mb-0 font-monospace small" style="line-height: 1.9;">
-                <li><code class="text-success">=BV5/(BW11+BW17)</code> <span class="text-body-secondary">&rarr; {{ __("Expert Net Share:") }} 2,064,199.61 / 21 = <b>98,295.22</b></span></li>
-                <li><code class="text-success">=CA11/BW11</code> <span class="text-body-secondary">&rarr; {{ __("Senior Net XP:") }} 401,350.01 / 20 = <b>20,067.50</b></span></li>
-                <li><code class="text-success">=CA12/BW12</code> <span class="text-body-secondary">&rarr; {{ __("Member Net XP:") }} 30,047.37 / 20 = <b>1,502.37</b></span></li>
-                <li><code class="text-success">=CA13/BW13</code> <span class="text-body-secondary">&rarr; Clerk Net XP: 198,000.00 / 60 = <b>3,300.00</b></span></li>
+                <li><code class="text-success">=BV5/(BW11+BW17)</code> <span class="text-body-secondary">&rarr; {{ __("Expert Net Share:") }} <b>{{ $guildPoolData['pool_share_uzman'] !== null ? number_format($guildPoolData['pool_share_uzman'], 2) : '-' }}</b></span></li>
+                <li><code class="text-success">=CA12/BW12</code> <span class="text-body-secondary">&rarr; {{ __("Senior Net XP:") }}</span></li>
+                <li><code class="text-success">=CA13/BW13</code> <span class="text-body-secondary">&rarr; {{ __("Member Net XP:") }}</span></li>
+                <li><code class="text-success">=CA14/BW14</code> <span class="text-body-secondary">&rarr; Clerk Net XP</span></li>
                 <li><code class="text-success">=SUMIF('Player XP Tracker'!E:E, BU_x, H:H)</code> <span class="text-body-secondary">&rarr; {{ __("Rank Spent XP") }}</span></li>
               </ul>
             </div>
@@ -2769,7 +2778,7 @@
                 <span class="fw-bold text-heading" style="font-size: 0.95rem;">{{ __('Live Pool & Share Calculator') }}</span>
               </div>
               <span class="badge badge-avg-xp font-monospace" id="livePoolPayBadge">
-                {{ __('Expert Share:') }} 98,295.22 XP
+                {{ __('Expert Share:') }} {{ $guildPoolData['pool_share_uzman'] !== null ? number_format($guildPoolData['pool_share_uzman'], 2).' XP' : '-' }}
               </span>
             </div>
             <div class="p-2 rounded bg-black bg-opacity-40 font-monospace small mb-2 text-warning" id="livePoolEquationsText">
@@ -2778,19 +2787,19 @@
             <div class="row g-2 text-center text-body-secondary font-monospace" style="font-size: 0.78rem;">
               <div class="col-6 col-md-3">
                 <span class="d-block text-muted">Wiki Kalan (BY2)</span>
-                <span class="fw-bold text-info" id="livePoolWikiRemText">14,253.00 XP</span>
+                <span class="fw-bold text-info" id="livePoolWikiRemText">{{ number_format($guildPoolData['wiki_xp']['remaining'], 2) }} XP</span>
               </div>
               <div class="col-6 col-md-3">
                 <span class="d-block text-muted">Uzman Kapasite (BX10)</span>
-                <span class="fw-bold text-warning" id="livePoolUzmanCapText">94,290.00 XP</span>
+                <span class="fw-bold text-warning" id="livePoolUzmanCapText">{{ number_format($expertRow['capacity_xp'] ?? 0, 2) }} XP</span>
               </div>
               <div class="col-6 col-md-3">
                 <span class="d-block text-muted">{{ __("Ranks Total (CA7)") }}</span>
-                <span class="fw-bold text-success" id="livePoolRanksTotalText">3,439,017.50 XP</span>
+                <span class="fw-bold text-success" id="livePoolRanksTotalText">{{ number_format($guildPoolData['ranks_total_spent'], 2) }} XP</span>
               </div>
               <div class="col-6 col-md-3">
                 <span class="d-block text-muted">Genel Bakiye (CA2)</span>
-                <span class="fw-bold text-primary" id="livePoolGrandTotalText">3,459,587.50 XP</span>
+                <span class="fw-bold text-primary" id="livePoolGrandTotalText">{{ number_format($guildPoolData['grand_total_xp'], 2) }} XP</span>
               </div>
             </div>
           </div>
@@ -2828,15 +2837,15 @@
                 <div class="row g-2">
                   <div class="col-4">
                     <label class="form-label text-heading small fw-semibold">{{ __('Lonca Toplam XP (BW3)') }}</label>
-                    <input type="number" step="0.5" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace" id="editPoolGuildTotal" value="{{ $guildPoolData['guild_xp']['total'] ?? 157150 }}" />
+                    <input type="number" step="0.5" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace" id="editPoolGuildTotal" value="{{ $guildPoolData['guild_xp']['total'] ?? 157150 }}" @disabled($guildPoolData['dynamic_xp'] ?? false) />
                   </div>
                   <div class="col-4">
                     <label class="form-label text-heading small fw-semibold">{{ __('Next Threshold (BX3)') }}</label>
-                    <input type="number" step="0.5" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace" id="editPoolGuildNext" value="{{ $guildPoolData['guild_xp']['next_level_threshold'] ?? 210000 }}" />
+                    <input type="number" step="0.5" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace" id="editPoolGuildNext" value="{{ $guildPoolData['guild_xp']['next_level_threshold'] ?? 210000 }}" @disabled($guildPoolData['dynamic_xp'] ?? false) />
                   </div>
                   <div class="col-4">
                     <label class="form-label text-heading small fw-semibold">{{ __('Lonca Seviyesi') }}</label>
-                    <input type="number" min="1" max="50" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace" id="editPoolGuildLevel" value="{{ $guildPoolData['guild_xp']['level'] ?? 12 }}" />
+                    <input type="number" min="1" max="50" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace" id="editPoolGuildLevel" value="{{ $guildPoolData['guild_xp']['level'] ?? 12 }}" @disabled($guildPoolData['dynamic_xp'] ?? false) />
                   </div>
                 </div>
                 <small class="text-body-secondary font-monospace d-block mt-2">
@@ -2852,7 +2861,7 @@
               <label class="form-label fw-bold text-heading">{{ __('Havuz XP Bakiyesi (BV5)') }} <span class="text-danger">*</span></label>
               <div class="input-group input-group-merge">
                 <span class="input-group-text bg-dark border-secondary border-opacity-25"><i class="icon-base ti tabler-coins text-warning"></i></span>
-                <input type="number" step="0.01" class="form-control bg-dark border-secondary border-opacity-25 text-heading font-monospace fw-bold" id="editPoolTotalVal" value="{{ $guildPoolData['pool_total'] ?? 2064199.61 }}" required />
+                <input type="number" step="0.01" class="form-control bg-dark border-secondary border-opacity-25 text-heading font-monospace fw-bold" id="editPoolTotalVal" value="{{ $guildPoolData['pool_total'] ?? 2064199.61 }}" required @disabled($guildPoolData['dynamic_xp'] ?? false) />
               </div>
               <small class="text-body-secondary font-monospace">{{ __("Expert Share:") }} <code>=BV5 / {{ __("Expert Count") }}</code></small>
             </div>
@@ -2861,7 +2870,7 @@
               <label class="form-label fw-bold text-heading">{{ __('Ek Fon / Kasa (CA4)') }}</label>
               <div class="input-group input-group-merge">
                 <span class="input-group-text bg-dark border-secondary border-opacity-25"><i class="icon-base ti tabler-plus text-info"></i></span>
-                <input type="number" step="0.01" class="form-control bg-dark border-secondary border-opacity-25 text-heading font-monospace fw-bold" id="editPoolExtraFund" value="{{ $guildPoolData['extra_fund'] ?? 20570 }}" />
+                <input type="number" step="0.01" class="form-control bg-dark border-secondary border-opacity-25 text-heading font-monospace fw-bold" id="editPoolExtraFund" value="{{ $guildPoolData['extra_fund'] ?? 20570 }}" @disabled($guildPoolData['dynamic_xp'] ?? false) />
               </div>
               <small class="text-body-secondary font-monospace">Genel Toplam: <code>=SUM(CA9:CA15) + Ek Fon</code></small>
             </div>
@@ -2899,11 +2908,11 @@
                       </td>
                       <td>
                         <input type="number" min="0" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace text-center rank-input-count"
-                               data-rank="{{ $rName }}" value="{{ $rk['current_count'] ?? 0 }}" />
+                               data-rank="{{ $rName }}" value="{{ $rk['current_count'] ?? 0 }}" @disabled($guildPoolData['dynamic_xp'] ?? false) />
                       </td>
                       <td>
                         <input type="number" step="0.01" min="0" class="form-control form-control-sm bg-dark border-secondary border-opacity-25 text-heading font-monospace text-end rank-input-spent"
-                               data-rank="{{ $rName }}" value="{{ $rk['spent_xp'] ?? 0 }}" />
+                               data-rank="{{ $rName }}" value="{{ $rk['spent_xp'] ?? 0 }}" @disabled($guildPoolData['dynamic_xp'] ?? false) />
                       </td>
                       <td class="text-end font-monospace text-success fw-bold rank-display-net" data-rank="{{ $rName }}">
                         {{ $rk['net_xp'] !== null ? number_format($rk['net_xp'], 2) : '-' }}
@@ -4810,12 +4819,29 @@ document.addEventListener('DOMContentLoaded', function () {
     if (guildTarget) guildTarget.textContent = Number(data.guild_xp.next_level_threshold).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
     if (guildBase) guildBase.textContent = Number(data.guild_xp.base).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
     if (guildRemaining) guildRemaining.textContent = Number(data.guild_xp.remaining).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const guildSpan = Number(data.guild_xp.next_level_threshold ?? data.guild_xp.base) - Number(data.guild_xp.base);
+    const guildProgress = guildSpan > 0 ? Math.min(100, Math.max(0, (Number(data.guild_xp.total) - Number(data.guild_xp.base)) / guildSpan * 100)) : 100;
+    const guildProgressBar = document.getElementById('guildProgressBar');
+    if (guildProgressBar) {
+      guildProgressBar.style.width = `${guildProgress}%`;
+      guildProgressBar.setAttribute('aria-valuenow', guildProgress);
+    }
+    const guildProgressText = document.getElementById('guildProgressText');
+    if (guildProgressText) guildProgressText.textContent = `${@json(__('Remaining'))}: ${Number(data.guild_xp.remaining).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} (${guildProgress.toFixed(1)}%)`;
+    const wikiProgress = Number(data.wiki_xp.total) > 0 ? Math.min(100, Math.max(0, Number(data.wiki_xp.distributed) / Number(data.wiki_xp.total) * 100)) : 0;
+    const wikiProgressBar = document.getElementById('wikiProgressBar');
+    if (wikiProgressBar) {
+      wikiProgressBar.style.width = `${wikiProgress}%`;
+      wikiProgressBar.setAttribute('aria-valuenow', wikiProgress);
+    }
+    const wikiProgressText = document.getElementById('wikiProgressText');
+    if (wikiProgressText) wikiProgressText.textContent = `${wikiProgress.toFixed(1)}% ${@json(__('Distributed to Players'))}`;
     const expertCount = document.getElementById('kpiExpertCountVal');
     if (expertCount) expertCount.textContent = `${data.ranks.find(rank => rank.rank === 'Uzman')?.current_count ?? 0} {{ __('Experts') }}`;
 
     const poolPay = document.getElementById('kpiPoolPayVal');
     const poolTotal = document.getElementById('kpiPoolTotalVal');
-    if (poolPay) poolPay.textContent = `${Number(data.pool_share_uzman).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} XP`;
+    if (poolPay) poolPay.textContent = data.pool_share_uzman === null ? '-' : `${Number(data.pool_share_uzman).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} XP`;
     if (poolTotal) poolTotal.textContent = Number(data.pool_total).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
     const grandTotal = document.getElementById('kpiGrandTotalVal');
@@ -4901,7 +4927,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const cockpitGrand = document.getElementById('calcCockpitGrandTotal');
     if (cockpitGuild) cockpitGuild.textContent = `${Number(data.guild_xp.total).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} XP`;
     if (cockpitWiki) cockpitWiki.textContent = `${Number(data.wiki_xp.remaining).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} XP`;
-    if (cockpitUzman) cockpitUzman.textContent = `${Number(data.pool_share_uzman).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} XP`;
+    if (cockpitUzman) cockpitUzman.textContent = data.pool_share_uzman === null ? '-' : `${Number(data.pool_share_uzman).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} XP`;
     if (cockpitGrand) cockpitGrand.textContent = `${Number(data.grand_total_xp).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} XP`;
 
     // Update Simulator Outputs

@@ -258,7 +258,7 @@ class UserProfile extends Controller
       ], 401);
     }
 
-    return \Illuminate\Support\Facades\DB::transaction(fn () => $this->createCharacterForUser($request, $user));
+    return app(\App\ValiantShade\Services\ExpertPoolService::class)->transaction(fn () => $this->createCharacterForUser($request, $user));
   }
 
   public function createCharacterForUser(Request $request, \App\Models\User $user)
@@ -597,6 +597,8 @@ class UserProfile extends Controller
         'rank_xp' => $startingXp,
         'total_xp' => $startingXp,
         'allowance_sp' => 0,
+        ...(\Illuminate\Support\Facades\Schema::hasColumn('player_xps', 'starting_xp_floor')
+          ? ['starting_xp_floor' => $startingXp] : []),
       ]
     );
 
@@ -677,7 +679,7 @@ class UserProfile extends Controller
       ], 404);
     }
 
-    \Illuminate\Support\Facades\DB::transaction(function () use ($user, $profile) {
+    app(\App\ValiantShade\Services\ExpertPoolService::class)->transaction(function () use ($user, $profile) {
       $user = \App\Models\User::whereKey($user->id)->lockForUpdate()->firstOrFail();
       $profile = \App\Models\CharacterProfile::whereKey($profile->id)->where('user_id', $user->id)->lockForUpdate()->firstOrFail();
       if ($user->current_character === $profile->character_name) {
@@ -928,7 +930,7 @@ class UserProfile extends Controller
       'feats' => ['nullable', 'array'],
     ]);
 
-    return \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user) {
+    return app(\App\ValiantShade\Services\ExpertPoolService::class)->transaction(function () use ($validated, $user) {
     \App\Models\User::whereKey($user->id)->lockForUpdate()->firstOrFail();
     $character = \App\Models\Character::with('rank')
       ->with('user')
@@ -1025,6 +1027,9 @@ class UserProfile extends Controller
       $character->total_xp += $additional;
       $character->current_level = \App\Models\LevelThreshold::calculateLevelFromXp($character->total_xp);
       $tracker->rank_xp = $additional;
+      if (\Illuminate\Support\Facades\Schema::hasColumn('player_xps', 'starting_xp_floor')) {
+        $tracker->starting_xp_floor = $floor;
+      }
       $tracker->total_xp += $additional;
       $tracker->level = $character->current_level;
       if ($charRankType !== 'Clerk') {

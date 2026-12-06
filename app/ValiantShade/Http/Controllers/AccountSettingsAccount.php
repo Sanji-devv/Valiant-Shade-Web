@@ -63,7 +63,7 @@ class AccountSettingsAccount extends Controller
 
         $displayName = trim($validated['displayName'] ?? '');
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $displayName, $validated) {
+        app(\App\ValiantShade\Services\ExpertPoolService::class)->transaction(function () use ($user, $displayName, $validated) {
             $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $user->display_name = $displayName;
             $user->name = $displayName;

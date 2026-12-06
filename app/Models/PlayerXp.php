@@ -34,6 +34,7 @@ class PlayerXp extends BaseModel
         'reason',
         'notes',
         'xp_rounding_adjustment',
+        'starting_xp_floor',
     ];
 
     protected $casts = [
@@ -49,6 +50,7 @@ class PlayerXp extends BaseModel
         'inactive_threshold_xp' => 'integer',
         'allowance_sp' => 'integer',
         'xp_rounding_adjustment' => 'integer',
+        'starting_xp_floor' => 'integer',
     ];
 
     /**

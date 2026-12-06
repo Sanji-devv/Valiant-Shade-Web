@@ -215,7 +215,7 @@ class CharacterSheet extends Controller
         ], 401);
       }
 
-      return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $user) {
+      return app(\App\ValiantShade\Services\ExpertPoolService::class)->transaction(function () use ($request, $user) {
       $user = \App\Models\User::whereKey($user->id)->lockForUpdate()->firstOrFail();
       $charId = $request->input('id') ?? $request->input('character_id');
       $charName = trim($request->input('name') ?? $request->input('character_name') ?? '');

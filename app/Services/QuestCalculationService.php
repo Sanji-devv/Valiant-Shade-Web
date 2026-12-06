@@ -85,6 +85,9 @@ class QuestCalculationService
      */
     public function distributeRewards(Quest $quest, bool $depoFailed = false): array
     {
+        if (app(\App\ValiantShade\Services\ExpertPoolService::class)->enabled()) {
+            throw new \RuntimeException('Use the quest report workflow to distribute XP while the expert pool is enabled.');
+        }
         $baseXp = (float) ($quest->base_xp > 0 ? $quest->base_xp : $this->calculateBaseXp($quest->level ?? 1));
         $bonusXp = (float) ($quest->bonus_pool_xp ?? 0.0);
 

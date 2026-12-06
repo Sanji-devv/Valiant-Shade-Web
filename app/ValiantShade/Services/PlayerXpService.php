@@ -37,16 +37,25 @@ class PlayerXpService
 
     public function createAdventurer(array $data): PlayerXp
     {
-        $data = $this->prepareAdventurerData($data);
-        return $this->repository->create($data);
+        return app(ExpertPoolService::class)->transaction(function () use ($data) {
+            $data = $this->prepareAdventurerData($data);
+            if (app(ExpertPoolService::class)->enabled() && $data['rank_xp'] > 0) {
+                $data['starting_xp_floor'] = $data['total_xp'];
+            }
+            return $this->repository->create($data);
+        });
     }
 
     public function updateAdventurer(int $id, array $data, bool $canEditBalance = false): PlayerXp
     {
-        return DB::transaction(function () use ($id, $data, $canEditBalance) {
+        return app(ExpertPoolService::class)->transaction(function () use ($id, $data, $canEditBalance) {
             $service = app(ActiveCharacterXpService::class);
-            if ($canEditBalance && ($data['rank'] ?? null) === 'Inaktif') {
-                $rankOnly = $service->setInactiveRank($id, $data);
+            if (app(ExpertPoolService::class)->enabled() && isset($data['rank_xp'])
+                && (int) $data['rank_xp'] !== PlayerXp::findOrFail($id)->rank_xp) {
+                throw ValidationException::withMessages(['rank_xp' => __('Rank XP is calculated automatically from rank and the expert pool.')]);
+            }
+            if ($canEditBalance && isset($data['rank'])) {
+                $rankOnly = $service->setRankOnly($id, $data);
                 if ($rankOnly) {
                     return $rankOnly;
                 }
@@ -109,11 +118,14 @@ class PlayerXpService
         if ($level !== $player->level) {
             $player->rank = PlayerXp::calculateRankFromLevelAndSessions($level, $player->sessions_count);
         }
+        if (app(ExpertPoolService::class)->enabled()) {
+            $player->rank = app(ExpertPoolService::class)->advanceRank($player);
+        }
     }
 
     public function deleteAdventurer(int $id): bool
     {
-        return DB::transaction(function () use ($id) {
+        return app(ExpertPoolService::class)->transaction(function () use ($id) {
             $this->lockUnlinkedTracker($id);
             return $this->repository->delete($id);
         });
@@ -124,7 +136,10 @@ class PlayerXpService
      */
     public function addQuickXp(int $id, int $amount, string $category = 'mission', ?string $note = null): PlayerXp
     {
-        return DB::transaction(function () use ($id, $amount, $category, $note) {
+        return app(ExpertPoolService::class)->transaction(function () use ($id, $amount, $category, $note) {
+            if ($category === 'rank' && app(ExpertPoolService::class)->enabled()) {
+                throw ValidationException::withMessages(['category' => __('Rank XP is calculated automatically from rank and the expert pool.')]);
+            }
             $service = app(ActiveCharacterXpService::class);
             $records = $service->lockLinkedTracker($id, $category === 'bailiff');
             if ($records) {
@@ -166,6 +181,9 @@ class PlayerXpService
                     if (!in_array($adventurer->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
                         $level = \App\Models\LevelThreshold::calculateLevelFromXp($total);
                         $adventurer->rank = PlayerXp::calculateRankFromLevelAndSessions($level, $adventurer->sessions_count);
+                        if (app(ExpertPoolService::class)->enabled()) {
+                            $adventurer->rank = app(ExpertPoolService::class)->advanceRank($adventurer);
+                        }
                     }
                 }
                 if ($note) {
@@ -208,6 +226,9 @@ class PlayerXpService
             $adventurer->level = app(CharacterXpService::class)->calculateLevel($adventurer->total_xp, $adventurer->rank);
             if (!in_array($adventurer->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
                 $adventurer->rank = PlayerXp::calculateRankFromLevelAndSessions($adventurer->level, (int) $adventurer->sessions_count);
+                if (app(ExpertPoolService::class)->enabled()) {
+                    $adventurer->rank = app(ExpertPoolService::class)->advanceRank($adventurer);
+                }
             }
 
             if ($note) {
@@ -225,7 +246,7 @@ class PlayerXpService
      */
     public function updateStatus(int $id, string $status, ?string $reason = null): PlayerXp
     {
-        return DB::transaction(function () use ($id, $status, $reason) {
+        return app(ExpertPoolService::class)->transaction(function () use ($id, $status, $reason) {
             $adventurer = $this->lockUnlinkedTracker($id);
             if (!$adventurer) {
                 throw new \InvalidArgumentException("Adventurer with ID {$id} not found.");
@@ -251,7 +272,7 @@ class PlayerXpService
      */
     public function batchAddQuickXp(array $ids, int $amount, string $category = 'mission', ?string $note = null): array
     {
-        return DB::transaction(function () use ($ids, $amount, $category, $note) {
+        return app(ExpertPoolService::class)->transaction(function () use ($ids, $amount, $category, $note) {
             $updated = [];
             foreach ($ids as $id) {
                 $updated[] = $this->addQuickXp((int) $id, $amount, $category, $note);
@@ -265,7 +286,7 @@ class PlayerXpService
      */
     public function bulkUpdateStatus(array $ids, string $status, ?string $reason = null): array
     {
-        return DB::transaction(function () use ($ids, $status, $reason) {
+        return app(ExpertPoolService::class)->transaction(function () use ($ids, $status, $reason) {
             $updated = [];
             foreach ($ids as $id) {
                 $updated[] = $this->updateStatus((int) $id, $status, $reason);
@@ -358,7 +379,7 @@ class PlayerXpService
      */
     public function resetToDefaults(): void
     {
-        DB::transaction(function () {
+        app(ExpertPoolService::class)->transaction(function () {
         User::orderBy('id')->lockForUpdate()->get(['id']);
         if (Schema::hasColumn('user_xp', 'bailiff_xp') && \App\Models\UserXp::whereNotNull('bailiff_xp')->exists()) {
             throw ValidationException::withMessages(['xp' => __('XP cannot be reset while user balances are managed.')]);

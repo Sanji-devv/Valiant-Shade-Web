@@ -201,8 +201,125 @@ class QuestReportService
 
                 return ['applied' => $apply, 'changes' => $changes, 'conflicts' => $conflicts];
             });
-        });
+        }, $apply);
     }
+
+    public function reconcileMissingHistoricalReporters(array $rows, bool $apply = false): array
+    {
+        return $this->withArchiveLock(function () use ($rows, $apply): array {
+            $reports = $this->getAllReportsData();
+            $indexes = [];
+            foreach ($reports as $index => $report) {
+                $base = $this->reportIdentity((string) ($report['title'] ?? ''), (string) ($report['date'] ?? ''));
+                $key = $this->reportPartyIdentity($base, '', $report['other_players'] ?? []);
+                $indexes[$key][] = $index;
+            }
+
+            return $this->transactionWithArchive(function (callable $saveReports) use ($rows, $apply, $reports, $indexes): array {
+                $changes = [];
+                $conflicts = [];
+                $seen = [];
+                foreach ($rows as $row) {
+                    if (! is_array($row) || trim((string) ($row['Görev adı'] ?? '')) === ''
+                        || trim((string) ($row['Raporlayan'] ?? '')) !== '') {
+                        continue;
+                    }
+                    $title = trim((string) $row['Görev adı']);
+                    [, $date] = $this->parseImportDate($row['Tarih'] ?? '');
+                    if ($date === null) {
+                        $conflicts[] = $title;
+                        continue;
+                    }
+                    $others = $this->importParticipantNames($row);
+                    $base = $this->reportIdentity($title, $date);
+                    $key = $this->reportPartyIdentity($base, '', $others);
+                    $matches = $indexes[$key] ?? [];
+                    if (isset($seen[$key]) || count($matches) !== 1) {
+                        $conflicts[] = $title;
+                        continue;
+                    }
+                    $seen[$key] = true;
+                    $index = $matches[0];
+                    $report = $reports[$index];
+                    if (($report['reporter'] ?? null) === '') {
+                        continue;
+                    }
+                    if (($report['reporter'] ?? null) !== 'Tolrun'
+                        || collect($others)->contains(fn ($name) => mb_strtolower(trim($name)) === 'tolrun')
+                        || ! isset($report['quest_id']) || ! is_numeric($report['quest_id'])) {
+                        $conflicts[] = $title;
+                        continue;
+                    }
+                    foreach (['XP' => 'total_xp', 'Lonca' => 'guild_cut', 'Rapor' => 'rapor_cut', 'Ek' => 'extra_reward', 'Ortalama' => 'avg_reward'] as $source => $target) {
+                        if (! is_numeric($row[$source] ?? null) || ! is_numeric($report[$target] ?? null)
+                            || abs((float) $row[$source] - (float) $report[$target]) > 0.0001) {
+                            $conflicts[] = $title;
+                            continue 2;
+                        }
+                    }
+                    $quest = Quest::whereKey((int) $report['quest_id'])->lockForUpdate()->first();
+                    if (! $quest || DB::table('quest_report_xp_distributions')->where('quest_id', $quest->id)->exists()) {
+                        $conflicts[] = $title;
+                        continue;
+                    }
+                    foreach (['total_xp' => 'base_xp', 'guild_cut' => 'guild_cut_xp',
+                        'depo_cut' => 'depo_fee_xp', 'rapor_cut' => 'report_reward_xp',
+                        'extra_reward' => 'bonus_pool_xp'] as $source => $column) {
+                        if (! is_numeric($report[$source] ?? null)
+                            || abs((float) $report[$source] - (float) $quest->$column) > 0.001) {
+                            $conflicts[] = $title;
+                            continue 2;
+                        }
+                    }
+                    $entry = DB::table('quest_report_xp_entries')->where('quest_id', $quest->id)
+                        ->where('participant_key', 'tolrun')->lockForUpdate()->first();
+                    $tolrun = Character::where('name', 'Tolrun')->lockForUpdate()->get();
+                    if (! $entry || $entry->state !== 'historical' || $tolrun->count() > 1
+                        || ($entry->character_id !== null && ($tolrun->isEmpty() || (int) $entry->character_id !== $tolrun->first()->id))
+                        || ($quest->reporter_character_id !== null
+                            && ($tolrun->isEmpty() || (int) $quest->reporter_character_id !== $tolrun->first()->id))) {
+                        $conflicts[] = $title;
+                        continue;
+                    }
+                    $party = $report['party'] ?? null;
+                    if (! is_array($party) || count(array_filter($party, fn ($member) =>
+                        is_array($member) && ($member['name'] ?? null) === 'Tolrun' && ($member['role'] ?? null) === 'Reporter')) !== 1) {
+                        $conflicts[] = $title;
+                        continue;
+                    }
+                    $changes[] = ['index' => $index, 'quest_id' => $quest->id, 'character_id' => $entry->character_id];
+                }
+
+                if ($apply && $conflicts !== []) {
+                    throw ValidationException::withMessages([
+                        'reports' => __('Some report records could not be reconciled; no changes were saved.'),
+                    ]);
+                }
+                if ($apply) {
+                    foreach ($changes as $change) {
+                        $report = &$reports[$change['index']];
+                        $report['reporter'] = '';
+                        $report['party'] = array_values(array_filter($report['party'], fn ($member) =>
+                            ! (is_array($member) && ($member['name'] ?? null) === 'Tolrun' && ($member['role'] ?? null) === 'Reporter')));
+                        unset($report);
+                        DB::table('quest_report_xp_entries')->where('quest_id', $change['quest_id'])
+                            ->where('participant_key', 'tolrun')->delete();
+                        if ($change['character_id'] !== null) {
+                            QuestParticipant::where('quest_id', $change['quest_id'])
+                                ->where('character_id', $change['character_id'])->delete();
+                        }
+                        Quest::whereKey($change['quest_id'])->update(['reporter_character_id' => null]);
+                    }
+                    if ($changes !== []) {
+                        $saveReports($reports);
+                    }
+                }
+
+                return ['applied' => $apply, 'quest_ids' => array_column($changes, 'quest_id'), 'conflicts' => $conflicts];
+            });
+        }, $apply);
+    }
+
 
     /**
      * Save reports array to storage file.
@@ -220,8 +337,11 @@ class QuestReportService
         }
     }
 
-    private function withArchiveLock(callable $callback): mixed
+    private function withArchiveLock(callable $callback, bool $recalculate = true): mixed
     {
+        if ($recalculate && DB::transactionLevel() > 0 && ! app()->runningUnitTests()) {
+            throw new \RuntimeException('Report archive operations cannot run inside another database transaction.');
+        }
         $file = fopen($this->getStoragePath().'.lock', 'c');
         if ($file === false) {
             throw new \RuntimeException('Görev raporları işlem kilidi açılamadı.');
@@ -230,7 +350,23 @@ class QuestReportService
             if (! flock($file, LOCK_EX)) {
                 throw new \RuntimeException('Görev raporları işlem kilidi alınamadı.');
             }
-            return $callback();
+            $path = $this->getStoragePath();
+            $original = file_exists($path) ? file_get_contents($path) : null;
+            if ($original === false) {
+                throw new \RuntimeException('Görev raporları arşivi okunamadı.');
+            }
+            try {
+                return $recalculate ? app(ExpertPoolService::class)->transaction($callback) : $callback();
+            } catch (\Throwable $e) {
+                $current = file_exists($path) ? file_get_contents($path) : null;
+                if ($current === false
+                    || ($current !== $original && ($original === null
+                        ? ! unlink($path)
+                        : file_put_contents($path, $original, LOCK_EX) === false))) {
+                    throw new \RuntimeException('İşlem başarısız oldu ve rapor arşivi geri yüklenemedi.', 0, $e);
+                }
+                throw $e;
+            }
         } finally {
             flock($file, LOCK_UN);
             fclose($file);
@@ -591,7 +727,7 @@ class QuestReportService
 
                     continue;
                 }
-                $reporter = trim((string) ($row['Raporlayan'] ?? '')) ?: 'Tolrun';
+                $reporter = trim((string) ($row['Raporlayan'] ?? ''));
                 $otherPlayers = $this->importParticipantNames($row);
                 $baseKey = $this->reportIdentity($title, $databaseDate);
                 $key = $this->reportPartyIdentity($baseKey, $reporter, $otherPlayers);
@@ -637,7 +773,7 @@ class QuestReportService
                 $extraReward = is_numeric($row['Ek'] ?? null) ? (float) $row['Ek'] : 0.0;
                 $playerCount = is_numeric($row['Oyuncu'] ?? null)
                     ? max(1, (int) $row['Oyuncu'])
-                    : 1 + count($otherPlayers);
+                    : max(1, ($reporter === '' ? 0 : 1) + count($otherPlayers));
                 $avgReward = is_numeric($row['Ortalama'] ?? null)
                     ? (float) $row['Ortalama']
                     : round(($totalXp - $guildCut - $depoCut - $raporCut + $extraReward) / $playerCount, 2);
@@ -650,6 +786,7 @@ class QuestReportService
                     'rapor_cut' => $raporCut,
                     'extra_reward' => $extraReward,
                     'reporter' => $reporter,
+                    'preserve_empty_reporter' => true,
                     'other_players' => $otherPlayers,
                     'player_count' => $playerCount,
                 ]);
@@ -913,7 +1050,7 @@ class QuestReportService
 
         // Party & Players
         $reporter = trim((string) ($data['reporter'] ?? 'Tolrun'));
-        if (empty($reporter)) {
+        if ($reporter === '' && empty($data['preserve_empty_reporter'])) {
             $reporter = 'Tolrun';
         }
 
@@ -928,7 +1065,7 @@ class QuestReportService
         $otherPlayers = array_values(array_filter($otherPlayers));
 
         // Total Players Formula: =COUNTA(AN2:BG2) (Raporlayan + Diğer Oyuncular)
-        $playerCount = 1 + count($otherPlayers);
+        $playerCount = ($reporter === '' ? 0 : 1) + count($otherPlayers);
         if (isset($data['player_count']) && (int) $data['player_count'] > $playerCount) {
             $playerCount = (int) $data['player_count'];
         }
@@ -944,13 +1081,15 @@ class QuestReportService
 
         // Build party list for dossier modal
         $party = [];
-        $party[] = [
-            'name' => $reporter,
-            'role' => 'Reporter',
-            'class' => $data['reporter_class'] ?? 'Fighter',
-            'level' => $level,
-            'xp' => (int) floor($avgReward),
-        ];
+        if ($reporter !== '') {
+            $party[] = [
+                'name' => $reporter,
+                'role' => 'Reporter',
+                'class' => $data['reporter_class'] ?? 'Fighter',
+                'level' => $level,
+                'xp' => (int) floor($avgReward),
+            ];
+        }
 
         foreach ($otherPlayers as $playerName) {
             $party[] = [
@@ -1095,7 +1234,10 @@ class QuestReportService
         }
 
         $existing = $all[$foundIndex];
-        $calculationData = $this->prepareAutomaticCalculation(array_merge($existing, $data));
+        $calculationData = array_merge($existing, $data);
+        $calculationData['preserve_empty_reporter'] = ($existing['reporter'] ?? null) === ''
+            && trim((string) ($calculationData['reporter'] ?? '')) === '';
+        $calculationData = $this->prepareAutomaticCalculation($calculationData);
         $computed = $this->calculateReportValues($calculationData);
 
         [$displayDate, $dbQuestDate] = $this->validateReportIdentity(
@@ -1432,8 +1574,12 @@ class QuestReportService
             $email = $username.'@example.invalid';
             $number++;
         } while (PlayerXp::withTrashed()->where('player_name', $name)->exists()
-            || User::withTrashed()->where('username', $username)->orWhere('email', $email)
-                ->orWhere('name', $name)->orWhere('display_name', $name)->exists());
+            || User::withTrashed()->where(function ($query) use ($username, $email, $name): void {
+                $query->where('username', $username)->orWhere('email', $email)->orWhere('name', $name);
+                if (Schema::hasColumn('users', 'display_name')) {
+                    $query->orWhere('display_name', $name);
+                }
+            })->exists());
 
         return User::create([
             'username' => $username,
@@ -1532,6 +1678,9 @@ class QuestReportService
         $player->level = app(CharacterXpService::class)->calculateLevel($player->total_xp, $player->rank);
         if (! in_array($player->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
             $player->rank = PlayerXp::calculateRankFromLevelAndSessions($player->level, $player->sessions_count);
+            if (app(ExpertPoolService::class)->enabled()) {
+                $player->rank = app(ExpertPoolService::class)->advanceRank($player);
+            }
         }
         $player->save();
 
@@ -1541,14 +1690,16 @@ class QuestReportService
             $character->total_xp += $questXp + $reportXp;
             $character->current_level = app(CharacterXpService::class)->calculateLevel($character->total_xp, $player->rank);
 
+            $dynamicPool = app(ExpertPoolService::class)->enabled();
             if (strtoupper($character->character_type ?? '') !== 'CLERK'
-                && ! in_array((int) $character->rank_id, [2, 6, 7, 8], true)
+                && ($dynamicPool || ! in_array((int) $character->rank_id, [2, 6, 7, 8], true))
                 && ! in_array($player->rank, ['Inaktif', 'Gezgin'], true)) {
-                $rankName = Character::calculateRankFromLevelAndSessions(
-                    $character->current_level,
-                    $player->sessions_count
-                );
-                $character->rank_id = Rank::where('name', $rankName)->value('id') ?? $character->rank_id;
+                $rankName = $dynamicPool
+                    ? $player->rank
+                    : Character::calculateRankFromLevelAndSessions($character->current_level, $player->sessions_count);
+                $character->rank_id = $dynamicPool && in_array($rankName, ['Aday', 'Üye', 'Kıdemli', 'Uzman'], true)
+                    ? app(ActiveCharacterXpService::class)->rankForName($rankName)->id
+                    : (Rank::where('name', $rankName)->value('id') ?? $character->rank_id);
             }
 
             $character->saveQuietly();
@@ -3056,15 +3207,92 @@ class QuestReportService
     public function getGuildPoolData(): array
     {
         $path = $this->getGuildPoolStoragePath();
+        $data = null;
         if (file_exists($path)) {
             $json = file_get_contents($path);
             $decoded = json_decode($json, true);
             if (is_array($decoded) && ! empty($decoded)) {
-                return $this->calculateGuildPoolData($decoded);
+                $data = $this->calculateGuildPoolData($decoded);
             }
         }
 
-        return $this->calculateGuildPoolData($this->getGuildPoolDefaultData());
+        $data ??= $this->calculateGuildPoolData($this->getGuildPoolDefaultData());
+        $expertPool = app(ExpertPoolService::class);
+        if (! $expertPool->enabled()) {
+            return $data;
+        }
+
+        $reports = $this->getAllReportsData();
+        $summary = $expertPool->rankPoolSummary($reports);
+        $pool = $summary['pool'];
+        $guildTotal = array_sum(array_column($reports, 'guild_cut'));
+        $guildLevel = LevelThreshold::calculateLevelFromXp($guildTotal);
+        $thresholds = LevelThreshold::orderBy('level')->pluck('required_xp', 'level')->all();
+        if ($thresholds === []) {
+            $thresholds = PlayerXp::getXpThresholds();
+        }
+        if (! array_key_exists($guildLevel, $thresholds)
+            || ($guildLevel < 20 && ! array_key_exists($guildLevel + 1, $thresholds))) {
+            throw new \RuntimeException('The guild XP level thresholds are not configured.');
+        }
+        $guildNext = $thresholds[$guildLevel + 1] ?? null;
+        $data['guild_xp'] = [
+            'base' => $thresholds[$guildLevel],
+            'total' => $guildTotal,
+            'next_level_threshold' => $guildNext,
+            'remaining' => $guildNext === null ? 0 : max(0, ($guildNext - $guildTotal) / 100),
+            'level' => $guildLevel,
+        ];
+        $data['pool_total'] = $pool['pool'];
+        $data['pool_share_uzman'] = $pool['share'];
+        $data['extra_fund'] = $pool['extra_rewards'];
+        $reportCount = count($reports);
+        $bailiffCapacity = $reportCount / 9;
+        $expertCapacity = ($bailiffCapacity + $reportCount) / 10;
+        $capacities = [
+            'Bailiff' => $bailiffCapacity,
+            'Uzman' => $expertCapacity,
+            'Kıdemli' => $reportCount / 2,
+            'Üye' => $reportCount,
+            'Clerk' => $bailiffCapacity,
+            'Aday' => $bailiffCapacity + $expertCapacity + $reportCount / 2 + $reportCount,
+            'Inaktif / Gezgin' => null,
+        ];
+        $capacityXp = [
+            'Bailiff' => $guildTotal * 0.4,
+            'Uzman' => $guildTotal * 0.6,
+            'Kıdemli' => null,
+            'Üye' => 3300,
+            'Clerk' => 15000,
+            'Aday' => 1300,
+            'Inaktif / Gezgin' => null,
+        ];
+        foreach ($data['ranks'] as &$rank) {
+            $row = $summary['rows'][$rank['rank']] ?? null;
+            if ($row === null) {
+                continue;
+            }
+            $rank['current_count'] = $row['count'];
+            $rank['spent_xp'] = $row['spent'];
+            $rank['net_xp'] = $row['average'];
+            $rank['capacity'] = $capacities[$rank['rank']];
+            $rank['capacity_xp'] = $capacityXp[$rank['rank']];
+            $rank['current_xp'] = $rank['capacity_xp'] === null || $row['count'] === 0
+                ? null
+                : min($rank['capacity_xp'], $rank['capacity_xp'] * $rank['capacity'] / $row['count']);
+            $rank['formula_desc'] = __('Rank count and XP are calculated from current tracker records.');
+        }
+        unset($rank);
+        $data['ranks_total_spent'] = array_sum(array_column($data['ranks'], 'spent_xp'));
+        $data['grand_total_xp'] = $data['ranks_total_spent'] + $data['extra_fund'];
+        $data['total_count'] = array_sum(array_column($data['ranks'], 'current_count'));
+        $data['total_net_xp'] = array_sum(array_column($data['ranks'], 'net_xp'));
+        $data['total_capacity'] = array_sum(array_column($data['ranks'], 'capacity'));
+        $data['total_capacity_xp'] = array_sum(array_column($data['ranks'], 'capacity_xp'));
+        $data['total_current_xp'] = array_sum(array_column($data['ranks'], 'current_xp'));
+        $data['dynamic_xp'] = true;
+
+        return $data;
     }
 
     /**
@@ -3080,7 +3308,7 @@ class QuestReportService
         }
         file_put_contents($path, json_encode($calculated, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
-        return $calculated;
+        return app(ExpertPoolService::class)->enabled() ? $this->getGuildPoolData() : $calculated;
     }
 
     /**

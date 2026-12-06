@@ -60,9 +60,11 @@
 
     @if($isAdmin)
       <!-- Edit Guild Level Modal Trigger -->
+      @if(!($guildLevel['dynamic'] ?? false))
       <button type="button" class="btn btn-label-primary btn-sm rounded-pill waves-effect shadow-xs" data-bs-toggle="modal" data-bs-target="#modalGuildLevel" title="{{ __('Edit Guild Level') }}">
         <i class="icon-base ti tabler-crown me-1"></i> {{ __('Guild Level') }}
       </button>
+      @endif
 
       <!-- Reset to Master Defaults -->
       <button type="button" class="btn btn-label-warning btn-sm rounded-pill waves-effect shadow-xs" id="btnResetMaceraciDefaults" title="{{ __('Reset to Original Master Sheet Data') }}">
@@ -417,7 +419,7 @@
                   <i class="icon-base ti tabler-crown text-primary fs-5"></i>
                   <span>{{ __('Guild Level') }}</span>
                 </h6>
-                <span class="badge bg-label-primary font-monospace">{{ __('Rank 12') }}</span>
+                <span class="badge bg-label-primary font-monospace">{{ __('Level :level', ['level' => $guildLevel['level']]) }}</span>
               </div>
               <div class="card-body p-4 text-center d-flex flex-column justify-content-between">
                 <div>
@@ -437,12 +439,12 @@
                     </div>
                     <div class="d-flex justify-content-between align-items-center mt-2 small font-monospace text-body-secondary">
                       <span>{{ __('Progress: :percent%', ['percent' => $guildLevel['progress_percent']]) }}</span>
-                      <span>{{ __('Remaining to Level 13:') }} <strong class="text-danger">{{ number_format($guildLevel['next_level_points']) }} {{ __('Points') }}</strong></span>
+                      <span>{{ __('Remaining to next level:') }} <strong class="text-danger">{{ number_format($guildLevel['next_level_points']) }} {{ __('Points') }}</strong></span>
                     </div>
                   </div>
                 </div>
 
-                @if($isAdmin)
+                @if($isAdmin && !($guildLevel['dynamic'] ?? false))
                   <button type="button" class="btn btn-sm btn-label-primary rounded-pill w-100 mt-2" data-bs-toggle="modal" data-bs-target="#modalGuildLevel">
                     <i class="icon-base ti tabler-edit me-1"></i> {{ __('Update Level and Points') }}
                   </button>

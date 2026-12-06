@@ -8,10 +8,12 @@ use App\Models\CharacterInfo;
 use App\Models\CharacterProfile;
 use App\Models\CharacterTrait;
 use App\Models\Feat;
+use App\Models\PlayerXp;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use JsonException;
 use RuntimeException;
 
@@ -228,10 +230,41 @@ class PathfinderFeatsService
         return $feat ? (bool) $feat->forceDelete() : false;
     }
 
-    public function updateProfileStats(string $characterName, array $data): CharacterProfile
+    public function updateProfileStats(string $characterName, array $data, bool $canEditRank = false): CharacterProfile
     {
-        return DB::transaction(function () use ($characterName, $data): CharacterProfile {
+        $profileId = app(ExpertPoolService::class)->transaction(function () use ($characterName, $data, $canEditRank): int {
             $profile = CharacterProfile::query()->where('character_name', $characterName)->firstOrFail();
+            if (app(ExpertPoolService::class)->enabled()) {
+                $players = PlayerXp::query()->where('character_name', $characterName)->lockForUpdate()->get();
+                if ($players->isNotEmpty()) {
+                    $character = Character::query()->whereKey($profile->character_id)->first();
+                    if ($players->count() !== 1 || ! $character || $character->name !== $characterName
+                        || (int) $character->user_id !== (int) $profile->user_id
+                        || (int) $players->first()->user_id !== (int) $profile->user_id) {
+                        throw ValidationException::withMessages(['character_name' => __('Character and XP tracker records do not match.')]);
+                    }
+                    $player = $players->first();
+                    if (array_key_exists('rank', $data) && $data['rank'] === null) {
+                        unset($data['rank']);
+                    }
+                    if (isset($data['level']) && (int) $data['level'] !== $player->level) {
+                        throw ValidationException::withMessages(['level' => __('Change XP in the tracker to update the character level.')]);
+                    }
+                    if (isset($data['rank']) && $data['rank'] !== $player->rank) {
+                        if ($data['rank'] === $profile->rank) {
+                            throw ValidationException::withMessages(['rank' => __('Character and XP tracker records do not match.')]);
+                        }
+                        if (! $canEditRank) {
+                            throw new \Illuminate\Auth\Access\AuthorizationException;
+                        }
+                        if (! array_key_exists($data['rank'], PlayerXp::RANKS)) {
+                            throw ValidationException::withMessages(['rank' => __('This rank must be changed in the XP tracker.')]);
+                        }
+                        app(PlayerXpService::class)->updateAdventurer($player->id, ['rank' => $data['rank']], true);
+                        $profile->refresh();
+                    }
+                }
+            }
             $profile->fill($data);
 
             $sheet = $profile->sheet_data ?? [];
@@ -267,8 +300,10 @@ class PathfinderFeatsService
                 ]);
             }
 
-            return $profile->fresh();
+            return $profile->id;
         });
+
+        return CharacterProfile::findOrFail($profileId);
     }
 
     public function deleteCharacter(string $characterName): bool

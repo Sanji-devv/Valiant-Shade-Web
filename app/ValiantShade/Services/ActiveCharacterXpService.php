@@ -18,8 +18,12 @@ use Illuminate\Validation\ValidationException;
 class ActiveCharacterXpService
 {
     /** Must be called inside a transaction. Returns null when this is not a rank-only edit. */
-    public function setInactiveRank(int $id, array $data): ?PlayerXp
+    public function setRankOnly(int $id, array $data): ?PlayerXp
     {
+        $targetRank = $data['rank'] ?? null;
+        if (! in_array($targetRank, ['Inaktif', 'Gezgin', 'Aday', 'Üye', 'Kıdemli', 'Uzman', 'Clerk'], true)) {
+            return null;
+        }
         $candidate = PlayerXp::findOrFail($id);
         if ($candidate->user_id) {
             User::whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
@@ -31,7 +35,7 @@ class ActiveCharacterXpService
             || (int) $player->user_id !== (int) $candidate->user_id) {
             $this->conflict();
         }
-        if ($player->rank === 'Inaktif' || stripos((string) $player->rank, 'Margrave (U)') !== false) {
+        if ($player->rank === $targetRank || in_array($player->rank, ['Margrave', 'Margrave (U)', 'Temsilci'], true)) {
             return null;
         }
         foreach (['character_name', 'player_name', 'status', 'sessions_count', 'rank_xp', 'mission_xp',
@@ -40,7 +44,7 @@ class ActiveCharacterXpService
                 return null;
             }
         }
-        $rankLevel = app(CharacterXpService::class)->calculateLevel($player->total_xp, 'Inaktif');
+        $rankLevel = app(CharacterXpService::class)->calculateLevel($player->total_xp, $targetRank);
         if (isset($data['level']) && ! in_array((int) $data['level'], [$player->level, $rankLevel], true)) {
             return null;
         }
@@ -51,10 +55,10 @@ class ActiveCharacterXpService
             }
         })->lockForUpdate()->get();
         if ($characters->isEmpty()) {
-            if ($profiles->isNotEmpty()) {
+            if ($profiles->isNotEmpty() || $players->count() !== 1) {
                 $this->conflict();
             }
-            $player->rank = 'Inaktif';
+            $player->rank = $targetRank;
             $player->save();
 
             return $player;
@@ -70,16 +74,16 @@ class ActiveCharacterXpService
                 || $profile->character_name !== $character->name)) {
             $this->conflict();
         }
-        $this->validateCharacterRank($character, 'Inaktif');
-        $character->rank_id = $this->rankForName('Inaktif')->id;
+        $this->validateCharacterRank($character, $targetRank);
+        $character->rank_id = $this->rankForName($targetRank)->id;
         $character->saveQuietly();
-        $player->rank = 'Inaktif';
+        $player->rank = $targetRank;
         $player->save();
         if ($profile = $profiles->first()) {
             $sheet = $profile->sheet_data ?? [];
-            $sheet['guild_rank'] = 'Inaktif';
+            $sheet['guild_rank'] = $targetRank;
             if (isset($sheet['sheetData']) && is_array($sheet['sheetData'])) {
-                $sheet['sheetData']['guild_rank'] = 'Inaktif';
+                $sheet['sheetData']['guild_rank'] = $targetRank;
             }
             $profile->sheet_data = $sheet;
             $profile->save();
@@ -431,7 +435,7 @@ class ActiveCharacterXpService
         if (! Schema::hasColumn('user_xp', 'bailiff_xp')) {
             throw ValidationException::withMessages(['character' => __('The user XP balance migration must be deployed before switching characters.')]);
         }
-        DB::transaction(function () use ($user, $name) {
+        app(ExpertPoolService::class)->transaction(function () use ($user, $name) {
             $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $name = $name !== null && trim($name) !== '' ? trim($name) : null;
             $old = $owner->current_character ? $this->resolve($owner, $owner->current_character, false) : null;
@@ -501,7 +505,7 @@ class ActiveCharacterXpService
         if ($wiki < 0 || $bailiff < 0) {
             $this->conflict();
         }
-        DB::transaction(function () use ($user, $wiki, $bailiff) {
+        app(ExpertPoolService::class)->transaction(function () use ($user, $wiki, $bailiff) {
             $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $this->switch($owner, $owner->current_character);
             $balance = UserXp::where('user_id', $owner->id)->lockForUpdate()->firstOrFail();
@@ -605,6 +609,14 @@ class ActiveCharacterXpService
         $player->bailiff_xp = $bailiff;
         $player->total_xp = $total;
         $player->level = $level;
+        if (app(ExpertPoolService::class)->enabled()) {
+            $newRank = app(ExpertPoolService::class)->advanceRank($player);
+            if ($newRank !== $player->rank) {
+                $player->rank = $newRank;
+                $character->rank_id = $this->rankForName($newRank)->id;
+                $character->saveQuietly();
+            }
+        }
         $player->save();
         if ($xp) {
             $xp->wiki_xp = $wiki;
@@ -639,7 +651,7 @@ class ActiveCharacterXpService
         }
     }
 
-    private function rankForName(string $name): Rank
+    public function rankForName(string $name): Rank
     {
         // Match RankSeeder's standard defaults without replacing existing rank records.
         $standard = [

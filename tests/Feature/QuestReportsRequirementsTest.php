@@ -120,6 +120,81 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertSame(4, $xpath->query('.//button[@aria-label]', $row)->length);
     }
 
+    public function test_historical_import_does_not_invent_a_missing_reporter(): void
+    {
+        $row = [
+            'Görev adı' => 'Missing reporter', 'Tarih' => '2025-01-09',
+            'Raporlayan' => null, 'Diğer Oyuncular' => ['Hero'],
+            'XP' => 1000, 'Lonca' => 50, 'Depo' => 0,
+            'Rapor' => 100, 'Ek' => 0, 'Ortalama' => 850, 'Oyuncu' => 1,
+        ];
+        $this->service->importReports([$row]);
+        $this->service->importReports([$row]);
+        $reports = collect($this->service->getAllReportsData())->where('title', 'Missing reporter');
+        $this->assertCount(1, $reports);
+        $report = $reports->first();
+        $this->assertSame('', $report['reporter']);
+        $this->assertSame(['Hero'], array_column($report['party'], 'name'));
+        $this->assertDatabaseHas('quests', ['id' => $report['quest_id'], 'reporter_character_id' => null]);
+        $this->assertDatabaseHas('quest_report_xp_entries', [
+            'quest_id' => $report['quest_id'], 'participant_name' => 'Hero', 'report_xp' => 0,
+        ]);
+        $this->assertDatabaseMissing('quest_report_xp_entries', [
+            'quest_id' => $report['quest_id'], 'participant_name' => 'Tolrun',
+        ]);
+        $updated = $this->service->updateReport($report['id'], ['location' => 'Updated']);
+        $this->assertSame('', $updated['reporter']);
+        $this->assertDatabaseMissing('quest_report_xp_entries', [
+            'quest_id' => $report['quest_id'], 'participant_name' => 'Tolrun',
+        ]);
+    }
+
+    public function test_missing_reporter_reconciliation_removes_only_the_invented_historical_links(): void
+    {
+        $character = Character::create(['user_id' => $this->user->id, 'name' => 'Tolrun', 'status' => 'ACTIVE']);
+        $row = [
+            'Görev adı' => 'Historical correction', 'Tarih' => '2025-01-09',
+            'Raporlayan' => 'Tolrun', 'Diğer Oyuncular' => ['Hero'],
+            'XP' => 1000, 'Lonca' => 50, 'Depo' => 0,
+            'Rapor' => 100, 'Ek' => 0, 'Ortalama' => 425, 'Oyuncu' => 2,
+        ];
+        $this->service->importReports([$row]);
+        $report = collect($this->service->getAllReportsData())->firstWhere('title', 'Historical correction');
+        $row['Raporlayan'] = null;
+        $preview = $this->service->reconcileMissingHistoricalReporters([$row]);
+        $this->assertSame([$report['quest_id']], $preview['quest_ids']);
+        $this->assertDatabaseHas('quest_report_xp_entries', ['quest_id' => $report['quest_id'], 'participant_name' => 'Tolrun']);
+        $this->service->reconcileMissingHistoricalReporters([$row], true);
+        $this->assertDatabaseMissing('quest_report_xp_entries', ['quest_id' => $report['quest_id'], 'participant_name' => 'Tolrun']);
+        $this->assertDatabaseMissing('quest_participants', ['quest_id' => $report['quest_id'], 'character_id' => $character->id]);
+        $this->assertDatabaseHas('quest_report_xp_entries', ['quest_id' => $report['quest_id'], 'participant_name' => 'Hero']);
+        $this->assertSame('', collect($this->service->getAllReportsData())->firstWhere('title', 'Historical correction')['reporter']);
+        $this->assertSame([], $this->service->reconcileMissingHistoricalReporters([$row], true)['quest_ids']);
+    }
+
+    public function test_missing_reporter_reconciliation_does_not_modify_a_distributed_report(): void
+    {
+        $row = [
+            'Görev adı' => 'Distributed correction', 'Tarih' => '2025-01-09',
+            'Raporlayan' => 'Tolrun', 'Diğer Oyuncular' => ['Hero'],
+            'XP' => 1000, 'Lonca' => 50, 'Depo' => 0,
+            'Rapor' => 100, 'Ek' => 0, 'Ortalama' => 425, 'Oyuncu' => 2,
+        ];
+        $this->service->importReports([$row]);
+        $report = collect($this->service->getAllReportsData())->firstWhere('title', 'Distributed correction');
+        DB::table('quest_report_xp_distributions')->insert([
+            'quest_id' => $report['quest_id'], 'awards' => '[]',
+        ]);
+        $row['Raporlayan'] = null;
+        $this->assertSame(['Distributed correction'], $this->service->reconcileMissingHistoricalReporters([$row])['conflicts']);
+        try {
+            $this->service->reconcileMissingHistoricalReporters([$row], true);
+            $this->fail('A distributed report must not be changed.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertSame('Tolrun', collect($this->service->getAllReportsData())->firstWhere('title', 'Distributed correction')['reporter']);
+        }
+    }
+
     public function test_report_page_links_archives_by_title_when_report_id_column_is_missing(): void
     {
         $questReport = $this->service->getAllReportsData()[0];

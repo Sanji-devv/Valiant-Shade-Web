@@ -70,7 +70,7 @@ class QuestReportXpLinkService
     {
         $reporter = trim((string) ($report['reporter'] ?? ''));
         $others = $report['other_players'] ?? [];
-        if ($reporter === '' || ! is_array($others)
+        if (($reporter === '' && $state !== 'historical') || ! is_array($others)
             || ! is_numeric($report['avg_reward'] ?? null) || ! is_numeric($report['rapor_cut'] ?? null)) {
             throw ValidationException::withMessages(['report' => __('The report has invalid participant or XP data.')]);
         }
@@ -137,15 +137,17 @@ class QuestReportXpLinkService
                 'updated_at' => $now,
             ];
         }
-        if ($entries === [] || ($state === 'distributed' && count($entries) !== count($awards))) {
+        if ($state === 'distributed' && count($entries) !== count($awards)) {
             throw ValidationException::withMessages(['report' => __('The report has invalid participant or XP data.')]);
         }
 
-        DB::table('quest_report_xp_entries')->upsert(
-            array_values($entries),
-            ['quest_id', 'participant_key'],
-            ['character_id', 'player_xp_id', 'participant_name', 'quest_xp', 'report_xp', 'state', 'updated_at']
-        );
+        if ($entries !== []) {
+            DB::table('quest_report_xp_entries')->upsert(
+                array_values($entries),
+                ['quest_id', 'participant_key'],
+                ['character_id', 'player_xp_id', 'participant_name', 'quest_xp', 'report_xp', 'state', 'updated_at']
+            );
+        }
         DB::table('quest_report_xp_entries')->where('quest_id', $quest->id)
             ->whereNotIn('participant_key', array_keys($entries))->delete();
 

@@ -140,6 +140,13 @@ class AdventurerInfoController extends Controller
             return $deny;
         }
 
+        if (app(\App\ValiantShade\Services\ExpertPoolService::class)->enabled()) {
+            return response()->json([
+                'success' => false,
+                'message' => __('Guild level is calculated automatically from report XP.'),
+            ], 422);
+        }
+
         $validated = $request->validate([
             'guild_level' => 'required|integer|min:1|max:30',
             'next_level_points' => 'required|integer|min:0',

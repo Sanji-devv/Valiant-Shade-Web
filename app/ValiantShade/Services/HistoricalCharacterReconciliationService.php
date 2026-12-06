@@ -39,6 +39,7 @@ class HistoricalCharacterReconciliationService
 
         DB::beginTransaction();
         try {
+            $this->lockExpertPool();
             if (DB::getDriverName() === 'pgsql') {
                 DB::select('SELECT pg_advisory_xact_lock(?)', [60412181]);
                 DB::statement("SET LOCAL lock_timeout = '10s'");
@@ -66,6 +67,7 @@ class HistoricalCharacterReconciliationService
             GuildSetting::set(self::MARKER, $hash);
             GuildSetting::set(self::MARKER.'_result', json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             if ($apply) {
+                $this->recalculateExpertPool();
                 DB::commit();
             } else {
                 DB::rollBack();
@@ -82,6 +84,7 @@ class HistoricalCharacterReconciliationService
     {
         DB::beginTransaction();
         try {
+            $this->lockExpertPool();
             if (DB::getDriverName() === 'pgsql') {
                 DB::select('SELECT pg_advisory_xact_lock(?)', [60412181]);
                 DB::statement("SET LOCAL lock_timeout = '10s'");
@@ -168,6 +171,7 @@ class HistoricalCharacterReconciliationService
             $result['report_entries_linked'] += $linked;
             GuildSetting::set(self::MARKER.'_result', json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             if ($apply) {
+                $this->recalculateExpertPool();
                 DB::commit();
             } else {
                 DB::rollBack();
@@ -193,6 +197,7 @@ class HistoricalCharacterReconciliationService
 
         DB::beginTransaction();
         try {
+            $this->lockExpertPool();
             if (DB::getDriverName() === 'pgsql') {
                 DB::select('SELECT pg_advisory_xact_lock(?)', [60412181]);
                 DB::statement("SET LOCAL lock_timeout = '10s'");
@@ -229,6 +234,7 @@ class HistoricalCharacterReconciliationService
             GuildSetting::set(self::MARKER, $hash);
             GuildSetting::set(self::MARKER.'_result', json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             if ($apply) {
+                $this->recalculateExpertPool();
                 DB::commit();
             } else {
                 DB::rollBack();
@@ -238,6 +244,21 @@ class HistoricalCharacterReconciliationService
         } catch (Throwable $exception) {
             DB::rollBack();
             throw $exception;
+        }
+    }
+
+    private function lockExpertPool(): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(?)', [82735481]);
+        }
+    }
+
+    private function recalculateExpertPool(): void
+    {
+        $pool = app(ExpertPoolService::class);
+        if ($pool->enabled()) {
+            $pool->recalculate(app(QuestReportService::class)->getAllReportsData());
         }
     }
 

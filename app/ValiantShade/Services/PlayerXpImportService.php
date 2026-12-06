@@ -117,7 +117,7 @@ class PlayerXpImportService
             throw new PlayerXpImportException(__('The quest XP distribution table is missing. Run database migrations before modifying XP records.'));
         }
 
-        return DB::transaction(function () use ($records) {
+        return app(ExpertPoolService::class)->transaction(function () use ($records) {
             $users = User::orderBy('id')->lockForUpdate()->get()->groupBy(fn ($user) => $this->key($user->name));
             $characters = Character::with('user')->lockForUpdate()->get()->groupBy(fn ($character) => $this->key($character->name));
             $inheritanceIds = Schema::hasColumn('characters', 'inheritance_predecessor_id')

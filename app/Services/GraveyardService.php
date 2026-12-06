@@ -9,6 +9,7 @@ use App\Models\CharacterXp;
 use App\Models\PlayerXp;
 use App\Models\Rank;
 use App\Models\User;
+use App\ValiantShade\Services\ExpertPoolService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
@@ -65,7 +66,7 @@ class GraveyardService
         string $cause,
         ?int $deathQuestId = null
     ): CharacterGraveyard {
-        return DB::transaction(function () use ($character, $cause, $deathQuestId) {
+        return app(ExpertPoolService::class)->transaction(function () use ($character, $cause, $deathQuestId) {
             $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
             $causeUpper = strtoupper($cause);
             if (CharacterGraveyard::where('character_id', $character->id)->exists()) {
@@ -84,6 +85,15 @@ class GraveyardService
             // Update character status
             $character->status = $causeUpper;
             $character->saveQuietly();
+            $trackers = PlayerXp::where('character_name', $character->name)->lockForUpdate()->get();
+            if ($trackers->count() > 1 || ($trackers->isNotEmpty()
+                && (int) $trackers->first()->user_id !== (int) $character->user_id)) {
+                throw new RuntimeException('The character XP tracker has an ambiguous owner.');
+            }
+            if ($tracker = $trackers->first()) {
+                $tracker->status = strtolower($causeUpper);
+                $tracker->save();
+            }
 
             // Create graveyard record
             return CharacterGraveyard::create([
@@ -148,7 +158,7 @@ class GraveyardService
      */
     public function injectInheritance(Character $newCharacter, ?int $predecessorId = null): Character
     {
-        return DB::transaction(function () use ($newCharacter, $predecessorId) {
+        return app(ExpertPoolService::class)->transaction(function () use ($newCharacter, $predecessorId) {
             User::whereKey($newCharacter->user_id)->lockForUpdate()->firstOrFail();
             $character = Character::whereKey($newCharacter->id)->lockForUpdate()->firstOrFail();
             if ((int) $character->user_id !== (int) $newCharacter->user_id) {
@@ -299,6 +309,9 @@ class GraveyardService
         $player->level = $character->current_level;
         if (! in_array($player->rank, ['Clerk', 'Inaktif', 'Gezgin', 'Margrave', 'Margrave (U)', 'Temsilci'], true)) {
             $player->rank = Character::calculateRankFromLevelAndSessions($player->level, $player->sessions_count);
+            if (app(ExpertPoolService::class)->enabled()) {
+                $player->rank = app(ExpertPoolService::class)->advanceRank($player);
+            }
             $character->rank_id = Rank::where('name', $player->rank)->value('id') ?? $character->rank_id;
         }
         $character->saveQuietly();

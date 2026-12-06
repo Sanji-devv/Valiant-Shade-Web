@@ -92,7 +92,7 @@ class FeatsListController extends Controller
         ]);
         $owner = User::findOrFail($validated['owner_id']);
 
-        return DB::transaction(fn () => $userProfile->createCharacterForUser($request, $owner));
+        return app(\App\ValiantShade\Services\ExpertPoolService::class)->transaction(fn () => $userProfile->createCharacterForUser($request, $owner));
     }
 
     /**
@@ -194,7 +194,11 @@ class FeatsListController extends Controller
             'notes'          => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $profile = $this->featsService->updateProfileStats($validated['character_name'], $validated);
+        $profile = $this->featsService->updateProfileStats(
+            $validated['character_name'],
+            $validated,
+            $request->user()->isAdmin()
+        );
 
         return response()->json([
             'success' => true,

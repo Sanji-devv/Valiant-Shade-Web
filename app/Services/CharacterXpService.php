@@ -75,7 +75,7 @@ class CharacterXpService
                 throw new \InvalidArgumentException('A nonnegative expert pool share is required.');
             }
 
-            return (int) floor($expertShare * ($rank === 'Temsilci' ? 2 : 1));
+            return (int) ceil($expertShare * ($rank === 'Temsilci' ? 2 : 1));
         }
         if (! in_array($rank, ['Üye', 'Kıdemli', 'Margrave'], true)) {
             throw new \InvalidArgumentException('Unsupported rank for the sheet XP formula.');
@@ -154,6 +154,9 @@ class CharacterXpService
      */
     public function syncCharacter(Character $character): Character
     {
+        if (app(\App\ValiantShade\Services\ExpertPoolService::class)->enabled()) {
+            throw new RuntimeException('Use the synchronized XP workflows while the expert pool is enabled.');
+        }
         // 1. Direct earned XP (I + J + K + L + M)
         $questXp = (float) ($character->quest_xp ?? 0.00);
         $reportXp = (float) ($character->report_xp ?? 0.00);

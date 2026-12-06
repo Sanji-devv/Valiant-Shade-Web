@@ -13,6 +13,7 @@ use App\Services\CharacterXpService;
 use App\Services\GraveyardService;
 use App\Services\GuildAccountingService;
 use App\Services\QuestCalculationService;
+use App\ValiantShade\Services\ExpertPoolService;
 use App\ValiantShade\Services\PlayerXpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -41,8 +42,8 @@ class DomainServicesTest extends TestCase
         $this->assertSame(32200, $service->calculateSheetRankXp('Margrave', 12, 500, 0, 1300, 0, 0));
         $this->assertSame(2800, $service->calculateSheetRankXp('Inaktif', 4, 500, 0, 0, 0, 0));
         $this->assertSame(0, $service->calculateSheetRankXp('Gezgin', 4, 3500, 0, 0, 0, 0));
-        $this->assertSame(137050, $service->calculateSheetRankXp('Uzman', 0, 0, 0, 0, 0, 0, 137050.75));
-        $this->assertSame(274101, $service->calculateSheetRankXp('Temsilci', 0, 0, 0, 0, 0, 0, 137050.75));
+        $this->assertSame(137051, $service->calculateSheetRankXp('Uzman', 0, 0, 0, 0, 0, 0, 137050.75));
+        $this->assertSame(274102, $service->calculateSheetRankXp('Temsilci', 0, 0, 0, 0, 0, 0, 137050.75));
     }
 
     public function test_sheet_rank_xp_requires_a_verified_expert_share(): void
@@ -50,6 +51,75 @@ class DomainServicesTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         (new CharacterXpService)->calculateSheetRankXp('Uzman', 0, 0, 0, 0, 0, 0);
+    }
+
+    public function test_expert_pool_preview_uses_report_cuts_rank_spending_and_expert_count(): void
+    {
+        $quest = Quest::create([
+            'title' => 'Pool', 'base_xp' => 10000, 'guild_cut_xp' => 500,
+            'depo_fee_xp' => 2000, 'report_reward_xp' => 1000, 'bonus_pool_xp' => 300,
+        ]);
+        $reports = [[
+            'quest_id' => $quest->id, 'total_xp' => 10000, 'guild_cut' => 500,
+            'depo_cut' => 2000, 'extra_reward' => 300,
+        ]];
+        PlayerXp::create(['character_name' => 'First', 'rank' => 'Uzman', 'status' => 'active', 'rank_xp' => 5000]);
+        $second = PlayerXp::create(['character_name' => 'Second', 'rank' => 'Uzman', 'status' => 'active']);
+        PlayerXp::create(['character_name' => 'Member', 'rank' => 'Üye', 'status' => 'active', 'rank_xp' => 1000, 'bailiff_xp' => 200]);
+        PlayerXp::create(['character_name' => 'Fallen', 'rank' => 'Üye', 'status' => 'kia', 'rank_xp' => 9000]);
+
+        $service = new ExpertPoolService;
+        $result = $service->preview($reports);
+        $this->assertEquals(11000, $result['pool']);
+        $this->assertSame(2, $result['expert_count']);
+        $this->assertEquals(5500, $result['share']);
+
+        $second->rank = 'Inaktif';
+        $second->rank_xp = 500;
+        $second->status = 'inactive';
+        $second->save();
+        $result = $service->preview($reports);
+        $this->assertEquals(10500, $result['pool']);
+        $this->assertSame(1, $result['expert_count']);
+        $this->assertEquals(10500, $result['share']);
+        PlayerXp::where('rank', 'Uzman')->update(['rank' => 'Aday']);
+        $this->assertNull($service->preview($reports)['share']);
+    }
+
+    public function test_expert_pool_preview_rejects_mismatched_report_inputs(): void
+    {
+        $quest = Quest::create(['title' => 'Pool', 'base_xp' => 1000, 'guild_cut_xp' => 50]);
+        $this->expectExceptionMessage('Report and quest pool inputs do not match');
+
+        (new ExpertPoolService)->preview([[
+            'quest_id' => $quest->id, 'total_xp' => 999, 'guild_cut' => 50,
+            'depo_cut' => 0, 'extra_reward' => 0,
+        ]]);
+    }
+
+    public function test_expert_pool_recalculation_previews_rank_and_share_changes_without_writing(): void
+    {
+        $quest = Quest::create([
+            'title' => 'Pool', 'base_xp' => 10000, 'guild_cut_xp' => 500,
+            'depo_fee_xp' => 0, 'bonus_pool_xp' => 100,
+        ]);
+        $expert = PlayerXp::create(['character_name' => 'Expert', 'rank' => 'Uzman', 'status' => 'active', 'rank_xp' => 2000]);
+        $inactive = PlayerXp::create([
+            'character_name' => 'Inactive', 'rank' => 'Inaktif', 'status' => 'inactive',
+            'sessions_count' => 2, 'mission_xp' => 300, 'rank_xp' => 0,
+        ]);
+        $reports = [[
+            'quest_id' => $quest->id, 'total_xp' => 10000, 'guild_cut' => 500,
+            'depo_cut' => 0, 'extra_reward' => 100,
+        ]];
+
+        $result = (new ExpertPoolService)->previewRecalculation($reports);
+        $this->assertEquals(9400, $result['pool']);
+        $this->assertEquals(9400, $result['share']);
+        $this->assertSame(1000, collect($result['changes'])->firstWhere('id', $inactive->id)['after']);
+        $this->assertSame(9400, collect($result['changes'])->firstWhere('id', $expert->id)['after']);
+        $this->assertSame(0, $inactive->fresh()->rank_xp);
+        $this->assertSame(2000, $expert->fresh()->rank_xp);
     }
 
     public function test_quest_preserves_explicit_zero_cuts_and_calculates_only_missing_cuts(): void

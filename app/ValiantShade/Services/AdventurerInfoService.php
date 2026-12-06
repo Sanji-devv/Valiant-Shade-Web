@@ -4,6 +4,7 @@ namespace App\ValiantShade\Services;
 
 use App\Models\GuildBailiff;
 use App\Models\GuildSetting;
+use App\Models\LevelThreshold;
 use App\Models\PlayerXp;
 use Illuminate\Support\Collection;
 
@@ -14,6 +15,21 @@ class AdventurerInfoService
      */
     public function getGuildLevelInfo(): array
     {
+        if (app(ExpertPoolService::class)->enabled()) {
+            $guild = app(QuestReportService::class)->getGuildPoolData()['guild_xp'];
+            $currentPoints = max(0, ($guild['total'] - $guild['base']) / 100);
+            $nextLevelPoints = $guild['remaining'];
+            $total = $currentPoints + $nextLevelPoints;
+
+            return [
+                'level' => $guild['level'],
+                'next_level_points' => $nextLevelPoints,
+                'current_points' => $currentPoints,
+                'progress_percent' => $total > 0 ? round($currentPoints / $total * 100, 1) : 100,
+                'dynamic' => true,
+            ];
+        }
+
         $level = 12;
         $nextLevelPoints = 546;
         $currentPoints = 454;
@@ -127,6 +143,37 @@ class AdventurerInfoService
      */
     public function getRankPoolsAndAverages(): array
     {
+        $expertPool = app(ExpertPoolService::class);
+        if ($expertPool->enabled()) {
+            $summary = $expertPool->rankPoolSummary(app(QuestReportService::class)->getAllReportsData());
+            $styles = [
+                'Bailiff' => ['primary', 'bg-label-primary'],
+                'Uzman' => ['success', 'bg-label-success'],
+                'Kıdemli' => ['warning', 'bg-label-warning'],
+                'Üye' => ['info', 'bg-label-info'],
+                'Clerk' => ['secondary', 'bg-label-secondary'],
+                'Aday' => ['dark', 'bg-label-dark'],
+                'Inaktif / Gezgin' => ['danger', 'bg-label-danger'],
+            ];
+            $rows = [];
+            foreach ($summary['rows'] as $name => $row) {
+                $rows[] = [
+                    'rank' => $name === 'Inaktif / Gezgin' ? 'Inaktif/Gezgin' : $name,
+                    'pool' => $row['spent'],
+                    'average' => $row['average'],
+                    'members_count' => $row['count'],
+                    'color' => $styles[$name][0],
+                    'badge' => $styles[$name][1],
+                ];
+            }
+
+            return [
+                'rows' => $rows,
+                'total_pool' => array_sum(array_column($rows, 'pool')),
+                'total_members' => array_sum(array_column($rows, 'members_count')),
+            ];
+        }
+
         $pools = [
             [
                 'rank' => 'Bailiff',
@@ -200,28 +247,28 @@ class AdventurerInfoService
      */
     public function getAdventurersRoster(array $filters = []): Collection
     {
-        // Fast Progression Level Thresholds
-        $thresholds = [
-            0 => 0, 1 => 0, 2 => 1300, 3 => 3300, 4 => 6000, 5 => 10000,
-            6 => 15000, 7 => 23000, 8 => 34000, 9 => 50000, 10 => 71000,
-            11 => 105000, 12 => 145000, 13 => 210000, 14 => 295000, 15 => 425000,
-            16 => 600000, 17 => 850000, 18 => 1200000, 19 => 1700000, 20 => 2400000,
-        ];
+        $thresholds = LevelThreshold::orderBy('level')->pluck('required_xp', 'level')->all();
+        if ($thresholds === []) {
+            $thresholds = PlayerXp::getXpThresholds();
+        }
 
-        try {
-            if (class_exists(\App\Models\Character::class) && \App\Models\Character::count() > 0) {
+        if (class_exists(\App\Models\Character::class)) {
                 $query = \App\Models\Character::whereIn('status', ['ACTIVE', 'INACTIVE', 'TRAVELER'])
                     ->with(['rank', 'user'])
+                    ->withCount('questParticipants')
                     ->orderByDesc('total_xp');
 
                 if (!empty($filters['search'])) {
                     $term = $filters['search'];
                     $like = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-                    $query->where(function ($q) use ($term, $like) {
+                    $hasDisplayName = \Illuminate\Support\Facades\Schema::hasColumn('users', 'display_name');
+                    $query->where(function ($q) use ($term, $like, $hasDisplayName) {
                         $q->where('name', $like, "%{$term}%")
-                          ->orWhereHas('user', function ($uq) use ($term, $like) {
-                              $uq->where('display_name', $like, "%{$term}%")
-                                 ->orWhere('name', $like, "%{$term}%");
+                          ->orWhereHas('user', function ($uq) use ($term, $like, $hasDisplayName) {
+                              $uq->where('name', $like, "%{$term}%");
+                              if ($hasDisplayName) {
+                                  $uq->orWhere('display_name', $like, "%{$term}%");
+                              }
                           });
                     });
                 }
@@ -243,12 +290,21 @@ class AdventurerInfoService
                         $xp = (float) $c->total_xp;
                         $level = max(1, (int) $c->current_level);
                         $rankName = $c->rank?->name ?? 'Aday';
-                        $currentBase = $thresholds[$level] ?? 0;
-                        $nextTarget = $thresholds[$level + 1] ?? ($currentBase + 100000);
-                        $span = max(1, $nextTarget - $currentBase);
+                        $baseLevel = 1;
+                        foreach ($thresholds as $thresholdLevel => $thresholdXp) {
+                            if ($thresholdLevel >= 1 && $xp >= $thresholdXp) {
+                                $baseLevel = (int) $thresholdLevel;
+                            }
+                        }
+                        $currentBase = $thresholds[$baseLevel];
+                        $nextTarget = $level >= 20 ? null : ($thresholds[$baseLevel + 1] ?? null);
+                        if ($level < 20 && $nextTarget === null) {
+                            throw new \RuntimeException('The next XP threshold is not configured.');
+                        }
+                        $span = $nextTarget === null ? 0 : max(1, $nextTarget - $currentBase);
                         $currentInLevel = max(0, $xp - $currentBase);
-                        $percent = min(100, round(($currentInLevel / $span) * 100, 1));
-                        $remaining = max(0, $nextTarget - $xp);
+                        $percent = $nextTarget === null ? 100 : min(100, round(($currentInLevel / $span) * 100, 1));
+                        $remaining = $nextTarget === null ? 0 : max(0, $nextTarget - $xp);
 
                         $badgeColor = match ($rankName) {
                             'Bailiff' => 'bg-label-primary',
@@ -269,11 +325,11 @@ class AdventurerInfoService
                             'level' => $level,
                             'effective_level' => $level,
                             'total_xp' => $xp,
-                            'sessions_count' => $c->questParticipants()->count() ?: 1,
+                            'sessions_count' => $c->quest_participants_count,
                             'rank_badge' => $badgeColor,
                             'progress_percent' => $percent,
                             'next_level_xp' => $nextTarget,
-                            'progress_label' => number_format($xp) . ' / ' . number_format($nextTarget) . ' XP',
+                            'progress_label' => $nextTarget === null ? number_format($xp).' XP' : number_format($xp).' / '.number_format($nextTarget).' XP',
                             'xp_progress' => [
                                 'current_xp' => $xp,
                                 'current_level_base' => $currentBase,
@@ -282,15 +338,14 @@ class AdventurerInfoService
                                 'needed_for_level' => $span,
                                 'percent' => $percent,
                                 'remaining_xp' => $remaining,
-                                'is_max' => false,
+                                'is_max' => $nextTarget === null,
                             ],
                         ]);
                     }
                     return $items;
                 }
-            }
-        } catch (\Throwable $e) {
-            // Fallback to static roster below
+
+                return collect();
         }
 
         $rawRoster = [
@@ -673,6 +728,11 @@ class AdventurerInfoService
      */
     public function updateAllowance(string $characterName, int $allowanceSp): object
     {
+        if (app(ExpertPoolService::class)->enabled() && ! PlayerXp::where('character_name', $characterName)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'character' => __('Create the character XP record before changing its allowance.'),
+            ]);
+        }
         try {
             $adv = PlayerXp::where('character_name', $characterName)->first();
             if ($adv) {

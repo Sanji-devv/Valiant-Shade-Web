@@ -1,4 +1,12 @@
 {
+    "Guild XP, expert pool and rank data are calculated automatically. Wiki XP remains a manual input.": "Lonca XP'si, Uzman havuzu ve rütbe verileri otomatik hesaplanır. Wiki XP manuel girdidir.",
+    "Rank count and XP are calculated from current tracker records.": "Rütbe sayısı ve XP, güncel takip kayıtlarından hesaplanır.",
+    "Calculated values and manual inputs": "Hesaplanan değerler ve manuel girdiler",
+    "Guild level is calculated automatically from report XP.": "Lonca seviyesi görev raporlarındaki XP'den otomatik hesaplanır.",
+    "Remaining to next level:": "Sonraki seviyeye kalan:",
+    "Character and XP tracker records do not match.": "Karakter ve XP takip kayıtları eşleşmiyor.",
+    "Change XP in the tracker to update the character level.": "Karakter seviyesini güncellemek için XP takibindeki XP'yi değiştirin.",
+    "This rank must be changed in the XP tracker.": "Bu rütbe XP takibinden değiştirilmelidir.",
     "Dashboards": "Kontrol Panelleri",
     "Dashboard": "Kontrol Paneli",
     "Analytics": "Analitik",
