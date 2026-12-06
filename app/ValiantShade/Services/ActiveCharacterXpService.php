@@ -17,8 +17,79 @@ use Illuminate\Validation\ValidationException;
 
 class ActiveCharacterXpService
 {
+    /** Must be called inside a transaction. Returns null when this is not a rank-only edit. */
+    public function setInactiveRank(int $id, array $data): ?PlayerXp
+    {
+        $candidate = PlayerXp::findOrFail($id);
+        if ($candidate->user_id) {
+            User::whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
+        }
+        $characters = Character::withTrashed()->where('name', $candidate->character_name)->lockForUpdate()->get();
+        $players = PlayerXp::where('character_name', $candidate->character_name)->lockForUpdate()->get();
+        $player = $players->firstWhere('id', $id);
+        if (! $player || $player->character_name !== $candidate->character_name
+            || (int) $player->user_id !== (int) $candidate->user_id) {
+            $this->conflict();
+        }
+        if ($player->rank === 'Inaktif' || stripos((string) $player->rank, 'Margrave (U)') !== false) {
+            return null;
+        }
+        foreach (['character_name', 'player_name', 'status', 'sessions_count', 'rank_xp', 'mission_xp',
+            'report_xp', 'bailiff_xp', 'extra_xp', 'bonus_xp', 'total_xp', 'reason', 'notes'] as $field) {
+            if (array_key_exists($field, $data) && (string) ($data[$field] ?? '') !== (string) ($player->$field ?? '')) {
+                return null;
+            }
+        }
+        $rankLevel = app(CharacterXpService::class)->calculateLevel($player->total_xp, 'Inaktif');
+        if (isset($data['level']) && ! in_array((int) $data['level'], [$player->level, $rankLevel], true)) {
+            return null;
+        }
+        $profiles = CharacterProfile::withTrashed()->where(function ($query) use ($characters, $player) {
+            $query->where('character_name', $player->character_name);
+            if ($characters->count() === 1) {
+                $query->orWhere('character_id', (string) $characters->first()->id);
+            }
+        })->lockForUpdate()->get();
+        if ($characters->isEmpty()) {
+            if ($profiles->isNotEmpty()) {
+                $this->conflict();
+            }
+            $player->rank = 'Inaktif';
+            $player->save();
+
+            return $player;
+        }
+        if ($characters->count() !== 1 || $characters->first()->trashed() || $players->count() !== 1) {
+            $this->conflict();
+        }
+        $character = $characters->first();
+        if (! $player->user_id || (int) $character->user_id !== (int) $player->user_id
+            || $profiles->count() > 1 || $profiles->contains(fn ($profile) => $profile->trashed()
+                || (int) $profile->user_id !== (int) $character->user_id
+                || (string) $profile->getRawOriginal('character_id') !== (string) $character->id
+                || $profile->character_name !== $character->name)) {
+            $this->conflict();
+        }
+        $this->validateCharacterRank($character, 'Inaktif');
+        $character->rank_id = $this->rankForName('Inaktif')->id;
+        $character->saveQuietly();
+        $player->rank = 'Inaktif';
+        $player->save();
+        if ($profile = $profiles->first()) {
+            $sheet = $profile->sheet_data ?? [];
+            $sheet['guild_rank'] = 'Inaktif';
+            if (isset($sheet['sheetData']) && is_array($sheet['sheetData'])) {
+                $sheet['sheetData']['guild_rank'] = 'Inaktif';
+            }
+            $profile->sheet_data = $sheet;
+            $profile->save();
+        }
+
+        return $player;
+    }
+
     /** Must be called inside a transaction. */
-    public function lockLinkedTracker(int $id): ?array
+    public function lockLinkedTracker(int $id, bool $allowInheritedRankOrBalanceEdit = false): ?array
     {
         $candidate = PlayerXp::find($id);
         if (! $candidate || ! Character::withTrashed()->where('name', $candidate->character_name)->exists()) {
@@ -33,13 +104,14 @@ class ActiveCharacterXpService
             $this->conflict();
         }
         $character = $characters->first();
-        if (Schema::hasColumn('characters', 'inheritance_predecessor_id')
+        $inherited = Schema::hasColumn('characters', 'inheritance_predecessor_id')
             && ($character->inheritance_predecessor_id !== null
-                || Character::withTrashed()->where('inheritance_predecessor_id', $character->id)->exists())) {
+                || Character::withTrashed()->where('inheritance_predecessor_id', $character->id)->exists());
+        if ($inherited && ! $allowInheritedRankOrBalanceEdit) {
             throw ValidationException::withMessages(['xp' => __('An inheritance link requires manual reconciliation before changing this XP record.')]);
         }
         if ((int) $owner->status === 0 && str_starts_with(mb_strtolower(trim((string) $owner->name)), 'unknown')) {
-            return $this->lockPlaceholderTracker($owner, $character, $id);
+            return $this->lockPlaceholderTracker($owner, $character, $id) + ['inherited' => $inherited];
         }
         if (! Schema::hasColumn('user_xp', 'bailiff_xp')) {
             $this->conflict();
@@ -61,6 +133,12 @@ class ActiveCharacterXpService
             $this->conflict();
         }
         $balances = UserXp::withTrashed()->where('user_id', $owner->id)->lockForUpdate()->get();
+        if ($owner->current_character === $character->name && $balances->count() <= 1
+            && (! $balances->first() || (! $balances->first()->trashed() && $balances->first()->bailiff_xp === null))) {
+            $this->switch($owner, $owner->current_character);
+            $records = $this->resolve($owner, $candidate->character_name, true);
+            $balances = UserXp::withTrashed()->where('user_id', $owner->id)->lockForUpdate()->get();
+        }
         if ($balances->count() !== 1 || $balances->first()->trashed() || $balances->first()->bailiff_xp === null) {
             $this->conflict();
         }
@@ -83,7 +161,7 @@ class ActiveCharacterXpService
             $this->conflict();
         }
 
-        return $records + ['owner' => $owner, 'balance' => $balance];
+        return $records + ['owner' => $owner, 'balance' => $balance, 'inherited' => $inherited];
     }
 
     private function lockPlaceholderTracker(User $owner, Character $character, int $id): array
@@ -196,9 +274,7 @@ class ActiveCharacterXpService
         }
         $rank = $player->rank;
         if ($rank !== $player->getOriginal('rank') || ! $character->rank_id) {
-            if ((strtoupper($character->character_type) === 'CLERK') !== ($rank === 'Clerk')) {
-                $this->conflict();
-            }
+            $this->validateCharacterRank($character, $rank);
             $character->rank_id = $this->rankForName($rank)->id;
         }
         $level = app(CharacterXpService::class)->calculateLevel($total, $rank);
@@ -208,6 +284,7 @@ class ActiveCharacterXpService
         $character->quest_xp = $player->mission_xp;
         $character->report_xp = $player->report_xp;
         $character->ex_char_xp = $player->extra_xp;
+        $character->bailiff_xp = $player->bailiff_xp;
         $character->total_xp = $total;
         $character->current_level = $level;
         $character->saveQuietly();
@@ -250,7 +327,7 @@ class ActiveCharacterXpService
                 $this->conflict();
             }
         }
-        $componentsChanged = $player->isDirty(['rank_xp', 'mission_xp', 'report_xp', 'extra_xp']);
+        $componentsChanged = $player->isDirty(['rank_xp', 'mission_xp', 'report_xp', 'extra_xp', 'bailiff_xp']);
         if (($records['opaque_snapshot'] && $componentsChanged)
             || ($records['death_snapshot'] && $player->isDirty(['mission_xp', 'report_xp', 'extra_xp', 'sessions_count']))
             || ($records['fallen'] && $player->isDirty('reason'))) {
@@ -267,19 +344,25 @@ class ActiveCharacterXpService
             || $player->sessions_count < $player->getOriginal('sessions_count')) {
             $this->ensureDistributedAwardsPreserved($player);
         }
-        if ($player->isDirty('rank')) {
-            if ((strtoupper($character->character_type) === 'CLERK') !== ($player->rank === 'Clerk')) {
-                $this->conflict();
-            }
+        $rankChanged = $player->isDirty('rank');
+        if ($rankChanged) {
+            $this->validateCharacterRank($character, $player->rank);
             $character->rank_id = $this->rankForName($player->rank)->id;
         }
-        if ($componentsChanged) {
+        $rankLevel = app(CharacterXpService::class)->calculateLevel($total, $player->rank);
+        $rankChangesLevel = $rankChanged && $rankLevel !== $character->current_level;
+        if ($records['opaque_snapshot'] && $rankChangesLevel) {
+            throw ValidationException::withMessages(['rank' => __('This historical snapshot requires manual reconciliation before changing its XP.')]);
+        }
+        $progressChanged = $componentsChanged || $rankChangesLevel;
+        if ($progressChanged) {
             $character->rank_floor_xp = $player->rank_xp;
             $character->quest_xp = $player->mission_xp;
             $character->report_xp = $player->report_xp;
             $character->ex_char_xp = $player->extra_xp;
+            $character->bailiff_xp = $player->bailiff_xp;
             $character->total_xp = $total;
-            $character->current_level = app(CharacterXpService::class)->calculateLevel($total, $player->rank);
+            $character->current_level = $rankLevel;
             $player->total_xp = $total;
             $player->level = $character->current_level;
         }
@@ -287,10 +370,10 @@ class ActiveCharacterXpService
             $character->saveQuietly();
         }
         $player->save();
-        if (! $xp && Schema::hasTable('character_xp') && $componentsChanged) {
+        if (! $xp && Schema::hasTable('character_xp') && $progressChanged) {
             $xp = new CharacterXp(['character_id' => $character->id]);
         }
-        if ($xp && $componentsChanged) {
+        if ($xp && $progressChanged) {
             $xp->fill([
                 'current_level' => $character->current_level, 'total_xp' => $character->total_xp,
                 'quest_xp' => $character->quest_xp, 'report_xp' => $character->report_xp,
@@ -547,10 +630,21 @@ class ActiveCharacterXpService
         $profile->save();
     }
 
+    private function validateCharacterRank(Character $character, string $rank): void
+    {
+        $isClerk = strtoupper($character->character_type) === 'CLERK';
+        if (($rank === 'Clerk' && ! $isClerk)
+            || ($isClerk && ! in_array($rank, ['Clerk', 'Inaktif', 'Gezgin'], true))) {
+            $this->conflict();
+        }
+    }
+
     private function rankForName(string $name): Rank
     {
         // Match RankSeeder's standard defaults without replacing existing rank records.
         $standard = [
+            'Inaktif' => [0, 0],
+            'Gezgin' => [0, 0],
             'Aday' => [0, 1],
             'Üye' => [1500, 3],
             'Kıdemli' => [20067.50, 4],

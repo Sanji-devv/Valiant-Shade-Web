@@ -127,6 +127,83 @@ class QuestReportService
         return $decoded;
     }
 
+    public function reconcileExplicitZeroCuts(bool $apply = false): array
+    {
+        return $this->withArchiveLock(function () use ($apply): array {
+            $reports = $this->getAllReportsData();
+
+            return DB::transaction(function () use ($reports, $apply): array {
+                $ids = array_values(array_filter(array_column($reports, 'quest_id'), fn ($id) =>
+                    is_int($id) || (is_string($id) && ctype_digit($id))));
+                $duplicateIds = array_keys(array_filter(array_count_values($ids), fn ($count) => $count > 1));
+                $quests = Quest::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $changes = [];
+                $conflicts = [];
+                foreach ($reports as $report) {
+                    $id = $report['quest_id'] ?? null;
+                    if ((! is_int($id) && ! (is_string($id) && ctype_digit($id)))
+                        || (int) $id <= 0 || in_array($id, $duplicateIds, false) || ! $quests->has($id)) {
+                        $conflicts[] = $id;
+                        continue;
+                    }
+                    $quest = $quests->get($id);
+                    $fields = [
+                        'total_xp' => 'base_xp', 'depo_cut' => 'depo_fee_xp',
+                        'extra_reward' => 'bonus_pool_xp',
+                    ];
+                    foreach ($fields as $source => $column) {
+                        if (! isset($report[$source]) || ! is_numeric($report[$source])
+                            || abs((float) $report[$source] - (float) $quest->$column) > 0.001) {
+                            $conflicts[] = $id;
+                            continue 2;
+                        }
+                    }
+                    $fix = [];
+                    foreach (['guild_cut' => ['guild_cut_xp', 0.05], 'rapor_cut' => ['report_reward_xp', 0.10]] as $source => [$column, $rate]) {
+                        if (! isset($report[$source]) || ! is_numeric($report[$source])) {
+                            $conflicts[] = $id;
+                            continue 2;
+                        }
+                        $current = (float) $quest->$column;
+                        $expected = (float) $report[$source];
+                        if (abs($current - $expected) <= 0.001) {
+                            continue;
+                        }
+                        if (abs($expected) > 0.001 || abs($current - round((float) $quest->base_xp * $rate, 2)) > 0.001) {
+                            $conflicts[] = $id;
+                            continue 2;
+                        }
+                        $fix[$column] = $current;
+                    }
+                    if ($fix === []) {
+                        continue;
+                    }
+                    $net = max(0, (float) $quest->base_xp - (float) $quest->guild_cut_xp
+                        - (float) $quest->depo_fee_xp - (float) $quest->report_reward_xp
+                        + (float) $quest->bonus_pool_xp);
+                    if (abs($net - (float) $quest->net_pool_xp) > 0.001) {
+                        $conflicts[] = $id;
+                        continue;
+                    }
+                    $changes[] = ['quest_id' => $id, 'previous_cuts' => $fix];
+                    if ($apply) {
+                        foreach ($fix as $column => $previous) {
+                            $quest->$column = 0;
+                        }
+                        $quest->save();
+                    }
+                }
+                if ($apply && $conflicts !== []) {
+                    throw ValidationException::withMessages([
+                        'reports' => __('Some report records could not be reconciled; no changes were saved.'),
+                    ]);
+                }
+
+                return ['applied' => $apply, 'changes' => $changes, 'conflicts' => $conflicts];
+            });
+        });
+    }
+
     /**
      * Save reports array to storage file.
      */
@@ -1465,7 +1542,8 @@ class QuestReportService
             $character->current_level = app(CharacterXpService::class)->calculateLevel($character->total_xp, $player->rank);
 
             if (strtoupper($character->character_type ?? '') !== 'CLERK'
-                && ! in_array((int) $character->rank_id, [2, 6, 7, 8], true)) {
+                && ! in_array((int) $character->rank_id, [2, 6, 7, 8], true)
+                && ! in_array($player->rank, ['Inaktif', 'Gezgin'], true)) {
                 $rankName = Character::calculateRankFromLevelAndSessions(
                     $character->current_level,
                     $player->sessions_count

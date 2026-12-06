@@ -546,6 +546,25 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertEquals(3300, $profile->fresh()->sheet_data['nextLevelXp']);
     }
 
+    public function test_report_preserves_inactive_and_traveler_ranks(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        foreach (['Inaktif', 'Gezgin'] as $rankName) {
+            $rank = \App\Models\Rank::create(['name' => $rankName, 'hierarchy_order' => 0]);
+            $character = Character::create(['user_id' => $admin->id, 'name' => $rankName.' Hero']);
+            $character->rank_id = $rank->id;
+            $character->saveQuietly();
+            PlayerXp::create(['user_id' => $admin->id, 'character_name' => $character->name,
+                'rank' => $rankName, 'level' => 1]);
+            $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', [
+                'title' => $rankName.' Report', 'date' => '2026-11-16', 'level' => 1,
+                'gm' => 'GM', 'reporter' => $character->name,
+            ])->assertOk();
+            $this->assertDatabaseHas('characters', ['id' => $character->id, 'rank_id' => $rank->id]);
+            $this->assertDatabaseHas('player_xps', ['character_name' => $character->name, 'rank' => $rankName]);
+        }
+    }
+
     public function test_manual_depot_cut_changes_award_and_cannot_exceed_pool(): void
     {
         $admin = User::factory()->create(['role' => 'ADMIN']);
@@ -1047,6 +1066,69 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertEquals(0, $reports['Successful Depot']['depo_cut']);
         $this->assertEquals(12.5, $reports['Manual Depot']['depo_cut']);
         $this->assertDatabaseHas('quests', ['title' => 'Failed Depot', 'depo_fee_xp' => 250]);
+    }
+
+    public function test_import_preserves_explicit_zero_guild_and_report_cuts(): void
+    {
+        $this->service->importReports([[
+            'Görev adı' => 'Zero Cuts', 'Tarih' => '2020-01-01', 'XP' => 1000,
+            'Lonca' => 0, 'Rapor' => 0, 'Depo' => 0,
+        ]]);
+        $this->assertDatabaseHas('quests', [
+            'title' => 'Zero Cuts', 'base_xp' => 1000, 'guild_cut_xp' => 0,
+            'report_reward_xp' => 0, 'net_pool_xp' => 1000,
+        ]);
+    }
+
+    public function test_historical_zero_cut_reconciliation_is_previewed_and_idempotent(): void
+    {
+        $this->service->importReports([[
+            'Görev adı' => 'Historical Zero Cuts', 'Tarih' => '2020-01-01', 'XP' => 1000,
+            'Lonca' => 0, 'Rapor' => 0, 'Depo' => 0,
+        ]]);
+        $report = collect($this->service->getAllReportsData())->firstWhere('title', 'Historical Zero Cuts');
+        file_put_contents($this->service->archivePath, json_encode([$report], JSON_THROW_ON_ERROR));
+        DB::table('quests')->where('id', $report['quest_id'])->update([
+            'guild_cut_xp' => 50, 'report_reward_xp' => 100, 'net_pool_xp' => 850,
+        ]);
+        $preview = $this->service->reconcileExplicitZeroCuts();
+        $this->assertFalse($preview['applied']);
+        $this->assertSame([], $preview['conflicts']);
+        $this->assertCount(1, $preview['changes']);
+        $this->artisan('xp:reconcile-report-cuts')->assertSuccessful();
+        $this->assertDatabaseHas('quests', ['id' => $report['quest_id'], 'guild_cut_xp' => 50, 'report_reward_xp' => 100]);
+
+        $result = $this->service->reconcileExplicitZeroCuts(true);
+        $this->assertTrue($result['applied']);
+        $this->assertDatabaseHas('quests', ['id' => $report['quest_id'], 'guild_cut_xp' => 0,
+            'report_reward_xp' => 0, 'net_pool_xp' => 1000]);
+        $this->assertSame([], $this->service->reconcileExplicitZeroCuts(true)['changes']);
+        $this->assertSame([$report], $this->service->getAllReportsData());
+    }
+
+    public function test_historical_zero_cut_reconciliation_rolls_back_on_unexplained_mismatch(): void
+    {
+        $this->service->importReports([
+            ['Görev adı' => 'Repairable Cut', 'Tarih' => '2020-01-01', 'XP' => 1000, 'Lonca' => 0, 'Rapor' => 0, 'Depo' => 0],
+            ['Görev adı' => 'Conflicting Cut', 'Tarih' => '2020-01-02', 'XP' => 1000, 'Lonca' => 0, 'Rapor' => 0, 'Depo' => 0],
+        ]);
+        $reports = collect($this->service->getAllReportsData())->whereIn('title', ['Repairable Cut', 'Conflicting Cut'])->values();
+        file_put_contents($this->service->archivePath, json_encode($reports, JSON_THROW_ON_ERROR));
+        $repairable = $reports->firstWhere('title', 'Repairable Cut')['quest_id'];
+        $conflicting = $reports->firstWhere('title', 'Conflicting Cut')['quest_id'];
+        DB::table('quests')->where('id', $repairable)->update(['guild_cut_xp' => 50, 'net_pool_xp' => 950]);
+        DB::table('quests')->where('id', $conflicting)->update(['guild_cut_xp' => 99, 'net_pool_xp' => 901]);
+
+        $preview = $this->service->reconcileExplicitZeroCuts();
+        $this->assertCount(1, $preview['changes']);
+        $this->assertSame([$conflicting], $preview['conflicts']);
+        try {
+            $this->service->reconcileExplicitZeroCuts(true);
+            $this->fail('Conflicting records must stop the reconciliation.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('reports', $exception->errors());
+        }
+        $this->assertDatabaseHas('quests', ['id' => $repairable, 'guild_cut_xp' => 50, 'net_pool_xp' => 950]);
     }
 
     public function test_import_rejects_depot_formula_without_a_known_status(): void

@@ -44,6 +44,60 @@ class CharacterXpService
         return $diff > 0 ? round($diff, 2) : 0.00;
     }
 
+    public function calculateSheetRankXp(
+        string $rank,
+        int $sessions,
+        float $questXp,
+        float $reportXp,
+        float $bailiffXp,
+        float $inheritanceXp,
+        float $wikiXp,
+        ?float $expertShare = null
+    ): int {
+        $components = [$questXp, $reportXp, $bailiffXp, $inheritanceXp, $wikiXp];
+        if ($sessions < 0 || min($components) < 0 || count(array_filter($components, 'is_finite')) !== count($components)) {
+            throw new \InvalidArgumentException('Rank XP inputs must be finite and nonnegative.');
+        }
+        $direct = $questXp + $reportXp + $bailiffXp + $inheritanceXp + $wikiXp;
+        $other = $bailiffXp + $inheritanceXp + $wikiXp;
+        if ($rank === 'Clerk') {
+            return (int) self::CLERK_FLOOR_XP;
+        }
+        if ($rank === 'Aday') {
+            // The campaign's two-session minimum supplements the workbook's Aday formula.
+            return (int) floor(max(0, ($sessions >= 2 ? 1300 : 0) - $direct));
+        }
+        if (in_array($rank, ['Inaktif', 'Gezgin'], true)) {
+            return (int) floor(max(0, $this->calculateInactiveFloor($sessions) - $direct));
+        }
+        if (in_array($rank, ['Uzman', 'Margrave (U)', 'Temsilci'], true)) {
+            if ($expertShare === null || ! is_finite($expertShare) || $expertShare < 0) {
+                throw new \InvalidArgumentException('A nonnegative expert pool share is required.');
+            }
+
+            return (int) floor($expertShare * ($rank === 'Temsilci' ? 2 : 1));
+        }
+        if (! in_array($rank, ['Üye', 'Kıdemli', 'Margrave'], true)) {
+            throw new \InvalidArgumentException('Unsupported rank for the sheet XP formula.');
+        }
+        $otherLevel = LevelThreshold::calculateLevelFromXp($other);
+        $targetLevel = $rank === 'Üye'
+            ? (int) floor(($sessions + 2 * $otherLevel - 2) / 2) + 1
+            : (int) floor(($sessions + ($other < 15000 ? 5 : 0) + 3 * $otherLevel - 3) / 3)
+                + ($rank === 'Margrave' ? 2 : 1);
+        $targetLevel = min(20, max(1, $targetLevel));
+        $thresholds = LevelThreshold::orderBy('level')->pluck('required_xp', 'level')->all();
+        if ($thresholds === []) {
+            $thresholds = PlayerXp::getXpThresholds();
+        }
+        if (! array_key_exists($targetLevel, $thresholds)) {
+            throw new RuntimeException('The required rank XP threshold is not configured.');
+        }
+        $minimum = $rank === 'Üye' ? 0 : 15000;
+
+        return (int) floor(max(0, $minimum - $direct, (float) $thresholds[$targetLevel] - $direct));
+    }
+
     /**
      * Sütun D: Toplam XP = H + I + J + K + L + M
      * Total XP = rank_floor_xp + quest_xp + report_xp + bailiff_xp + ex_char_xp + wiki_xp

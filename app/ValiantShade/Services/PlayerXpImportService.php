@@ -22,6 +22,30 @@ class PlayerXpImportService
             throw new PlayerXpImportException(__('The XP file could not be read: :path', ['path' => $path]));
         }
         $rows = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        if (is_array($rows) && isset($rows['Aktif'], $rows['KIA_MIA'])
+            && is_array($rows['Aktif']) && array_is_list($rows['Aktif'])
+            && is_array($rows['KIA_MIA']) && array_is_list($rows['KIA_MIA'])) {
+            $active = array_map(static function (mixed $row): mixed {
+                return is_array($row) ? $row + ['İsim_2' => ''] : $row;
+            }, $rows['Aktif']);
+            $fallen = array_map(static function (mixed $row): mixed {
+                if (! is_array($row)) {
+                    return $row;
+                }
+
+                return [
+                    'İsim' => '',
+                    'İsim_2' => $row['İsim'] ?? '',
+                    'Oyuncu_2' => $row['Oyuncu'] ?? '',
+                    'XP_2' => $row['XP'] ?? 0,
+                    'Sebep' => $row['Sebep'] ?? '',
+                    'Oyun' => $row['Oyun'] ?? 0,
+                    'Görev_3' => $row['Görev'] ?? 0,
+                    'Rapor_2' => $row['Rapor'] ?? 0,
+                ];
+            }, $rows['KIA_MIA']);
+            $rows = array_merge($active, $fallen);
+        }
         if (! is_array($rows) || ! array_is_list($rows) || $rows === []) {
             throw new PlayerXpImportException(__('The XP file is empty or is not a valid list of records.'));
         }
@@ -143,6 +167,22 @@ class PlayerXpImportService
                 $candidates = $existing->get($nameKey, collect());
                 $matches = $candidates->filter(fn ($xp) => $this->key($xp->player_name ?? '') === $playerKey
                     && (in_array($xp->status, ['kia', 'mia'], true) === in_array($data['status'], ['kia', 'mia'], true)));
+                if ($matches->isEmpty() && $playerKey !== '') {
+                    $matches = $candidates->filter(function ($xp) use ($data, $playerKey): bool {
+                        if ($xp->user_id !== null
+                            || in_array($xp->status, ['kia', 'mia'], true) !== in_array($data['status'], ['kia', 'mia'], true)) {
+                            return false;
+                        }
+                        foreach (explode("\n", (string) $xp->notes) as $line) {
+                            if (str_starts_with($line, 'Source player: ')
+                                && $this->key(substr($line, strlen('Source player: '))) === $playerKey) {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    });
+                }
                 if ($matches->isEmpty() && $owner) {
                     $matches = $candidates->filter(fn ($xp) => (int) $xp->user_id === (int) $owner->id
                         && (in_array($xp->status, ['kia', 'mia'], true) === in_array($data['status'], ['kia', 'mia'], true)));

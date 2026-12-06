@@ -8,6 +8,7 @@ use App\Models\PlayerXp;
 use App\Models\User;
 use App\Services\CharacterXpService;
 use App\ValiantShade\Contracts\PlayerXpRepositoryInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -40,25 +41,54 @@ class PlayerXpService
         return $this->repository->create($data);
     }
 
-    public function updateAdventurer(int $id, array $data): PlayerXp
+    public function updateAdventurer(int $id, array $data, bool $canEditBalance = false): PlayerXp
     {
-        return DB::transaction(function () use ($id, $data) {
+        return DB::transaction(function () use ($id, $data, $canEditBalance) {
             $service = app(ActiveCharacterXpService::class);
-            $records = $service->lockLinkedTracker($id);
+            if ($canEditBalance && ($data['rank'] ?? null) === 'Inaktif') {
+                $rankOnly = $service->setInactiveRank($id, $data);
+                if ($rankOnly) {
+                    return $rankOnly;
+                }
+            }
+            $records = $service->lockLinkedTracker($id, isset($data['bailiff_xp']) || isset($data['rank']));
             if ($records) {
                 $player = $records['player'];
-                foreach (['character_name', 'player_name', 'status', 'bailiff_xp', 'bonus_xp'] as $field) {
+                foreach (['character_name', 'player_name', 'status', 'bonus_xp'] as $field) {
                     if (array_key_exists($field, $data) && $data[$field] !== null
                         && (string) $data[$field] !== (string) ($player->$field ?? '')) {
                         throw ValidationException::withMessages([$field => __('Ownership, status and user XP balances require a separate operation.')]);
                     }
+                }
+                $bailiffChanged = isset($data['bailiff_xp']) && (int) $data['bailiff_xp'] !== $player->bailiff_xp;
+                if ($bailiffChanged) {
+                    if (! $canEditBalance) {
+                        throw new AuthorizationException;
+                    }
+                    if (! ($records['placeholder'] ?? false)
+                        && $records['owner']->current_character !== $records['character']->name) {
+                        throw ValidationException::withMessages(['bailiff_xp' => __('Bailiff XP can only be edited on the selected character.')]);
+                    }
+                    $player->bailiff_xp = (int) $data['bailiff_xp'];
                 }
                 foreach (['rank_xp', 'mission_xp', 'report_xp', 'extra_xp', 'sessions_count', 'rank', 'notes', 'reason'] as $field) {
                     if (array_key_exists($field, $data) && $data[$field] !== null) {
                         $player->$field = $data[$field];
                     }
                 }
-                return $service->saveLinkedTracker($records, isset($data['total_xp']) ? (int) $data['total_xp'] : null);
+                if ($records['inherited'] && ((! $bailiffChanged && ! $player->isDirty('rank'))
+                    || $player->isDirty(['rank_xp', 'mission_xp', 'report_xp', 'extra_xp', 'sessions_count', 'reason']))) {
+                    throw ValidationException::withMessages(['xp' => __('An inheritance link requires manual reconciliation before changing this XP record.')]);
+                }
+                if ($bailiffChanged && ! $player->isDirty('rank')) {
+                    $this->updateRankForBalanceChange($player);
+                }
+                $player = $service->saveLinkedTracker($records, isset($data['total_xp']) ? (int) $data['total_xp'] : null);
+                if ($bailiffChanged && ! ($records['placeholder'] ?? false)) {
+                    $records['balance']->bailiff_xp = $player->bailiff_xp;
+                    $records['balance']->save();
+                }
+                return $player;
             }
             $existing = $this->lockUnlinkedTracker($id);
             if (empty($data['rank']) && $existing && stripos((string) $existing->rank, 'Margrave (U)') !== false) {
@@ -66,6 +96,19 @@ class PlayerXpService
             }
             return $this->repository->update($id, $this->prepareAdventurerData($data));
         });
+    }
+
+    private function updateRankForBalanceChange(PlayerXp $player): void
+    {
+        if (! in_array($player->rank, ['Aday', 'Üye', 'Kıdemli', 'Uzman'], true)) {
+            return;
+        }
+        $total = $player->rank_xp + $player->mission_xp + $player->report_xp + $player->extra_xp
+            + $player->bailiff_xp + $player->bonus_xp + $player->xp_rounding_adjustment;
+        $level = app(CharacterXpService::class)->calculateLevel($total, $player->rank);
+        if ($level !== $player->level) {
+            $player->rank = PlayerXp::calculateRankFromLevelAndSessions($level, $player->sessions_count);
+        }
     }
 
     public function deleteAdventurer(int $id): bool
@@ -83,7 +126,7 @@ class PlayerXpService
     {
         return DB::transaction(function () use ($id, $amount, $category, $note) {
             $service = app(ActiveCharacterXpService::class);
-            $records = $service->lockLinkedTracker($id);
+            $records = $service->lockLinkedTracker($id, $category === 'bailiff');
             if ($records) {
                 $adventurer = $records['player'];
                 $owner = $records['owner'];
@@ -91,6 +134,14 @@ class PlayerXpService
                     throw ValidationException::withMessages(['amount' => __('XP awards must be positive.')]);
                 }
                 if ($category === 'bailiff') {
+                    if ($records['placeholder'] ?? false) {
+                        $adventurer->bailiff_xp += $amount;
+                        $this->updateRankForBalanceChange($adventurer);
+                        if ($note) {
+                            $adventurer->notes = ($adventurer->notes ? $adventurer->notes."\n" : '')."[".now()->format('Y-m-d H:i')."] +{$amount} XP ({$category}): {$note}";
+                        }
+                        return $service->saveLinkedTracker($records);
+                    }
                     if ($owner->current_character !== $adventurer->character_name) {
                         throw ValidationException::withMessages(['xp' => __('Bailiff XP must be awarded to the selected character.')]);
                     }

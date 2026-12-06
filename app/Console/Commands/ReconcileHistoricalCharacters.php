@@ -8,14 +8,16 @@ use Throwable;
 
 class ReconcileHistoricalCharacters extends Command
 {
-    protected $signature = 'xp:reconcile-historical {snapshot : Path to the Player XP Tracker JSON} {--apply : Persist the reconciliation}';
+    protected $signature = 'xp:reconcile-historical {snapshot : Path to the Player XP Tracker JSON} {--apply : Persist the reconciliation} {--cleared : Reconcile an existing, completely cleared XP registry}';
 
     protected $description = 'Preview or apply a one-time reconciliation of historical characters and report XP.';
 
     public function handle(HistoricalCharacterReconciliationService $service): int
     {
         try {
-            $result = $service->reconcile($this->argument('snapshot'), (bool) $this->option('apply'));
+            $result = $this->option('cleared')
+                ? $service->reconcileCleared($this->argument('snapshot'), (bool) $this->option('apply'))
+                : $service->reconcile($this->argument('snapshot'), (bool) $this->option('apply'));
         } catch (Throwable $exception) {
             report($exception);
             $this->error($exception->getMessage());

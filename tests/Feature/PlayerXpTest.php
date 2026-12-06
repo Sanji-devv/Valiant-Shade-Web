@@ -37,6 +37,59 @@ class PlayerXpTest extends TestCase
         $this->assertEquals(32, PlayerXp::fallen()->count());
     }
 
+    public function test_rank_action_and_prioritized_rank_options_are_rendered(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $response = $this->actingAs($admin)->get('/valiant-shade/pages/xp-tracker')->assertOk();
+        $response->assertSee('btn-change-rank', false)->assertSee(__('Change Rank'));
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $options = $document->getElementById('editRank')->getElementsByTagName('option');
+        $this->assertSame('Inaktif', $options->item(0)->getAttribute('value'));
+        $this->assertSame('Gezgin', $options->item(1)->getAttribute('value'));
+    }
+
+    public function test_roster_is_ordered_by_saved_level_then_xp_with_stable_ties(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $member = PlayerXp::create(['character_name' => 'Member', 'rank' => 'Üye', 'level' => 3, 'total_xp' => 9999]);
+        $traveler = PlayerXp::create(['character_name' => 'Traveler', 'rank' => 'Gezgin', 'level' => 3, 'total_xp' => 9000]);
+        $inactive = PlayerXp::create(['character_name' => 'Inactive', 'rank' => 'Inaktif', 'level' => 2, 'total_xp' => 300]);
+        $special = PlayerXp::create(['character_name' => 'Special', 'rank' => 'Margrave (U)', 'level' => 4, 'total_xp' => 500]);
+        $tie = PlayerXp::create(['character_name' => 'Tie', 'rank' => 'Aday', 'level' => 3, 'total_xp' => 9999]);
+        $response = $this->actingAs($admin)->get('/valiant-shade/pages/xp-tracker?sort_by=character_name&sort_dir=asc')->assertOk();
+        $this->assertSame([$special->id, $member->id, $tie->id, $traveler->id, $inactive->id],
+            $response->viewData('allAdventurers')->modelKeys());
+        $this->assertSame('Special', $response->viewData('statistics')['top_adventurer']['name']);
+        $response->assertSee('const adventurerOrder = ['.$special->id.','.$member->id.','.$tie->id.','.$traveler->id.','.$inactive->id.'];', false);
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        foreach ([$special->id, $member->id, $tie->id, $traveler->id, $inactive->id] as $index => $id) {
+            $position = $xpath->query("//tr[@data-id='$id']/td[contains(@class,'xp-position')]")->item(0);
+            $this->assertSame((string) ($index + 1), trim($position->textContent));
+        }
+    }
+
+    public function test_all_rank_filters_start_selected_including_special_and_existing_custom_ranks(): void
+    {
+        $user = User::factory()->create();
+        PlayerXp::create(['character_name' => 'Custom', 'rank' => 'Custom Rank']);
+        $response = $this->actingAs($user)->get('/valiant-shade/pages/xp-tracker')->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $options = $xpath->query("//input[contains(@class,'rank-filter-option')]");
+        $values = [];
+        foreach ($options as $option) {
+            $this->assertTrue($option->hasAttribute('checked'));
+            $values[] = $option->getAttribute('value');
+        }
+        foreach (['Aday', 'Inaktif', 'Gezgin', 'Üye', 'Kıdemli', 'Uzman', 'Clerk', 'Margrave', 'Margrave (U)', 'Temsilci', 'Custom Rank'] as $rank) {
+            $this->assertContains($rank, $values);
+        }
+    }
+
     public function test_xp_levels_enum_config_and_class(): void
     {
         // 1. Verify config/enums/xp_levels.php exists and contains all 21 levels (0 to 20)

@@ -78,13 +78,13 @@ class PlayerXp extends BaseModel
     ];
 
     public const RANKS = [
+        'Inaktif' => 'Inaktif',
+        'Gezgin' => 'Gezgin',
         'Aday' => 'Aday',
         'Üye' => 'Üye',
         'Uzman' => 'Uzman',
         'Kıdemli' => 'Kıdemli',
-        'Gezgin' => 'Gezgin',
         'Clerk' => 'Clerk',
-        'Inaktif' => 'Inaktif',
     ];
 
     public const STATUS_ACTIVE = 'active';

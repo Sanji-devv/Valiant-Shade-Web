@@ -373,14 +373,14 @@
             <i class="icon-base ti tabler-filter me-1"></i> <span id="rankFilterLabel">{{ __('All Ranks') }}</span>
           </button>
           <div class="dropdown-menu dropdown-menu-end p-2 xp-filter-menu" aria-labelledby="btnRankFilter" id="rankFilterMenu">
-            @foreach($ranks as $rk)
+            @foreach($filterRanks as $rk)
               <label class="dropdown-item rounded d-flex align-items-center gap-2 py-2">
-                <input class="form-check-input m-0 rank-filter-option" type="checkbox" value="{{ $rk }}">
+                <input class="form-check-input m-0 rank-filter-option" type="checkbox" value="{{ $rk }}" checked>
                 <span>{{ __($rk) }}</span>
               </label>
             @endforeach
             <div class="dropdown-divider"></div>
-            <button type="button" class="dropdown-item text-primary" id="btnClearRanks">{{ __('Clear Rank Filters') }}</button>
+            <button type="button" class="dropdown-item text-primary" id="btnClearRanks">{{ __('Select All Ranks') }}</button>
           </div>
         </div>
 
@@ -431,6 +431,7 @@
       <table class="table table-hover align-middle mb-0 xp-tracker-table" id="tableMainAdventurers">
         <thead class="table-light">
           <tr>
+            <th class="text-center" scope="col">{{ __('Position') }}</th>
             <th style="min-width: 160px;">{{ __('Adventurer & Player') }}</th>
             <th class="text-center" style="min-width: 150px; width: 165px;">{{ __('Level & Progress') }}</th>
             <th class="text-center" style="min-width: 100px; width: 110px;">{{ __('Rank / Status') }}</th>
@@ -446,6 +447,9 @@
           </tr>
         </thead>
         <tbody class="table-border-bottom-0">
+          @php
+            $positions = ['roster' => 0, 'fallen' => 0];
+          @endphp
           @forelse($allAdventurers as $adv)
             @php
               $isFallen = in_array($adv->status, ['kia', 'mia', 'retired'], true);
@@ -497,6 +501,7 @@
                 data-level="{{ $effectiveLevel }}"
                 data-status="{{ $adv->status }}">
               
+              <td class="text-center font-monospace fw-semibold xp-position">{{ ++$positions[$isFallen ? 'fallen' : 'roster'] }}</td>
               <!-- Character & Player -->
               <td style="min-width: 175px;">
                 <div class="d-flex align-items-center gap-2_5">
@@ -634,6 +639,11 @@
                             <i class="icon-base ti tabler-id me-2 text-primary"></i> {{ __('Adventurer Profile Sheet') }}
                           </a>
                         </li>
+                        <li>
+                          <a class="dropdown-item btn-change-rank" href="javascript:void(0);" data-id="{{ $adv->id }}">
+                            <i class="icon-base ti tabler-award me-2 text-primary"></i> {{ __('Change Rank') }}
+                          </a>
+                        </li>
                         @if($isFallen)
                           <li>
                             <a class="dropdown-item text-success btn-status-change" href="javascript:void(0);" data-id="{{ $adv->id }}" data-status="active" data-name="{{ $adv->character_name }}">
@@ -670,7 +680,7 @@
             </tr>
           @empty
             <tr>
-              <td colspan="7" class="text-center py-4 text-body-secondary">
+              <td colspan="8" class="text-center py-4 text-body-secondary">
                 <i class="icon-base ti tabler-info-circle fs-3 d-block mb-1"></i>
                 {{ __('No records found.') }}
               </td>
@@ -906,6 +916,7 @@
         <div class="col-6">
           <label class="form-label small" for="editBailiffXp">{{ __('Bailiff Bonus') }}</label>
           <input type="number" class="form-control form-control-sm font-monospace xp-input-edit" id="editBailiffXp" name="bailiff_xp" min="0">
+          <small class="text-body-secondary">{{ __('Linked Bailiff XP can be edited by an administrator on the selected character.') }}</small>
         </div>
         <div class="col-6">
           <label class="form-label small" for="editBonusXp">{{ __('Other Bonuses') }}</label>
@@ -1038,6 +1049,7 @@
 document.addEventListener('DOMContentLoaded', function() {
   const fastXpThresholds = @json($fastThresholds);
   window.adventurersData = @json($adventurersData);
+  const adventurerOrder = @json(array_keys($adventurersData));
   window.isAdmin = {{ $isAdmin ? 'true' : 'false' }};
   let activeTabFilter = 'roster';
 
@@ -1086,6 +1098,7 @@ document.addEventListener('DOMContentLoaded', function() {
     awardXpBtn: @json(__('Award XP')),
     quickXpBtn: @json(__('Add Quick XP')),
     editBtn: @json(__('Edit')),
+    changeRank: @json(__('Change Rank')),
     allRanks: @json(__('All Ranks')),
     ranksSelected: @json(__(':count selected', ['count' => '__COUNT__'])),
     allStatuses: @json(__('All Statuses')),
@@ -1195,9 +1208,9 @@ document.addEventListener('DOMContentLoaded', function() {
   function updateFilterLabels() {
     const selectedRanks = getSelectedRanks();
     const selectedStatuses = getSelectedStatuses();
-    rankFilterLabel.textContent = selectedRanks.length
-      ? i18n.ranksSelected.replace('__COUNT__', selectedRanks.length)
-      : i18n.allRanks;
+    rankFilterLabel.textContent = selectedRanks.length === rankFilterOptions.length
+      ? i18n.allRanks
+      : i18n.ranksSelected.replace('__COUNT__', selectedRanks.length);
     statusFilterLabel.textContent = selectedStatuses.length === statusFilterOptions.length
       ? i18n.allStatuses
       : i18n.statusesSelected.replace('__COUNT__', selectedStatuses.length);
@@ -1219,6 +1232,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const levelVal = filterLevel.value;
     updateFilterLabels();
 
+    let position = 0;
     // Filter Table Rows
     document.querySelectorAll('.adventurer-row').forEach(row => {
       const category = row.dataset.category;
@@ -1232,13 +1246,15 @@ document.addEventListener('DOMContentLoaded', function() {
         : category !== 'fallen';
 
       const matchSearch = !term || name.includes(term) || player.includes(term);
-      const matchRank = selectedRanks.length === 0 || selectedRanks.includes(rank);
+      const matchRank = selectedRanks.includes(rank);
       const matchLevel = !levelVal || level === levelVal;
 
       if (matchCategory && matchSearch && matchRank && matchLevel) {
         row.style.display = '';
+        row.querySelector('.xp-position').textContent = ++position;
       } else {
         row.style.display = 'none';
+        row.querySelector('.xp-position').textContent = '';
       }
     });
 
@@ -1260,7 +1276,8 @@ document.addEventListener('DOMContentLoaded', function() {
     let html = '';
     let count = 0;
 
-    for (const [id, adv] of Object.entries(window.adventurersData)) {
+    for (const id of adventurerOrder) {
+      const adv = window.adventurersData[id];
       const category = ['kia', 'mia', 'retired'].includes(adv.status) ? 'fallen' : adv.category;
       const matchCategory = activeTabFilter === 'fallen'
         ? category === 'fallen' && selectedStatuses.includes(adv.status)
@@ -1269,7 +1286,7 @@ document.addEventListener('DOMContentLoaded', function() {
       const name = (adv.character_name || '').toLowerCase();
       const player = (adv.player_name || '').toLowerCase();
       const matchSearch = !term || name.includes(term) || player.includes(term);
-      const matchRank = selectedRanks.length === 0 || selectedRanks.includes(adv.rank);
+      const matchRank = selectedRanks.includes(adv.rank);
       const effLevel = Math.max(1, Math.min(20, Number(adv.level) || calculateLevel(adv.total_xp, adv.rank)));
       const matchLevel = !levelVal || String(effLevel) === levelVal;
 
@@ -1317,6 +1334,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <div>
                   <div class="d-flex align-items-start justify-content-between mb-3">
                     <div class="d-flex align-items-center gap-3">
+                      <span class="badge bg-label-secondary font-monospace">#${count}</span>
                       <div class="avatar avatar-md cursor-pointer btn-open-profile" data-id="${adv.id}">
                         <span class="avatar-initial rounded-circle ${isFallen ? 'bg-label-danger' : 'bg-label-primary'} fw-bold fs-5 text-uppercase">
                           ${adv.character_name.substring(0, 2)}
@@ -1372,6 +1390,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     <button type="button" class="btn btn-xs btn-icon btn-label-primary rounded-circle btn-edit-adv" data-id="${adv.id}" title="${i18n.editBtn}">
                       <i class="icon-base ti tabler-pencil fs-6"></i>
                     </button>
+                    <button type="button" class="btn btn-xs btn-icon btn-label-primary rounded-circle btn-change-rank" data-id="${adv.id}" title="${i18n.changeRank}" aria-label="${i18n.changeRank}">
+                      <i class="icon-base ti tabler-award fs-6"></i>
+                    </button>
                   ` : ''}
                 </div>
               </div>
@@ -1396,14 +1417,14 @@ document.addEventListener('DOMContentLoaded', function() {
   if (btnClear) {
     btnClear.addEventListener('click', function() {
       searchInput.value = '';
-      rankFilterOptions.forEach(option => option.checked = false);
+      rankFilterOptions.forEach(option => option.checked = true);
       statusFilterOptions.forEach(option => option.checked = true);
       filterLevel.value = '';
       document.getElementById('tab-guild-btn').click();
     });
   }
   document.getElementById('btnClearRanks').addEventListener('click', function() {
-    rankFilterOptions.forEach(option => option.checked = false);
+    rankFilterOptions.forEach(option => option.checked = true);
     applyFilters();
   });
 
@@ -1420,6 +1441,20 @@ document.addEventListener('DOMContentLoaded', function() {
       const id = profileBtn.dataset.id || profileBtn.closest('[data-id]')?.dataset.id;
       const adv = window.adventurersData[id];
       if (adv) openProfileDrawer(adv);
+      return;
+    }
+
+    const rankBtn = e.target.closest('.btn-change-rank');
+    if (rankBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const adv = window.adventurersData[rankBtn.dataset.id];
+      if (adv) {
+        document.getElementById('offcanvasEditAdventurer').addEventListener('shown.bs.offcanvas', () => {
+          document.getElementById('editRank').focus();
+        }, { once: true });
+        openEditDrawer(adv);
+      }
       return;
     }
 
@@ -1585,14 +1620,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
   let editRoundingAdjustment = 0;
   let editSnapshotTotal = null;
+  let editSnapshotComponents = 0;
+  let editFallenSnapshot = false;
 
   // Edit Offcanvas Drawer
   function openEditDrawer(adv) {
     editRoundingAdjustment = parseInt(adv.xp_rounding_adjustment) || 0;
     const componentTotal = ['mission_xp', 'report_xp', 'rank_xp', 'extra_xp', 'bailiff_xp', 'bonus_xp']
       .reduce((sum, key) => sum + (parseInt(adv[key]) || 0), editRoundingAdjustment);
-    editSnapshotTotal = ['kia', 'mia'].includes(adv.status) && componentTotal !== Number(adv.total_xp)
-      ? Number(adv.total_xp) : null;
+    editSnapshotTotal = componentTotal !== Number(adv.total_xp) ? Number(adv.total_xp) : null;
+    editSnapshotComponents = componentTotal;
+    editFallenSnapshot = ['kia', 'mia'].includes(adv.status);
     document.getElementById('editAdventurerId').value = adv.id;
     document.getElementById('editCharacterName').value = adv.character_name;
     document.getElementById('editPlayerName').value = adv.player_name || '';
@@ -1650,7 +1688,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const b = parseInt(document.getElementById('editBailiffXp').value) || 0;
     const bo = parseInt(document.getElementById('editBonusXp').value) || 0;
 
-    const computed = editSnapshotTotal ?? (m + r + rk + ex + b + bo + editRoundingAdjustment);
+    const componentTotal = m + r + rk + ex + b + bo + editRoundingAdjustment;
+    const computed = editSnapshotTotal !== null && (editFallenSnapshot || componentTotal === editSnapshotComponents)
+      ? editSnapshotTotal : componentTotal;
     document.getElementById('editComputedTotalXp').textContent = computed.toLocaleString() + ' XP';
     document.getElementById('editTotalXp').value = computed;
     const lvl = calculateLevel(computed, document.getElementById('editRank').value);

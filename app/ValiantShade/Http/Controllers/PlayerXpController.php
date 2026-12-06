@@ -74,8 +74,6 @@ class PlayerXpController extends Controller
             'rank' => $request->get('rank'),
             'status' => $request->get('status'),
             'level' => $request->get('level'),
-            'sort_by' => $request->get('sort_by', 'total_xp'),
-            'sort_dir' => $request->get('sort_dir', 'desc'),
         ];
 
         // Fetch adventurers based on user search/sort filters
@@ -88,6 +86,11 @@ class PlayerXpController extends Controller
             ->pluck('player_name');
         $statistics = $this->service->getStatistics();
         $ranks = PlayerXp::RANKS;
+        $filterRanks = array_values(array_unique(array_filter(array_merge(
+            array_values($ranks),
+            ['Margrave', 'Margrave (U)', 'Temsilci'],
+            $allAdventurers->pluck('rank')->all()
+        ), fn ($rank) => is_string($rank) && $rank !== '')));
         $fastThresholds = PlayerXp::getXpThresholds();
         $xpFailsafes = PlayerXp::getXpFailsafes();
         $isAdmin = auth()->user()?->hasPermission('xp.read') ?? false;
@@ -134,6 +137,7 @@ class PlayerXpController extends Controller
             'adventurersData',
             'statistics',
             'ranks',
+            'filterRanks',
             'fastThresholds',
             'xpFailsafes',
             'isAdmin',
@@ -196,7 +200,7 @@ class PlayerXpController extends Controller
             'notes' => 'nullable|string|max:1000',
         ]);
 
-        $item = $this->service->updateAdventurer($id, $validated);
+        $item = $this->service->updateAdventurer($id, $validated, $request->user()?->isAdmin() ?? false);
 
         return response()->json([
             'success' => true,
@@ -287,6 +291,9 @@ class PlayerXpController extends Controller
             'category' => 'required|string|in:mission,report,rank,extra,bailiff',
             'note' => 'nullable|string|max:255',
         ]);
+        if ($validated['category'] === 'bailiff') {
+            abort_unless($request->user()?->isAdmin(), 403);
+        }
 
         try {
             $item = $this->service->addQuickXp($id, $validated['amount'], $validated['category'], $validated['note'] ?? null);
@@ -342,6 +349,9 @@ class PlayerXpController extends Controller
             'category' => 'required|string|in:mission,report,rank,extra,bailiff',
             'note' => 'nullable|string|max:255',
         ]);
+        if ($validated['category'] === 'bailiff') {
+            abort_unless($request->user()?->isAdmin(), 403);
+        }
 
         try {
             $updated = $this->service->batchAddQuickXp(

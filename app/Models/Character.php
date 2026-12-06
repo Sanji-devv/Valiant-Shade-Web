@@ -75,7 +75,10 @@ class Character extends BaseModel
             }
 
             // Dynamically recalculate guild rank for standard non-clerk characters
-            if (strtoupper($char->character_type ?? '') !== 'CLERK' && !in_array((int)$char->rank_id, [2, 6, 7, 8], true)) {
+            $isInactiveOrTraveler = $char->rank_id && Rank::whereKey($char->rank_id)
+                ->whereIn('name', ['Inaktif', 'Gezgin'])->exists();
+            if (strtoupper($char->character_type ?? '') !== 'CLERK'
+                && !in_array((int)$char->rank_id, [2, 6, 7, 8], true) && ! $isInactiveOrTraveler) {
                 $sessionsCount = 0;
                 if ($char->exists) {
                     $sessionsCount = $char->questParticipants()->count();

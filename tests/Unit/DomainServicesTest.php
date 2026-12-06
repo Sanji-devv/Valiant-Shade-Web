@@ -30,6 +30,47 @@ class DomainServicesTest extends TestCase
         }
     }
 
+    public function test_sheet_rank_xp_calculation_uses_games_components_and_expert_share(): void
+    {
+        $service = new CharacterXpService;
+
+        $this->assertSame(800, $service->calculateSheetRankXp('Aday', 2, 500, 0, 0, 0, 0));
+        $this->assertSame(3300, $service->calculateSheetRankXp('Clerk', 2, 500, 0, 0, 0, 0));
+        $this->assertSame(4200, $service->calculateSheetRankXp('Üye', 4, 500, 0, 1300, 0, 0));
+        $this->assertSame(13200, $service->calculateSheetRankXp('Kıdemli', 6, 500, 0, 1300, 0, 0));
+        $this->assertSame(32200, $service->calculateSheetRankXp('Margrave', 12, 500, 0, 1300, 0, 0));
+        $this->assertSame(2800, $service->calculateSheetRankXp('Inaktif', 4, 500, 0, 0, 0, 0));
+        $this->assertSame(0, $service->calculateSheetRankXp('Gezgin', 4, 3500, 0, 0, 0, 0));
+        $this->assertSame(137050, $service->calculateSheetRankXp('Uzman', 0, 0, 0, 0, 0, 0, 137050.75));
+        $this->assertSame(274101, $service->calculateSheetRankXp('Temsilci', 0, 0, 0, 0, 0, 0, 137050.75));
+    }
+
+    public function test_sheet_rank_xp_requires_a_verified_expert_share(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new CharacterXpService)->calculateSheetRankXp('Uzman', 0, 0, 0, 0, 0, 0);
+    }
+
+    public function test_quest_preserves_explicit_zero_cuts_and_calculates_only_missing_cuts(): void
+    {
+        $explicit = Quest::create([
+            'title' => 'Zero cuts', 'base_xp' => 1000, 'guild_cut_xp' => 0, 'report_reward_xp' => 0,
+        ]);
+        $this->assertEquals(0, $explicit->fresh()->guild_cut_xp);
+        $this->assertEquals(0, $explicit->fresh()->report_reward_xp);
+        $this->assertEquals(1000, $explicit->fresh()->net_pool_xp);
+
+        $explicit->update(['base_xp' => 2000]);
+        $this->assertEquals(0, $explicit->fresh()->guild_cut_xp);
+        $this->assertEquals(0, $explicit->fresh()->report_reward_xp);
+        $this->assertEquals(2000, $explicit->fresh()->net_pool_xp);
+
+        $default = Quest::create(['title' => 'Default cuts', 'base_xp' => 1000]);
+        $this->assertEquals(50, $default->fresh()->guild_cut_xp);
+        $this->assertEquals(100, $default->fresh()->report_reward_xp);
+    }
+
     /**
      * Requirement 4.1:
      * 10 kişilik bir partide 3000 Base XP, %5 Lonca, %10 Rapor ve 1000 Ek XP ile

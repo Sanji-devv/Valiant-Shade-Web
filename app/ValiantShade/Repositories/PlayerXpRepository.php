@@ -62,21 +62,7 @@ class PlayerXpRepository implements PlayerXpRepositoryInterface
             });
         }
 
-        $sortBy = $filters['sort_by'] ?? 'total_xp';
-        $sortDir = strtolower($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
-
-        $allowedSorts = [
-            'id', 'character_name', 'player_name', 'status', 'rank',
-            'level', 'sessions_count', 'total_xp', 'mission_xp', 'report_xp'
-        ];
-
-        if (in_array($sortBy, $allowedSorts)) {
-            $query->orderBy($sortBy, $sortDir);
-        } else {
-            $query->orderBy('total_xp', 'desc');
-        }
-
-        return $query->get();
+        return $query->orderByDesc('level')->orderByDesc('total_xp')->orderBy('id')->get();
     }
 
     public function find(int $id): ?PlayerXp
@@ -146,7 +132,8 @@ class PlayerXpRepository implements PlayerXpRepositoryInterface
         })->count();
 
         $totalGrandXp = (int) PlayerXp::sum('total_xp');
-        $topAdventurer = (clone $activeQuery)->orderBy('total_xp', 'desc')->first(['character_name', 'player_name', 'level', 'total_xp']);
+        $topAdventurer = (clone $activeQuery)->orderByDesc('level')->orderByDesc('total_xp')->orderBy('id')
+            ->first(['character_name', 'player_name', 'level', 'total_xp']);
 
         return [
             'total_active_count' => $totalActiveCount,

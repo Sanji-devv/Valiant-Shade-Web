@@ -61,10 +61,10 @@ class Quest extends BaseModel
     {
         static::saving(function (Quest $quest) {
             $base = (float) ($quest->base_xp ?? 0);
-            if (!isset($quest->guild_cut_xp) || $quest->guild_cut_xp == 0) {
+            if (!isset($quest->guild_cut_xp)) {
                 $quest->guild_cut_xp = round($base * 0.05, 2);
             }
-            if (!isset($quest->report_reward_xp) || $quest->report_reward_xp == 0) {
+            if (!isset($quest->report_reward_xp)) {
                 $quest->report_reward_xp = round($base * 0.10, 2);
             }
             if (!isset($quest->depo_fee_xp)) {

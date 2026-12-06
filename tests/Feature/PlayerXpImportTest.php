@@ -74,6 +74,25 @@ class PlayerXpImportTest extends TestCase
         $this->assertDatabaseHas('player_xps', ['id' => $xp->id, 'total_xp' => 10]);
     }
 
+    public function test_grouped_import_reuses_unknown_fallen_tracker_with_matching_source_player(): void
+    {
+        PlayerXp::create(['character_name' => 'Shared', 'player_name' => 'First', 'status' => 'active']);
+        $fallen = PlayerXp::create([
+            'character_name' => 'Shared', 'player_name' => 'Unknown', 'status' => 'kia',
+            'notes' => 'Source player: Second',
+        ]);
+        file_put_contents($this->path, json_encode([
+            'Aktif' => [['İsim' => 'Shared', 'Oyuncu' => 'First', 'XP' => 100]],
+            'KIA_MIA' => [['İsim' => 'Shared', 'Oyuncu' => 'Second', 'XP' => 200, 'Sebep' => 'KIA', 'Görev' => 400]],
+        ], JSON_THROW_ON_ERROR));
+
+        app(PlayerXpImportService::class)->import($this->path);
+
+        $this->assertSame(2, PlayerXp::where('character_name', 'Shared')->count());
+        $this->assertSame(200, $fallen->fresh()->total_xp);
+        $this->assertSame(400, $fallen->fresh()->mission_xp);
+    }
+
     public function test_invalid_json_does_not_change_records(): void
     {
         file_put_contents($this->path, '{');

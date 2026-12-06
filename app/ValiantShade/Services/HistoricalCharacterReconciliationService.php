@@ -9,6 +9,7 @@ use App\Models\GuildSetting;
 use App\Models\PlayerXp;
 use App\Models\Rank;
 use App\Models\User;
+use App\Services\CharacterXpService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -179,7 +180,114 @@ class HistoricalCharacterReconciliationService
         }
     }
 
-    private function reconcileLocked(string $path): array
+    public function reconcileCleared(string $path, bool $apply = false): array
+    {
+        if (! is_file($path) || ! is_readable($path) || ($hash = hash_file('sha256', $path)) === false) {
+            throw new RuntimeException('XP snapshot could not be read or hashed.');
+        }
+        foreach (['characters', 'player_xps'] as $table) {
+            if (! Schema::hasColumn($table, 'xp_rounding_adjustment')) {
+                throw new RuntimeException('The XP rounding adjustment migration is required.');
+            }
+        }
+
+        DB::beginTransaction();
+        try {
+            if (DB::getDriverName() === 'pgsql') {
+                DB::select('SELECT pg_advisory_xact_lock(?)', [60412181]);
+                DB::statement("SET LOCAL lock_timeout = '10s'");
+                DB::statement('LOCK TABLE users, user_xp, characters, character_profiles, player_xps, quest_report_xp_entries, quest_report_xp_distributions, quest_participants, guild_settings IN SHARE ROW EXCLUSIVE MODE');
+            }
+            if (DB::table('quest_report_xp_distributions')->exists()
+                || DB::table('quest_report_xp_entries')->where('state', '<>', 'historical')->exists()
+                || DB::table('user_xp')->exists()
+                || DB::table('character_graveyard')->exists()
+                || Character::withTrashed()->whereNotNull('inheritance_predecessor_id')->exists()
+                || (Schema::hasTable('character_xp') && CharacterXp::withTrashed()->exists())) {
+                throw new RuntimeException('Existing distributions, balances or inheritance require manual reconciliation.');
+            }
+            foreach ([
+                'player_xps' => ['total_xp', 'rank_xp', 'mission_xp', 'report_xp', 'bailiff_xp', 'extra_xp', 'bonus_xp'],
+                'characters' => ['total_xp', 'rank_floor_xp', 'quest_xp', 'report_xp', 'bailiff_xp', 'ex_char_xp', 'wiki_xp'],
+            ] as $table => $fields) {
+                $hasXp = DB::table($table)->whereNull('deleted_at')->where(function ($query) use ($fields): void {
+                    foreach ($fields as $field) {
+                        $query->orWhere($field, '<>', 0);
+                    }
+                })->exists();
+                if ($hasXp) {
+                    throw new RuntimeException('Existing XP must be reconciled before restoring a cleared snapshot.');
+                }
+            }
+            DB::table('characters')->whereNull('deleted_at')->update(['xp_rounding_adjustment' => 0]);
+            DB::table('player_xps')->whereNull('deleted_at')->update(['xp_rounding_adjustment' => 0]);
+            $result = $this->reconcileLocked($path, true);
+            $result['report_only_characters'] += $this->restoreExistingReportOnlyCharacters($path);
+            if (hash_file('sha256', $path) !== $hash) {
+                throw new RuntimeException('The XP snapshot changed during reconciliation; no records were changed.');
+            }
+            GuildSetting::set(self::MARKER, $hash);
+            GuildSetting::set(self::MARKER.'_result', json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+            if ($apply) {
+                DB::commit();
+            } else {
+                DB::rollBack();
+            }
+
+            return $result + ['applied' => $apply];
+        } catch (Throwable $exception) {
+            DB::rollBack();
+            throw $exception;
+        }
+    }
+
+    private function restoreExistingReportOnlyCharacters(string $path): int
+    {
+        $source = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        if (! is_array($source) || ! isset($source['Aktif'], $source['KIA_MIA'])) {
+            return 0;
+        }
+        $names = [];
+        foreach (array_merge($source['Aktif'], $source['KIA_MIA']) as $row) {
+            if (is_array($row) && isset($row['İsim'])) {
+                $names[$this->key((string) $row['İsim'])] = true;
+            }
+        }
+        $rankIds = Rank::query()->pluck('id', 'name');
+        $count = 0;
+        foreach (PlayerXp::query()->lockForUpdate()->get() as $player) {
+            if (isset($names[$this->key($player->character_name)])) {
+                continue;
+            }
+            $characters = Character::where('name', $player->character_name)->lockForUpdate()->get();
+            $entries = DB::table('quest_report_xp_entries')->where('player_xp_id', $player->id)->lockForUpdate()->get();
+            if ($characters->count() !== 1 || $entries->isEmpty() || $player->status !== 'active') {
+                continue;
+            }
+            $character = $characters->first();
+            if ((int) $character->user_id !== (int) $player->user_id || ! $this->hasEmptyCharacterXp($character)
+                || $entries->contains(fn ($entry) => $entry->state !== 'historical'
+                    || (int) $entry->character_id !== (int) $character->id
+                    || $this->key($entry->participant_name) !== $this->key($player->character_name))) {
+                continue;
+            }
+            $quest = $entries->sum(fn ($entry) => (float) $entry->quest_xp);
+            $report = $entries->sum(fn ($entry) => (float) $entry->report_xp);
+            $player->mission_xp = (int) floor($quest);
+            $player->report_xp = (int) floor($report);
+            $player->total_xp = (int) floor($quest + $report);
+            $player->xp_rounding_adjustment = $player->total_xp - $player->mission_xp - $player->report_xp;
+            $player->sessions_count = $entries->count();
+            $player->level = PlayerXp::calculateLevelFromXp($player->total_xp);
+            $player->save();
+            $this->copyTrackerToCharacter($player, $character, $rankIds);
+            $count++;
+        }
+
+        return $count;
+    }
+
+    private function reconcileLocked(string $path, bool $reconcileExisting = false): array
     {
         $imported = app(PlayerXpImportService::class)->import($path);
         $characters = Character::with('user')->lockForUpdate()->get()->groupBy(fn (Character $c) => $this->key($c->name));
@@ -202,6 +310,9 @@ class HistoricalCharacterReconciliationService
                     $this->key($c->user?->name ?? ''),
                     $this->key($c->user?->display_name ?? ''),
                 ], true));
+                if ($reconcileExisting && $matches->isEmpty() && $player->user_id !== null) {
+                    $matches = $candidates->filter(fn (Character $c) => (int) $c->user_id === (int) $player->user_id);
+                }
                 $character = $matches->count() === 1 ? $matches->first() : null;
                 if (! $character && $candidates->isEmpty() && $group->count() === 1) {
                     $player->notes = trim(($player->notes ? $player->notes."\n" : '').'Source player: '.($player->player_name ?? 'Unknown'));
@@ -210,6 +321,9 @@ class HistoricalCharacterReconciliationService
                     $characters->put($key, collect([$character]));
                 } elseif (! $character) {
                     $conflicts[] = $player->character_name;
+                    if ($reconcileExisting && $player->user_id !== null) {
+                        continue;
+                    }
                     $player->user_id = null;
                     $player->notes = trim(($player->notes ? $player->notes."\n" : '').'Source player: '.($player->player_name ?? 'Unknown'));
                     $player->player_name = 'Unknown';
@@ -223,13 +337,23 @@ class HistoricalCharacterReconciliationService
                 $statusConflict = ($expectedFallen !== $existingFallen)
                     || ($expectedFallen && strtoupper($player->status) !== $character->status);
                 $activeProfile = $statusConflict && CharacterProfile::where('character_id', (string) $character->id)->exists();
+                $profiles = CharacterProfile::where(function ($query) use ($character): void {
+                    $query->where('character_id', (string) $character->id)->orWhere('character_name', $character->name);
+                })->lockForUpdate()->get();
+                $profileConflict = $profiles->count() > 1 || $profiles->contains(
+                    fn (CharacterProfile $profile) => (int) $profile->user_id !== (int) $character->user_id
+                        || (string) $profile->getRawOriginal('character_id') !== (string) $character->id
+                        || $profile->character_name !== $character->name
+                );
                 if (($statusConflict && (! $expectedFallen || $activeProfile))
-                    || ! $this->hasEmptyCharacterXp($character)) {
+                    || $profileConflict || ! $this->hasEmptyCharacterXp($character)) {
                     $conflicts[] = $player->character_name;
-                    $player->user_id = null;
-                    $player->notes = trim(($player->notes ? $player->notes."\n" : '').'Source player: '.($player->player_name ?? 'Unknown'));
-                    $player->player_name = 'Unknown';
-                    $player->save();
+                    if (! $reconcileExisting || $player->user_id === null) {
+                        $player->user_id = null;
+                        $player->notes = trim(($player->notes ? $player->notes."\n" : '').'Source player: '.($player->player_name ?? 'Unknown'));
+                        $player->player_name = 'Unknown';
+                        $player->save();
+                    }
 
                     continue;
                 }
@@ -239,6 +363,11 @@ class HistoricalCharacterReconciliationService
 
                 $this->copyTrackerToCharacter($player, $character, $rankIds);
                 $player->user_id = $character->user_id;
+                if ($reconcileExisting && $this->key($character->user?->name ?? '') === 'unknown'
+                    && $this->key($player->player_name ?? '') !== 'unknown'
+                    && ! str_contains((string) $player->notes, 'Source player: ')) {
+                    $player->notes = trim(($player->notes ? $player->notes."\n" : '').'Source player: '.$player->player_name);
+                }
                 $player->player_name = $character->user?->name ?? 'Unknown';
                 $player->save();
                 $links[$key][] = [$character, $player];
@@ -409,6 +538,29 @@ class HistoricalCharacterReconciliationService
                 'ex_char_xp' => $character->ex_char_xp,
                 'wiki_xp' => $character->wiki_xp,
             ]);
+        }
+        $profile = CharacterProfile::where('character_id', (string) $character->id)
+            ->where('user_id', $character->user_id)->first();
+        if ($profile) {
+            $sheet = $profile->sheet_data ?? [];
+            if (! is_array($sheet)) {
+                throw new RuntimeException('The character profile contains invalid sheet data.');
+            }
+            $next = app(CharacterXpService::class)->nextLevelThreshold($character->total_xp, $player->rank)
+                ?? $character->total_xp;
+            $values = [
+                'currentXp' => $character->total_xp,
+                'level' => $character->current_level,
+                'nextLevelXp' => $next,
+                'guild_rank' => $player->rank,
+            ];
+            $sheet = array_merge($sheet, $values);
+            if (isset($sheet['sheetData']) && is_array($sheet['sheetData'])) {
+                $sheet['sheetData'] = array_merge($sheet['sheetData'], $values);
+            }
+            $profile->level = $character->current_level;
+            $profile->sheet_data = $sheet;
+            $profile->save();
         }
     }
 
