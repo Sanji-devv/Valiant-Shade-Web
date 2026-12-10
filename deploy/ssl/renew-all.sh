@@ -26,6 +26,9 @@ OPTIONAL_DOMAINS=(
   god.valiantshade.com
 )
 
+# gm ayrı sertifika — ana SAN genişletmesi LE rate-limit / NXDOMAIN önbelleğinde takılıyor.
+GM_CERT_SCRIPT="${APP_ROOT}/deploy/ssl/issue-gm-cert.sh"
+
 dns_resolves() {
   local host="$1"
   local ans
@@ -92,6 +95,13 @@ fi
 
 nginx -t
 systemctl reload nginx
+
+if [[ -x "${GM_CERT_SCRIPT}" ]]; then
+  echo "==> Game Master TLS (ayrı sertifika)..."
+  if ! "${GM_CERT_SCRIPT}"; then
+    echo "UYARI: ${GM_CERT_SCRIPT} başarısız (DNS veya LE rate-limit — 1 saat sonra tekrar deneyin: bash deploy/ssl/issue-gm-cert.sh)." >&2
+  fi
+fi
 
 echo "OK — $(date -Is)"
 certbot certificates 2>/dev/null | sed -n '/Certificate Name/,/^  Certificate/p' | head -24
