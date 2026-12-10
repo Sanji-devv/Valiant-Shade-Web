@@ -96,10 +96,15 @@ fi
 nginx -t
 systemctl reload nginx
 
-if [[ -x "${GM_CERT_SCRIPT}" ]]; then
+if [[ -x "${GM_CERT_SCRIPT}" && "${SKIP_GM_TLS:-0}" != "1" ]]; then
   echo "==> Game Master TLS (ayrı sertifika)..."
   if ! "${GM_CERT_SCRIPT}"; then
-    echo "UYARI: ${GM_CERT_SCRIPT} başarısız (DNS veya LE rate-limit — 1 saat sonra tekrar deneyin: bash deploy/ssl/issue-gm-cert.sh)." >&2
+    rc=$?
+    if [[ "${rc}" -eq 2 ]]; then
+      echo "UYARI: LE rate-limit — SKIP_GM_TLS=1 ile renew-all çalıştırabilirsiniz; ardından: bash deploy/ssl/issue-gm-cert.sh" >&2
+    else
+      echo "UYARI: ${GM_CERT_SCRIPT} başarısız — ana sertifikaya -d gm.valiantshade.com eklemeyin. Çözüm: bash deploy/ssl/issue-gm-cert.sh" >&2
+    fi
   fi
 fi
 
