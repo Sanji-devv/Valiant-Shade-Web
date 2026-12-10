@@ -28,6 +28,7 @@ OPTIONAL_DOMAINS=(
 
 # gm ayrı sertifika — ana SAN genişletmesi LE rate-limit / NXDOMAIN önbelleğinde takılıyor.
 GM_CERT_SCRIPT="${APP_ROOT}/deploy/ssl/issue-gm-cert.sh"
+GMH_CERT_SCRIPT="${APP_ROOT}/deploy/ssl/issue-gmh-cert.sh"
 
 dns_resolves() {
   local host="$1"
@@ -96,15 +97,26 @@ fi
 nginx -t
 systemctl reload nginx
 
-if [[ -x "${GM_CERT_SCRIPT}" && "${SKIP_GM_TLS:-0}" != "1" ]]; then
-  echo "==> Game Master TLS (ayrı sertifika)..."
-  if ! "${GM_CERT_SCRIPT}"; then
-    rc=$?
+run_gm_tls_script() {
+  local label="$1"
+  local script_path="$2"
+  echo "==> ${label}..."
+  if ! "${script_path}"; then
+    local rc=$?
     if [[ "${rc}" -eq 2 ]]; then
-      echo "UYARI: LE rate-limit — SKIP_GM_TLS=1 ile renew-all çalıştırabilirsiniz; ardından: bash deploy/ssl/issue-gm-cert.sh" >&2
+      echo "UYARI: LE rate-limit — SKIP_GM_TLS=1 ile renew-all çalıştırın; ardından ilgili issue-*-cert.sh" >&2
     else
-      echo "UYARI: ${GM_CERT_SCRIPT} başarısız — ana sertifikaya -d gm.valiantshade.com eklemeyin. Çözüm: bash deploy/ssl/issue-gm-cert.sh" >&2
+      echo "UYARI: ${script_path} başarısız — ana sertifikaya --expand ile gm/gmh eklemeyin." >&2
     fi
+  fi
+}
+
+if [[ "${SKIP_GM_TLS:-0}" != "1" ]]; then
+  if [[ -x "${GM_CERT_SCRIPT}" ]]; then
+    run_gm_tls_script "Game Master TLS (gm)" "${GM_CERT_SCRIPT}"
+  fi
+  if [[ -x "${GMH_CERT_SCRIPT}" ]]; then
+    run_gm_tls_script "Game Master TLS yedek (gmh)" "${GMH_CERT_SCRIPT}"
   fi
 fi
 

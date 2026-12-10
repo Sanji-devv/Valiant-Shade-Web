@@ -10,6 +10,7 @@ HOSTS=(
   gazete.valiantshade.com
   md.valiantshade.com
   gm.valiantshade.com
+  gmh.valiantshade.com
   npc.valiantshade.com
   tanri.valiantshade.com
   god.valiantshade.com

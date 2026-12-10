@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# gm.valiantshade.com için ayrı Let's Encrypt sertifikası.
+# GameMaster host için ayrı Let's Encrypt sertifikası (varsayılan: gm.valiantshade.com).
+# gmh: bash deploy/ssl/issue-gmh-cert.sh  veya GM_HOST=... NGINX_SITE=... issue-gm-cert.sh
 #
 # ÖNEMLİ:
 # - Ana valiantshade.com sertifikasına certbot --expand -d gm.valiantshade.com EKLEMEYİN.
@@ -24,7 +25,15 @@ fi
 
 dns_resolves() {
   local host="$1"
-  local ans
+  local ans ns
+  local -a nss
+  mapfile -t nss < <(dig +short NS valiantshade.com @8.8.8.8 2>/dev/null)
+  for ns in "${nss[@]}"; do
+    ans="$(dig +short A "${host}" @"${ns}" 2>/dev/null | head -1)"
+    [[ -n "${ans}" ]] && return 0
+    ans="$(dig +short AAAA "${host}" @"${ns}" 2>/dev/null | head -1)"
+    [[ -n "${ans}" ]] && return 0
+  done
   ans="$(dig +short A "${host}" @8.8.8.8 2>/dev/null | head -1)"
   [[ -n "${ans}" ]] && return 0
   ans="$(dig +short AAAA "${host}" @8.8.8.8 2>/dev/null | head -1)"
@@ -71,7 +80,9 @@ apply_nginx_tls_paths() {
 }
 
 if ! dns_resolves "${GM_HOST}"; then
-  echo "HATA: ${GM_HOST} DNS A/AAAA kaydı yok (8.8.8.8). GoDaddy: Type A, Host gm → sunucu IP." >&2
+  dns_label="${GM_HOST%%.valiantshade.com}"
+  echo "HATA: ${GM_HOST} yetkili NS veya 8.8.8.8 üzerinde A/AAAA yok." >&2
+  echo "GoDaddy: Type A, Host ${dns_label} → 158.51.78.172 — ardından: bash deploy/ssl/check-gm-dns.sh" >&2
   exit 1
 fi
 
@@ -109,8 +120,8 @@ if ! certbot certonly --webroot -w "${WEBROOT_LARAVEL}" \
   --cert-name "${GM_HOST}" \
   -d "${GM_HOST}"; then
   echo "" >&2
-  echo "Certbot başarısız. ${GM_HOST} için --expand ile ana sertifikayı güncellemeyi denemeyin." >&2
-  echo "1 saat sonra yalnız: bash deploy/ssl/issue-gm-cert.sh" >&2
+  echo "Certbot başarısız (NXDOMAIN / rate-limit olabilir). Teşhis: bash deploy/ssl/check-gm-dns.sh" >&2
+  echo "DNS oturduktan ve limit süresi geçince: bash deploy/ssl/expand-gamemaster-san.sh (önerilen) veya bu script." >&2
   exit 1
 fi
 
