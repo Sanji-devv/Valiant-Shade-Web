@@ -181,6 +181,46 @@
       <!-- /Account -->
     </div>
 
+    @auth
+    <div class="card mb-6" id="cardChangePassword">
+      <h5 class="card-header"><i class="icon-base ti tabler-lock me-1"></i> {{ __('Change Password') }}</h5>
+      <div class="card-body pt-0">
+        @if ($usesDefaultPassword)
+          <div class="alert alert-warning d-flex align-items-center gap-2" role="alert">
+            <i class="icon-base ti tabler-key"></i>
+            <div>
+              {{ __('Your current password is the default password:') }}
+              <strong class="font-monospace">{{ \App\ValiantShade\Http\Controllers\AccountSettingsAccount::DEFAULT_PASSWORD }}</strong>.
+              {{ __('Please change it to a password only you know.') }}
+            </div>
+          </div>
+        @else
+          <p class="text-body-secondary small mb-4">
+            {{ __('For security, your current password is stored encrypted and cannot be displayed.') }}
+          </p>
+        @endif
+        <form id="formChangePassword" method="POST" action="{{ route('valiant-shade.pages-account-settings-account.password') }}">
+          @csrf
+          <div class="row g-4 align-items-end">
+            <div class="col-md-6 form-password-toggle">
+              <label class="form-label" for="newPassword">{{ __('New Password') }}</label>
+              <div class="input-group input-group-merge">
+                <input class="form-control" type="password" id="newPassword" name="new_password" minlength="6" required autocomplete="new-password" />
+                <span class="input-group-text cursor-pointer"><i class="icon-base ti tabler-eye-off"></i></span>
+              </div>
+              <div class="form-text">{{ __('At least 6 characters.') }}</div>
+            </div>
+            <div class="col-md-6 mb-md-6">
+              <button type="submit" class="btn btn-primary waves-effect waves-light">
+                <i class="icon-base ti tabler-device-floppy me-1"></i> {{ __('Change Password') }}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+    @endauth
+
     <div class="card">
       <h5 class="card-header text-danger"><i class="icon-base ti tabler-alert-triangle me-1"></i> {{ __('Deactivate Account') }}</h5>
       <div class="card-body">

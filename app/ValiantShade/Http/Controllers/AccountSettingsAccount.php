@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class AccountSettingsAccount extends Controller
@@ -29,11 +30,46 @@ class AccountSettingsAccount extends Controller
             $characters = CharacterProfile::orderBy('character_name')->get();
         }
 
+        // Passwords are stored as one-way hashes and cannot be shown. We can only tell the user
+        // that the shared default password is still in use.
+        $usesDefaultPassword = $user && Auth::check() && Hash::check(self::DEFAULT_PASSWORD, (string) $user->password);
+
         return view('valiant-shade.content.pages.pages-account-settings-account', compact(
             'user',
             'displayName',
-            'characters'
+            'characters',
+            'usesDefaultPassword'
         ));
+    }
+
+    public const DEFAULT_PASSWORD = '123456';
+
+    /**
+     * Change the signed-in user's password. No current password or confirmation is required.
+     */
+    public function updatePassword(Request $request): JsonResponse|RedirectResponse
+    {
+        $user = Auth::user();
+        if (! $user) {
+            abort(401);
+        }
+
+        $validated = $request->validate([
+            'new_password' => ['required', 'string', 'min:6', 'max:255'],
+        ], [
+            'new_password.required' => __('Please enter a new password.'),
+            'new_password.min' => __('The new password must be at least 6 characters.'),
+        ]);
+
+        $user = User::whereKey($user->id)->firstOrFail();
+        $user->password = Hash::make($validated['new_password']);
+        $user->save();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['success' => true, 'message' => __('Your password has been changed.')]);
+        }
+
+        return redirect()->back()->with('success', __('Your password has been changed.'));
     }
 
     public function update(Request $request): JsonResponse|RedirectResponse

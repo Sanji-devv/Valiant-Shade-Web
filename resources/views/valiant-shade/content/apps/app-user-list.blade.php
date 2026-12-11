@@ -28,6 +28,8 @@
 <script>
   window.currentUserIsAdmin = {{ !empty($isAdmin) ? 'true' : 'false' }};
   window.currentUserCanManageRoles = {{ !empty($canManageRoles) ? 'true' : 'false' }};
+  window.currentUserIsSiteAdmin = {{ !empty($isSiteAdmin) ? 'true' : 'false' }};
+  window.xpTrackerUrl = @json(route('valiant-shade.pages-xp-tracker'));
 </script>
 @vite('resources/valiant-shade/assets/js/app-user-list.js', 'static/valiant-shade/build')
 @endsection
@@ -139,9 +141,11 @@
         </button>
       @endif
     </div>
-    <div class="d-flex justify-content-between align-items-center row pt-4 gap-4 gap-md-0">
-      <div class="col-md-6 user_role"></div>
-      <div class="col-md-6 user_status"></div>
+    <div class="row pt-4 g-4">
+      <div class="col-sm-6 col-lg-3 user_role"></div>
+      <div class="col-sm-6 col-lg-3 user_status"></div>
+      <div class="col-sm-6 col-lg-3 user_character"></div>
+      <div class="col-sm-6 col-lg-3 user_rank"></div>
     </div>
   </div>
   <div class="card-datatable table-responsive">

@@ -177,8 +177,12 @@ class UserProfile extends Controller
     })->values();
 
     $profileUser = $user;
+    ['roster' => $trackerRoster, 'fallen' => $fallenHeroes, 'stats' => $profileStats] = $this->trackerOverview($user, $characters);
 
     return view('valiant-shade.content.pages.pages-profile-user', compact(
+      'trackerRoster',
+      'fallenHeroes',
+      'profileStats',
       'user',
       'profileUser',
       'authUser',
@@ -199,6 +203,102 @@ class UserProfile extends Controller
       'progressions',
       'vault'
     ));
+  }
+
+  /**
+   * Profile data taken from the XP Tracker, which is the source of truth for every
+   * character's status, rank, level and XP.
+   *
+   * @return array{roster: \Illuminate\Support\Collection, fallen: \Illuminate\Support\Collection, stats: array}
+   */
+  protected function trackerOverview(\App\Models\User $user, \Illuminate\Support\Collection $activeProfiles): array
+  {
+    $key = fn ($name) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $name)));
+    $fallenStatuses = \App\ValiantShade\Services\CharacterLifecycleService::FALLEN_STATUSES;
+
+    $trackers = \App\Models\PlayerXp::where('user_id', $user->id)
+      ->orderByDesc('level')->orderByDesc('total_xp')->orderBy('id')->get();
+    $characters = \App\Models\Character::with('rank')->where('user_id', $user->id)->get()
+      ->keyBy(fn ($c) => $key($c->name));
+    $profiles = \App\Models\CharacterProfile::where('user_id', $user->id)->get()
+      ->keyBy(fn ($p) => $key($p->character_name));
+    $activeNames = $activeProfiles->map(fn ($p) => $key($p->character_name))->all();
+    $graves = \Illuminate\Support\Facades\Schema::hasTable('character_graveyard')
+      ? \App\Models\CharacterGraveyard::whereIn('character_id', $characters->pluck('id'))->get()->keyBy('character_id')
+      : collect();
+    $current = $key($user->current_character);
+
+    $row = function (\App\Models\PlayerXp $t) use ($key, $characters, $profiles, $activeNames, $graves, $current) {
+      $k = $key($t->character_name);
+      $character = $characters->get($k);
+      $profile = $profiles->get($k);
+      $progress = $t->getProgressDetails();
+      $isClerk = $t->rank === 'Clerk' || strtoupper((string) $character?->character_type) === 'CLERK';
+      $grave = $character ? $graves->get($character->id) : null;
+
+      return [
+        'tracker_id' => $t->id,
+        'character_id' => $character?->id,
+        'name' => $t->character_name,
+        'status' => $t->status,
+        'reason' => $t->reason,
+        'rank' => $t->rank ?: 'Aday',
+        'type' => $isClerk ? 'Clerk' : 'Main',
+        'level' => (int) $t->level,
+        'sessions' => (int) $t->sessions_count,
+        'total_xp' => (int) $t->total_xp,
+        'progress' => (int) round($progress['percent'] ?? 0),
+        'remaining' => (int) ($progress['remaining'] ?? 0),
+        'race' => $profile?->race,
+        'class' => $profile?->class_name,
+        'has_sheet' => $profile !== null,
+        'sheet_id' => $profile ? ($profile->character_id ?: $profile->id) : null,
+        'is_active_hero' => in_array($k, $activeNames, true),
+        'is_current' => $current !== '' && $k === $current,
+        'transferred_xp' => $grave ? (int) $grave->transferred_xp : null,
+        'claimable' => $character !== null && $profile === null,
+      ];
+    };
+
+    $roster = $trackers->reject(fn ($t) => in_array($t->status, $fallenStatuses, true))->map($row)->values();
+    $fallen = $trackers->filter(fn ($t) => in_array($t->status, $fallenStatuses, true))->map($row)->values();
+
+    // Fallen characters that only exist in the character registry (no tracker row).
+    $tracked = $trackers->map(fn ($t) => $key($t->character_name))->all();
+    $characters->filter(fn ($c) => in_array($c->status, ['KIA', 'MIA'], true) && ! in_array($key($c->name), $tracked, true))
+      ->each(function ($c) use (&$fallen, $profiles, $key, $graves) {
+        $profile = $profiles->get($key($c->name));
+        $grave = $graves->get($c->id);
+        $fallen->push([
+          'tracker_id' => null, 'character_id' => $c->id, 'name' => $c->name,
+          'status' => strtolower($c->status), 'reason' => null,
+          'rank' => $c->rank?->name ?? 'Aday',
+          'type' => strtoupper((string) $c->character_type) === 'CLERK' ? 'Clerk' : 'Main',
+          'level' => (int) $c->current_level, 'sessions' => 0, 'total_xp' => (int) $c->total_xp,
+          'progress' => 0, 'remaining' => 0, 'race' => $profile?->race, 'class' => $profile?->class_name,
+          'has_sheet' => $profile !== null, 'sheet_id' => $profile ? ($profile->character_id ?: $profile->id) : null,
+          'is_active_hero' => false, 'is_current' => false,
+          'transferred_xp' => $grave ? (int) $grave->transferred_xp : null, 'claimable' => false,
+        ]);
+      });
+
+    $currentRow = $roster->firstWhere('is_current', true) ?? $roster->firstWhere('is_active_hero', true);
+
+    return [
+      'roster' => $roster,
+      'fallen' => $fallen->values(),
+      'stats' => [
+        'live' => $roster->count(),
+        'fallen' => $fallen->count(),
+        'kia' => $fallen->where('status', 'kia')->count(),
+        'mia' => $fallen->where('status', 'mia')->count(),
+        'retired' => $fallen->where('status', 'retired')->count(),
+        'sessions' => (int) $trackers->sum('sessions_count'),
+        'highest_level' => (int) ($roster->max('level') ?? 0),
+        'current' => $currentRow,
+        'claimable' => $roster->where('claimable', true)->count(),
+      ],
+    ];
   }
 
   public function vaultTransfer(Request $request)
@@ -645,8 +745,15 @@ class UserProfile extends Controller
     $ids = $profiles->map(fn ($profile) => (string) $profile->getRawOriginal('character_id'))
       ->filter(fn ($id) => $id !== '' && ctype_digit($id))->all();
     $characters = \App\Models\Character::whereIn('id', $ids)->get()->keyBy('id');
+    // A character marked KIA/MIA/retired in the XP Tracker is never an active hero.
+    $fallenInTracker = \App\Models\PlayerXp::where('user_id', $user->id)
+      ->whereIn('status', \App\ValiantShade\Services\CharacterLifecycleService::FALLEN_STATUSES)
+      ->pluck('character_name')->map(fn ($name) => mb_strtolower(trim($name)))->all();
 
-    return $profiles->filter(function ($profile) use ($characters, $user) {
+    return $profiles->filter(function ($profile) use ($characters, $user, $fallenInTracker) {
+      if (in_array(mb_strtolower(trim($profile->character_name)), $fallenInTracker, true)) {
+        return false;
+      }
       $character = $characters->get((string) $profile->getRawOriginal('character_id'));
       return !$character || ((int) $character->user_id === (int) $user->id
         && !in_array($character->status, ['KIA', 'MIA', 'INACTIVE', 'TRAVELER'], true));
@@ -715,6 +822,34 @@ class UserProfile extends Controller
     }
 
     return response()->json(['success' => false, 'message' => __('Character not found.')], 404);
+  }
+
+  /**
+   * The owner retires their own living character or declares it dead (KIA).
+   * Uses the same life-cycle sync as the XP Tracker: status, slot release and graveyard.
+   */
+  public function endCharacter(Request $request)
+  {
+    $validated = $request->validate([
+      'character' => ['required', 'string', 'max:255'],
+      'status' => ['required', 'in:retired,kia'],
+    ]);
+    $user = $request->user();
+    $name = mb_strtolower(trim($validated['character']));
+    $trackers = \App\Models\PlayerXp::where('user_id', $user->id)
+      ->whereNotIn('status', \App\ValiantShade\Services\CharacterLifecycleService::FALLEN_STATUSES)
+      ->get()
+      ->filter(fn ($row) => mb_strtolower(trim((string) $row->character_name)) === $name);
+
+    if ($trackers->count() !== 1) {
+      return response()->json(['success' => false, 'message' => __('Character not found.')], 404);
+    }
+
+    $reason = $validated['status'] === 'kia' ? __('Declared dead by the player') : __('Retired by the player');
+    app(\App\ValiantShade\Services\CharacterLifecycleService::class)
+      ->changeStatus($trackers->first()->id, $validated['status'], $reason);
+
+    return response()->json(['success' => true]);
   }
 
   public function linkInheritance(Request $request)

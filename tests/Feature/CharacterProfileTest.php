@@ -1219,10 +1219,10 @@ class CharacterProfileTest extends TestCase
         // Check Profile User Page View
         $profileView = $this->actingAs($user)->get('/valiant-shade/pages/profile-user');
         $profileView->assertStatus(200);
-        $profileView->assertSee('navs-traits', false);
-        $profileView->assertSee('tab-btn-traits', false);
-        $profileView->assertSee('function escapeHtml', false);
-        $profileView->assertSee('renderTraitsTab(initChar)', false);
+        // The redesigned profile lists the rank traits on the active hero card.
+        $profileView->assertSee('Reactionary');
+        $profileView->assertSee('Courageous');
+        $profileView->assertSee('Armor Master');
         $profileView->assertSee('3/3 Trait', false);
 
         // Verify charactersData passed to the view has traits and sheetData populated

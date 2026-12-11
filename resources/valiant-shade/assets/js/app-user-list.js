@@ -87,8 +87,11 @@ document.addEventListener('DOMContentLoaded', function (e) {
           targets: 2,
           responsivePriority: 3,
           render: function (data, type, full, meta) {
-            const name = full['full_name'] || 'User';
-            const email = full['email'] || '';
+            if (type !== 'display') {
+              return [full['full_name'], full['username'], full['email']].filter(Boolean).join(' ');
+            }
+            const name = escapeHtml(full['full_name'] || 'User');
+            const email = escapeHtml(full['email'] || '');
             const states = ['primary', 'info', 'success', 'warning', 'danger'];
             const stateNum = Math.abs((name.charCodeAt(0) || 0) % states.length);
             const state = states[stateNum];
@@ -117,6 +120,9 @@ document.addEventListener('DOMContentLoaded', function (e) {
           targets: 3,
           render: function (data, type, full, meta) {
             const roles = full['roles'] || [];
+            if (type !== 'display') {
+              return roles.length ? roles.map(r => r.name).join(', ') : full['role'] || 'Player';
+            }
             if (roles.length > 0) {
               const badgesHtml = roles.map(r => {
                 const color = r.color || '#7367f0';
@@ -145,21 +151,40 @@ document.addEventListener('DOMContentLoaded', function (e) {
           // Aktif Karakter (Current Character)
           targets: 4,
           render: function (data, type, full, meta) {
-            const character = full['current_character'];
+            const character = (full['current_character'] || '').trim();
+            const characters = full['characters'] || [];
             const userId = full['id'];
-            if (character && character.trim().length > 0) {
+            if (type === 'sort') {
+              const top = full['active_character'] || characters[0];
+              return top ? String(top.level).padStart(2, '0') + ' ' + top.name : '';
+            }
+            if (type !== 'display') {
+              return [character, ...characters.map(c => c.name)].filter(Boolean).join(' ');
+            }
+            // Character details come from the XP Tracker (same records as the XP Tracker page).
+            const trackerLink = name => `${window.xpTrackerUrl || baseAppUrl + 'pages/xp-tracker'}?search=${encodeURIComponent(name)}`;
+            const badge = c => c ? `<span class="badge bg-label-secondary ms-2 font-monospace" title="${escapeHtml(c.rank)} · ${Number(c.total_xp).toLocaleString()} XP">${escapeHtml(c.rank)} · Lv ${c.level}</span>` : '';
+            if (character.length > 0) {
               const clearBtn = currentUserIsAdmin ? `
-                <button type="button" class="btn btn-xs btn-text-danger btn-icon ms-1 p-0 delete-character" data-id="${userId}" data-name="${character.replace(/"/g, '&quot;')}" title="Remove Active Character">
+                <button type="button" class="btn btn-xs btn-text-danger btn-icon ms-1 p-0 delete-character" data-id="${userId}" data-name="${escapeHtml(character)}" title="Remove Active Character">
                   <i class="icon-base ti tabler-trash text-danger" style="font-size: 15px;"></i>
                 </button>
               ` : '';
+              const others = characters.length - (full['active_character'] ? 1 : 0);
               return `
                 <span class="d-inline-flex align-items-center text-heading fw-semibold">
                   <span class="avatar avatar-xs rounded-circle bg-label-primary d-inline-flex align-items-center justify-content-center me-2" style="width:24px;height:24px;font-size:12px;">⚔️</span>
-                  <span class="text-truncate">${character}</span>
+                  <a class="text-truncate text-heading" href="${trackerLink(character)}">${escapeHtml(character)}</a>
+                  ${badge(full['active_character'])}
                   ${clearBtn}
                 </span>
+                ${others > 0 ? `<div class="small text-body-secondary">+${others} more in XP Tracker</div>` : ''}
               `;
+            }
+            if (characters.length > 0) {
+              const shown = characters.slice(0, 2).map(c => `<a class="text-body" href="${trackerLink(c.name)}">${escapeHtml(c.name)}</a>${badge(c)}`).join('<br>');
+              const more = characters.length > 2 ? `<div class="small text-body-secondary">+${characters.length - 2} more</div>` : '';
+              return `<div class="small"><span class="text-body-secondary fst-italic d-block">No active character · XP Tracker:</span>${shown}${more}</div>`;
             }
             return '<span class="text-body-secondary fst-italic small">No Character</span>';
           }
@@ -168,8 +193,11 @@ document.addEventListener('DOMContentLoaded', function (e) {
           // Status
           targets: 5,
           render: function (data, type, full, meta) {
-            const status = full['status'] || 2;
+            const status = full['status'] ?? 2;
             const currentStatus = statusObj[status] || statusObj[2];
+            if (type !== 'display') {
+              return currentStatus.label;
+            }
 
             return `
               <span class="badge ${currentStatus.class}" text-capitalized>
@@ -239,7 +267,8 @@ document.addEventListener('DOMContentLoaded', function (e) {
                 text: '_INPUT_'
               }
             },
-            {
+            // Export and Add New User are administrator-only.
+            ...(window.currentUserIsSiteAdmin ? [{
               buttons: [
                 {
                   extend: 'collection',
@@ -287,7 +316,7 @@ document.addEventListener('DOMContentLoaded', function (e) {
                   }
                 }
               ]
-            }
+            }] : [])
           ]
         },
         bottomStart: {
@@ -347,39 +376,61 @@ document.addEventListener('DOMContentLoaded', function (e) {
       },
       initComplete: function () {
         const api = this.api();
-
-        // 1. Role Filter
-        const roleContainer = document.querySelector('.user_role');
-        if (roleContainer) {
-          const roleSelect = document.createElement('select');
-          roleSelect.id = 'UserRoleFilter';
-          roleSelect.className = 'form-select text-capitalize';
-          roleSelect.innerHTML = '<option value="">All Roles</option>' + availableRoles.map(role => `<option value="${escapeHtml(role.name)}">${escapeHtml(role.name)}</option>`).join('');
-          roleContainer.appendChild(roleSelect);
-          roleSelect.addEventListener('change', () => {
-            const val = roleSelect.value ? `^${roleSelect.value}$` : '';
-            api.column(3).search(val, true, false).draw();
+        // Filters compare the row data directly (role slugs, status codes, XP Tracker characters),
+        // not the rendered HTML, so they cannot match role names inside the role dropdown.
+        const filters = { role: '', status: '', character: '', rank: '' };
+        const addSelect = (selector, id, options, key) => {
+          const container = document.querySelector(selector);
+          if (!container) return;
+          const select = document.createElement('select');
+          select.id = id;
+          select.className = 'form-select';
+          select.innerHTML = options.map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
+          container.appendChild(select);
+          select.addEventListener('change', () => {
+            filters[key] = select.value;
+            api.draw();
           });
-        }
+        };
 
-        // 2. Status Filter
-        const statusContainer = document.querySelector('.user_status');
-        if (statusContainer) {
-          const statusSelect = document.createElement('select');
-          statusSelect.id = 'UserStatusFilter';
-          statusSelect.className = 'form-select text-capitalize';
-          statusSelect.innerHTML = `
-            <option value="">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Pending">Pending</option>
-            <option value="Inactive">Inactive</option>
-          `;
-          statusContainer.appendChild(statusSelect);
-          statusSelect.addEventListener('change', () => {
-            const val = statusSelect.value ? statusSelect.value : '';
-            api.column(5).search(val, true, false).draw();
-          });
-        }
+        addSelect('.user_role', 'UserRoleFilter', [
+          ['', 'All Roles'],
+          ...availableRoles.map(role => [role.slug, role.name])
+        ], 'role');
+        addSelect('.user_status', 'UserStatusFilter', [
+          ['', 'All Statuses'], ['1', 'Active'], ['2', 'Pending'], ['inactive', 'Inactive']
+        ], 'status');
+        addSelect('.user_character', 'UserCharacterFilter', [
+          ['', 'All Characters'],
+          ['active', 'Has active character'],
+          ['tracker_only', 'XP Tracker characters, none active'],
+          ['tracker', 'Has XP Tracker characters'],
+          ['none', 'No characters']
+        ], 'character');
+        const trackerRanks = [...new Set(api.rows().data().toArray().flatMap(row => (row.characters || []).map(c => c.rank)))].sort();
+        addSelect('.user_rank', 'UserRankFilter', [
+          ['', 'All XP Tracker Ranks'], ...trackerRanks.map(rank => [rank, rank])
+        ], 'rank');
+
+        DataTable.ext.search.push(function (settings, searchData, index, row) {
+          if (settings.nTable !== dt_user_table) return true;
+          const roles = row.role_slugs || [];
+          if (filters.role && !roles.includes(filters.role)) return false;
+
+          const status = Number(row.status ?? 2);
+          if (filters.status === 'inactive' && !(status === 0 || status === 3)) return false;
+          if (filters.status && filters.status !== 'inactive' && status !== Number(filters.status)) return false;
+
+          const characters = row.characters || [];
+          const hasActive = (row.current_character || '').trim() !== '';
+          if (filters.character === 'active' && !hasActive) return false;
+          if (filters.character === 'tracker_only' && (hasActive || characters.length === 0)) return false;
+          if (filters.character === 'tracker' && characters.length === 0) return false;
+          if (filters.character === 'none' && (hasActive || characters.length > 0)) return false;
+
+          if (filters.rank && !characters.some(c => c.rank === filters.rank)) return false;
+          return true;
+        });
       }
     });
 

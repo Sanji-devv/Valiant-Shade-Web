@@ -351,6 +351,11 @@
     display: block !important;
     padding: 0.2rem 0.2rem !important;
   }
+  /* Readability: no text below ~12.5px inside the sheet. */
+  .pf-card [style*="font-size: 0.6"], .pf-card [style*="font-size:0.6"] { font-size: 0.78rem !important; }
+  .pf-card .small, .pf-card small { font-size: 0.8rem; }
+  .pf-condition { cursor: pointer; }
+  .pf-condition input:checked + span { color: var(--bs-danger); font-weight: 600; }
 </style>
 @endsection
 
@@ -544,14 +549,34 @@
                       <div class="fw-bold text-heading font-monospace fs-4 lh-1 mb-1">{{ $ab['name'] }}</div>
                       <div class="text-body-secondary font-monospace small">{{ __($ab['full']) }}</div>
                     </div>
-                    <div style="width: 105px;">
-                      <label class="form-label text-uppercase text-body-secondary fw-semibold mb-1 small d-block text-center font-monospace" style="font-size: 0.68rem;">{{ __('Score') }}</label>
-                      <input type="number" id="score_{{ $abKey }}" class="form-control pf-box-input font-monospace text-center fw-bold fs-3 ability-score-input w-100" min="1" max="50" value="10" data-ab="{{ $abKey }}" style="height: 48px; font-size: 1.45rem !important;" />
+                    <div class="d-flex align-items-end gap-2">
+                      <div style="width: 78px;">
+                        <label class="form-label text-uppercase text-body-secondary fw-semibold mb-1 small d-block text-center font-monospace">{{ __('Score') }}</label>
+                        <input type="number" id="score_{{ $abKey }}" class="form-control pf-box-input font-monospace text-center fw-bold fs-3 ability-score-input w-100" min="1" max="50" value="10" data-ab="{{ $abKey }}" style="height: 48px; font-size: 1.35rem !important;" />
+                      </div>
+                      <div style="width: 58px;" title="{{ __('Temporary adjustment: enhancement, buffs, ability damage or drain') }}">
+                        <label class="form-label text-uppercase text-body-secondary fw-semibold mb-1 small d-block text-center font-monospace">{{ __('Temp') }}</label>
+                        <input type="number" id="temp_{{ $abKey }}" class="form-control pf-box-input font-monospace text-center ability-temp-input w-100" value="0" data-ab="{{ $abKey }}" style="height: 48px;" />
+                      </div>
+                      <div style="width: 52px;" class="text-center">
+                        <label class="form-label text-uppercase text-body-secondary fw-semibold mb-1 small d-block font-monospace">{{ __('Mod') }}</label>
+                        <div id="mod_val_{{ $abKey }}" class="fw-bold fs-4 text-warning font-monospace" style="line-height: 48px;">+0</div>
+                      </div>
                     </div>
                   </div>
                 </div>
               @endforeach
             </div>
+          </div>
+
+          <!-- 1b. CONDITIONS & TEMPORARY EFFECTS -->
+          <div class="pf-card p-3 mb-3" id="conditionsCard">
+            <div class="pf-banner-header">
+              <span>{{ __('Conditions') }}</span>
+              <span class="pf-banner-sub">{{ __('Ability penalties apply automatically') }}</span>
+            </div>
+            <div class="row g-2" id="conditionsGrid"></div>
+            <div class="mt-3 small" id="conditionsSummary"></div>
           </div>
 
           <!-- 2. HP, SPEED & INITIATIVE ROW -->
@@ -1560,6 +1585,45 @@
               <label class="form-label small text-body-secondary fw-semibold mb-1" style="font-size: 0.72rem;">{{ __('Domains / Specialty School & Notes') }}</label>
               <textarea id="sheetSpellNotes" class="form-control form-control-sm pf-box-input text-start px-2" rows="3" placeholder="Domains, Bloodline Powers, School focus or prepared spells list..."></textarea>
             </div>
+
+            <!-- Caster level, concentration & arcane spell failure -->
+            <div class="row g-2 mt-2 pt-2 border-top border-secondary border-opacity-25 text-center font-monospace">
+              <div class="col-4">
+                <label class="text-body-secondary small d-block">{{ __('Caster Level') }}</label>
+                <input type="number" id="sheetCasterLevel" class="form-control form-control-sm pf-box-input text-center" min="0" max="20" placeholder="—" />
+              </div>
+              <div class="col-4">
+                <label class="text-body-secondary small d-block" title="{{ __('Caster level + casting ability modifier') }}">{{ __('Concentration') }}</label>
+                <div class="pf-box-input text-warning fw-bold py-1" id="lblConcentration">—</div>
+              </div>
+              <div class="col-4">
+                <label class="text-body-secondary small d-block" title="{{ __('From equipped armor and shields') }}">{{ __('Arcane Failure') }}</label>
+                <div class="pf-box-input fw-bold py-1" id="lblArcaneFailure">0%</div>
+              </div>
+            </div>
+
+            <!-- Spell list (known / prepared) -->
+            <div class="mt-3 pt-2 border-top border-secondary border-opacity-25">
+              <div class="d-flex align-items-center justify-content-between mb-2">
+                <label class="form-label small text-body-secondary fw-semibold mb-0">{{ __('Spell List (known / prepared)') }}</label>
+                <button type="button" class="btn btn-xs btn-label-primary" id="btnAddSpellRow"><i class="icon-base ti tabler-plus me-1"></i>{{ __('Add Spell') }}</button>
+              </div>
+              <div class="table-responsive pf-scroll" style="max-height: 360px;">
+                <table class="table table-sm align-middle mb-0" id="spellListTable">
+                  <thead>
+                    <tr class="text-body-secondary small">
+                      <th style="width: 52px;">{{ __('Lvl') }}</th>
+                      <th>{{ __('Spell') }}</th>
+                      <th style="width: 46px;" title="{{ __('Save DC') }}">DC</th>
+                      <th style="width: 92px;" title="{{ __('Prepared / Used') }}">{{ __('Prep / Used') }}</th>
+                      <th style="width: 32px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="spellListTbody"></tbody>
+                </table>
+              </div>
+              <div class="text-body-secondary small mt-1" id="spellListEmpty">{{ __('No spells yet. Add the spells your character knows or has prepared.') }}</div>
+            </div>
           </div>
         </div>
 
@@ -1984,6 +2048,135 @@ document.addEventListener('DOMContentLoaded', function () {
   // -------------------------------------------------------------
   // Helper Math & Formatting Functions
   // -------------------------------------------------------------
+  // ---- Conditions, effective ability scores and spell list (PF1e core rules) ----
+  function pfConditions() {
+    return {
+      blinded: { name: 'Blinded', text: '-2 AC, loses Dex to AC, -4 on most Str/Dex skills and opposed Perception; 50% miss chance.' },
+      confused: { name: 'Confused', text: 'Acts randomly each round (d%).' },
+      dazed: { name: 'Dazed', text: 'Can take no actions; no AC penalty.' },
+      dazzled: { name: 'Dazzled', text: '-1 attack and sight-based Perception.', attack: -1 },
+      deafened: { name: 'Deafened', text: '-4 initiative, 20% failure on verbal spells.', init: -4 },
+      entangled: { name: 'Entangled', text: '-2 attack, -4 Dex, half speed; concentration DC 15 + spell level to cast.', attack: -2, abilities: { dex: -4 } },
+      exhausted: { name: 'Exhausted', text: '-6 Str and Dex, half speed, cannot run or charge.', abilities: { str: -6, dex: -6 } },
+      fatigued: { name: 'Fatigued', text: '-2 Str and Dex, cannot run or charge.', abilities: { str: -2, dex: -2 } },
+      frightened: { name: 'Frightened', text: '-2 attack, saves, skills and ability checks; flees.', attack: -2, saves: -2, skills: -2 },
+      grappled: { name: 'Grappled', text: '-4 Dex, -2 attack and CMB (except to grapple), cannot move; concentration to cast.', attack: -2, abilities: { dex: -4 } },
+      nauseated: { name: 'Nauseated', text: 'Only a single move action per turn; cannot cast.' },
+      panicked: { name: 'Panicked', text: '-2 saves, skills and ability checks; drops held items and flees.', saves: -2, skills: -2 },
+      paralyzed: { name: 'Paralyzed', text: 'Effective Str and Dex 0; helpless.' },
+      prone: { name: 'Prone', text: '-4 melee attack; +4 AC vs ranged, -4 AC vs melee.' },
+      shaken: { name: 'Shaken', text: '-2 attack, saves, skills and ability checks.', attack: -2, saves: -2, skills: -2 },
+      sickened: { name: 'Sickened', text: '-2 attack, weapon damage, saves, skills and ability checks.', attack: -2, saves: -2, skills: -2, damage: -2 },
+      staggered: { name: 'Staggered', text: 'Only a single move or standard action per turn.' },
+      stunned: { name: 'Stunned', text: 'Drops held items, no actions, -2 AC, loses Dex to AC.' },
+      unconscious: { name: 'Unconscious', text: 'Helpless and unaware.' }
+    };
+  }
+
+  function activeConditions() {
+    return Array.from(document.querySelectorAll('.pf-condition-input:checked')).map(el => el.value);
+  }
+
+  // Score used for every calculation: base + temporary adjustment + condition penalties.
+  // Exhausted replaces fatigued; penalties of the same condition do not stack.
+  function effectiveScore(k) {
+    const base = parseInt(document.getElementById(`score_${k}`)?.value, 10) || 10;
+    const temp = parseInt(document.getElementById(`temp_${k}`)?.value, 10) || 0;
+    const all = pfConditions();
+    let active = activeConditions();
+    if (active.includes('exhausted')) active = active.filter(c => c !== 'fatigued');
+    const penalty = active.reduce((sum, c) => sum + ((all[c]?.abilities || {})[k] || 0), 0);
+    return Math.max(0, base + temp + penalty);
+  }
+
+  function renderConditions(selected) {
+    const grid = document.getElementById('conditionsGrid');
+    if (!grid) return;
+    const all = pfConditions();
+    grid.innerHTML = Object.entries(all).map(([key, c]) => `
+      <div class="col-6 col-md-4 col-lg-3">
+        <label class="pf-condition d-flex align-items-center gap-2 small" title="${escapeHtml(c.text)}">
+          <input type="checkbox" class="form-check-input m-0 pf-condition-input" value="${key}" ${selected.includes(key) ? 'checked' : ''} />
+          <span>${escapeHtml(c.name)}</span>
+        </label>
+      </div>`).join('');
+  }
+
+  function updateSheetExtras(mods, lvl) {
+    // Conditions summary.
+    const all = pfConditions();
+    const active = activeConditions();
+    const totals = { attack: 0, saves: 0, skills: 0, init: 0, damage: 0 };
+    active.forEach(c => Object.keys(totals).forEach(t => { totals[t] = Math.min(totals[t], all[c]?.[t] || 0); }));
+    const summary = document.getElementById('conditionsSummary');
+    if (summary) {
+      if (!active.length) {
+        summary.innerHTML = '<span class="text-body-secondary">{{ __('No active conditions.') }}</span>';
+      } else {
+        const labels = { attack: '{{ __('Attack') }}', saves: '{{ __('Saves') }}', skills: '{{ __('Skills') }}', init: '{{ __('Initiative') }}', damage: '{{ __('Damage') }}' };
+        const chips = Object.entries(totals).filter(([, v]) => v !== 0).map(([t, v]) => `<span class="badge bg-label-danger me-1">${labels[t]} ${v}</span>`).join('');
+        const notes = active.map(c => `<div><strong>${escapeHtml(all[c].name)}:</strong> ${escapeHtml(all[c].text)}</div>`).join('');
+        summary.innerHTML = (chips ? `<div class="mb-1">${chips}<span class="text-body-secondary">{{ __('apply these at the table') }}</span></div>` : '') + notes;
+      }
+    }
+
+    // Spell DCs, caster level, concentration and arcane spell failure.
+    const stat = document.getElementById('sheetCastingStat')?.value || 'none';
+    const castMod = stat !== 'none' && mods[stat] !== undefined ? mods[stat] : null;
+    document.querySelectorAll('#spellListTbody tr').forEach(tr => {
+      const spellLvl = parseInt(tr.querySelector('.sl-level')?.value, 10) || 0;
+      const dcEl = tr.querySelector('.sl-dc');
+      if (dcEl) dcEl.textContent = castMod === null ? '—' : String(10 + spellLvl + castMod);
+    });
+    document.getElementById('spellListEmpty')?.classList.toggle('d-none', !!document.querySelector('#spellListTbody tr'));
+    const clInput = document.getElementById('sheetCasterLevel');
+    const casterLevel = clInput && clInput.value !== '' ? (parseInt(clInput.value, 10) || 0) : lvl;
+    if (clInput) clInput.placeholder = String(lvl);
+    const conc = document.getElementById('lblConcentration');
+    if (conc) conc.textContent = castMod === null ? '—' : formatMod(casterLevel + castMod);
+    let asf = 0;
+    document.querySelectorAll('#acItemsTbody tr').forEach(tr => {
+      if (!(tr.querySelector('.ac-item-active')?.checked ?? true)) return;
+      const type = tr.querySelector('.ac-item-type')?.value || 'armor';
+      if (type !== 'armor' && type !== 'shield') return;
+      const armor = findArmorByName(tr.querySelector('.ac-item-name')?.value || '');
+      asf += parseInt(String(armor?.spell_failure || '0').replace(/[^0-9]/g, ''), 10) || 0;
+    });
+    const asfEl = document.getElementById('lblArcaneFailure');
+    if (asfEl) {
+      asfEl.textContent = asf + '%';
+      asfEl.classList.toggle('text-danger', asf > 0);
+    }
+  }
+
+  function createSpellListRow(sp = {}) {
+    const tr = document.createElement('tr');
+    const lvl = Math.min(9, Math.max(0, parseInt(sp.level, 10) || 0));
+    tr.innerHTML = `
+      <td class="p-1"><select class="form-select form-select-sm pf-box-input pf-input-compact sl-level">${Array.from({ length: 10 }, (_, i) => `<option value="${i}" ${i === lvl ? 'selected' : ''}>${i}</option>`).join('')}</select></td>
+      <td class="p-1">
+        <input type="text" class="form-control form-control-sm pf-box-input pf-input-compact text-start sl-name" placeholder="{{ __('Spell name') }}" value="${escapeHtml(sp.name || '')}" />
+        <input type="text" class="form-control form-control-sm pf-box-input pf-input-compact text-start mt-1 sl-notes" placeholder="{{ __('School, range, notes') }}" value="${escapeHtml(sp.notes || '')}" />
+      </td>
+      <td class="p-1 text-warning fw-bold sl-dc">—</td>
+      <td class="p-1"><div class="d-flex gap-1">
+        <input type="number" min="0" class="form-control form-control-sm pf-box-input pf-input-compact text-center sl-prepared" value="${parseInt(sp.prepared, 10) || 0}" title="{{ __('Prepared') }}" />
+        <input type="number" min="0" class="form-control form-control-sm pf-box-input pf-input-compact text-center sl-used" value="${parseInt(sp.used, 10) || 0}" title="{{ __('Used') }}" />
+      </div></td>
+      <td class="p-1"><button type="button" class="btn btn-icon btn-text-danger btn-xs sl-delete" title="{{ __('Delete') }}"><i class="icon-base ti tabler-x"></i></button></td>`;
+    return tr;
+  }
+
+  function collectSpellList() {
+    return Array.from(document.querySelectorAll('#spellListTbody tr')).map(tr => ({
+      level: parseInt(tr.querySelector('.sl-level')?.value, 10) || 0,
+      name: tr.querySelector('.sl-name')?.value.trim() || '',
+      notes: tr.querySelector('.sl-notes')?.value.trim() || '',
+      prepared: parseInt(tr.querySelector('.sl-prepared')?.value, 10) || 0,
+      used: parseInt(tr.querySelector('.sl-used')?.value, 10) || 0
+    })).filter(sp => sp.name !== '');
+  }
+
   function calcMod(score) {
     score = parseInt(score, 10);
     if (isNaN(score)) score = 10;
@@ -2084,7 +2277,13 @@ document.addEventListener('DOMContentLoaded', function () {
   ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(k => {
     const input = document.getElementById(`score_${k}`);
     if (input) input.value = abScores[k] !== undefined ? abScores[k] : defaultScores[k];
+    const tempInput = document.getElementById(`temp_${k}`);
+    if (tempInput) tempInput.value = (sData.abilityTemp && sData.abilityTemp[k]) || 0;
   });
+  renderConditions(sData.conditions || []);
+  const casterLevelInput = document.getElementById('sheetCasterLevel');
+  if (casterLevelInput) casterLevelInput.value = sData.casterLevel ?? '';
+  (sData.spellList || []).forEach(sp => document.getElementById('spellListTbody')?.appendChild(createSpellListRow(sp)));
 
   // AC Breakdown Inputs
   document.getElementById('sheetAcNatural').value = sData.acNatural || 0;
@@ -2151,7 +2350,7 @@ document.addEventListener('DOMContentLoaded', function () {
       defaultRange = '20 ft.';
       const curLvl = parseInt(document.getElementById('sheetLevelInput')?.value, 10) || currentChar.level || 1;
       defaultBaseDie = getBombDamageDie(curLvl);
-      const intScore = parseInt(document.getElementById('score_int')?.value, 10) || 10;
+      const intScore = effectiveScore('int') || 10;
       defaultAmmo = `${Math.max(1, curLvl + calcMod(intScore))}/day`;
     } else if (idx === 1) {
       defaultName = 'Longsword +1';
@@ -3108,12 +3307,12 @@ document.addEventListener('DOMContentLoaded', function () {
   if (sData.weapons && Array.isArray(sData.weapons) && sData.weapons.length > 0) {
     populateWeaponsFromData(sData.weapons);
     if (activeClassKey === 'alchemist') {
-      const initInt = parseInt(document.getElementById('score_int')?.value, 10) || (currentChar.sheetData?.abilityScores?.int ?? 10);
+      const initInt = effectiveScore('int') || (currentChar.sheetData?.abilityScores?.int ?? 10);
       const initIntMod = calcMod(initInt);
       syncAlchemistBomb(currentChar.level || 1, initIntMod);
     }
   } else if (activeClassKey === 'alchemist') {
-    const initInt = parseInt(document.getElementById('score_int')?.value, 10) || (currentChar.sheetData?.abilityScores?.int ?? 10);
+    const initInt = effectiveScore('int') || (currentChar.sheetData?.abilityScores?.int ?? 10);
     const initIntMod = calcMod(initInt);
     syncAlchemistBomb(currentChar.level || 1, initIntMod);
   } else {
@@ -3275,9 +3474,9 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('saveBase_ref').value = parseInt(curSave.ref, 10) || 0;
     document.getElementById('saveBase_will').value = parseInt(curSave.will, 10) || 0;
 
-    const conMod = calcMod(document.getElementById('score_con')?.value);
-    const dexMod = calcMod(document.getElementById('score_dex')?.value);
-    const wisMod = calcMod(document.getElementById('score_wis')?.value);
+    const conMod = calcMod(effectiveScore('con'));
+    const dexMod = calcMod(effectiveScore('dex'));
+    const wisMod = calcMod(effectiveScore('wis'));
     const fortAb = document.getElementById('saveAbility_fort');
     const refAb = document.getElementById('saveAbility_ref');
     const willAb = document.getElementById('saveAbility_will');
@@ -3313,7 +3512,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // 6. Alchemist Weapon Automation: Scale bomb damage & ammo without wiping user-added weapons
     const isAlchemist = (classKey || '').toLowerCase() === 'alchemist';
     if (isAlchemist) {
-      const intScore = parseInt(document.getElementById('score_int')?.value, 10) || 10;
+      const intScore = effectiveScore('int') || 10;
       const intMod = calcMod(intScore);
       syncAlchemistBomb(lvl, intMod);
     }
@@ -3341,9 +3540,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // 1. Ability Modifiers
     const mods = {};
     ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(k => {
-      const scoreEl = document.getElementById(`score_${k}`);
-      const baseScore = parseInt(scoreEl ? scoreEl.value : 10, 10) || 10;
-      const mod = calcMod(baseScore);
+      const mod = calcMod(effectiveScore(k));
       mods[k] = mod;
 
       const modValEl = document.getElementById(`mod_val_${k}`);
@@ -3354,6 +3551,8 @@ document.addEventListener('DOMContentLoaded', function () {
         modEl.textContent = formatMod(mod);
       }
     });
+
+    updateSheetExtras(mods, lvl);
 
     // 2. Initiative
     const initMisc = parseInt(document.getElementById('sheetInitMisc').value, 10) || 0;
@@ -3457,7 +3656,7 @@ document.addEventListener('DOMContentLoaded', function () {
     recalculateHp(mods.con, lvl);
 
     // 7. Carrying Capacity from STR
-    const strScore = parseInt(document.getElementById('score_str').value, 10) || 10;
+    const strScore = effectiveScore('str') || 10;
     updateCarryingCapacity(strScore);
 
     // 8. Skill Ranks Calculation
@@ -3484,12 +3683,12 @@ document.addEventListener('DOMContentLoaded', function () {
   function recalculateSkills(mods) {
     if (!mods) {
       mods = {
-        str: calcMod(document.getElementById('score_str').value),
-        dex: calcMod(document.getElementById('score_dex').value),
-        con: calcMod(document.getElementById('score_con').value),
-        int: calcMod(document.getElementById('score_int').value),
-        wis: calcMod(document.getElementById('score_wis').value),
-        cha: calcMod(document.getElementById('score_cha').value)
+        str: calcMod(effectiveScore('str')),
+        dex: calcMod(effectiveScore('dex')),
+        con: calcMod(effectiveScore('con')),
+        int: calcMod(effectiveScore('int')),
+        wis: calcMod(effectiveScore('wis')),
+        cha: calcMod(effectiveScore('cha'))
       };
     }
 
@@ -3875,20 +4074,24 @@ document.addEventListener('DOMContentLoaded', function () {
   // -------------------------------------------------------------
   // AUTOMATION 8: Spells DC & Spell Slots Progression Automation
   // -------------------------------------------------------------
-  const CLASS_CASTING_STATS = {
+  // A hoisted function, not a const: the stat is needed while the sheet loads, before this line runs.
+  function classCastingStats() {
+    return {
     wizard: 'int', alchemist: 'int', magus: 'int', witch: 'int', arcanist: 'int', investigator: 'int',
     cleric: 'wis', druid: 'wis', ranger: 'wis', inquisitor: 'wis', shaman: 'wis', hunter: 'wis',
     paladin: 'cha', sorcerer: 'cha', bard: 'cha', oracle: 'cha', summoner: 'cha', bloodrager: 'cha', skald: 'cha',
     fighter: 'none', barbarian: 'none', rogue: 'none', monk: 'none', cavalier: 'none', gunslinger: 'none',
     brawler: 'none', slayer: 'none', swashbuckler: 'none'
-  };
+    };
+  }
 
   function getCastingStatForClass(classKey) {
     if (!classKey) return 'none';
     classKey = classKey.toLowerCase();
     const prog = pfData.progressions[classKey];
     if (prog && prog.casting_stat) return prog.casting_stat;
-    if (CLASS_CASTING_STATS[classKey]) return CLASS_CASTING_STATS[classKey];
+    const fromClass = classCastingStats()[classKey];
+    if (fromClass) return fromClass;
     if (prog && prog.has_spells === false) return 'none';
     return 'none';
   }
@@ -3922,9 +4125,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (mods && mods[currentStat] !== undefined) {
         castMod = mods[currentStat];
       } else {
-        const scoreEl = document.getElementById(`score_${currentStat}`);
-        const scoreVal = parseInt(scoreEl ? scoreEl.value : 10, 10) || 10;
-        castMod = calcMod(scoreVal);
+        castMod = calcMod(effectiveScore(currentStat));
       }
     }
 
@@ -4527,9 +4728,9 @@ document.addEventListener('DOMContentLoaded', function () {
   // Ability score inputs
   document.querySelectorAll('.ability-score-input, .ability-temp-adj').forEach(inp => {
     inp.addEventListener('input', () => {
-      const conMod = calcMod(document.getElementById('score_con')?.value);
-      const dexMod = calcMod(document.getElementById('score_dex')?.value);
-      const wisMod = calcMod(document.getElementById('score_wis')?.value);
+      const conMod = calcMod(effectiveScore('con'));
+      const dexMod = calcMod(effectiveScore('dex'));
+      const wisMod = calcMod(effectiveScore('wis'));
       const fortAb = document.getElementById('saveAbility_fort');
       const refAb = document.getElementById('saveAbility_ref');
       const willAb = document.getElementById('saveAbility_will');
@@ -4722,13 +4923,17 @@ document.addEventListener('DOMContentLoaded', function () {
       saveMagic_will: parseInt(document.getElementById('saveMagic_will')?.value, 10) || 0,
       saveMisc_will: parseInt(document.getElementById('saveMisc_will')?.value, 10) || 0,
       abilityScores: {
-        str: parseInt(document.getElementById('score_str')?.value, 10) || 10,
-        dex: parseInt(document.getElementById('score_dex')?.value, 10) || 10,
-        con: parseInt(document.getElementById('score_con')?.value, 10) || 10,
-        int: parseInt(document.getElementById('score_int')?.value, 10) || 10,
-        wis: parseInt(document.getElementById('score_wis')?.value, 10) || 10,
-        cha: parseInt(document.getElementById('score_cha')?.value, 10) || 10
+        str: effectiveScore('str') || 10,
+        dex: effectiveScore('dex') || 10,
+        con: effectiveScore('con') || 10,
+        int: effectiveScore('int') || 10,
+        wis: effectiveScore('wis') || 10,
+        cha: effectiveScore('cha') || 10
       },
+      abilityTemp: Object.fromEntries(['str', 'dex', 'con', 'int', 'wis', 'cha'].map(k => [k, parseInt(document.getElementById(`temp_${k}`)?.value, 10) || 0])),
+      conditions: Array.from(document.querySelectorAll('.pf-condition-input:checked')).map(el => el.value),
+      casterLevel: document.getElementById('sheetCasterLevel')?.value === '' ? null : (parseInt(document.getElementById('sheetCasterLevel')?.value, 10) || 0),
+      spellList: collectSpellList(),
       skills: {},
       weapons: [],
       acItems: [],
@@ -4870,7 +5075,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // 7. Spells Slots
-    document.querySelectorAll('#tab-page2 table tbody tr').forEach((tr, lvl) => {
+    document.querySelectorAll('#tab-page2 tr[id^="spellRow_"]').forEach((tr, lvl) => {
       const known = parseInt(tr.querySelector('.spell-known')?.value, 10) || 0;
       const perDay = parseInt(tr.querySelector('.spell-per-day')?.value, 10) || 0;
       const used = parseInt(tr.querySelector('.spell-used')?.value, 10) || 0;
@@ -4999,6 +5204,30 @@ document.addEventListener('DOMContentLoaded', function () {
       el.addEventListener('change', () => { triggerAutoSave(); });
     }
   });
+
+  // Temp ability adjustments, conditions, caster level and spell list.
+  document.querySelectorAll('.ability-temp-input, #sheetCasterLevel').forEach(el => {
+    el.addEventListener('input', () => { recalculateAll(); triggerAutoSave(); });
+  });
+  document.getElementById('conditionsGrid')?.addEventListener('change', () => { recalculateAll(); triggerAutoSave(); });
+  document.getElementById('btnAddSpellRow')?.addEventListener('click', () => {
+    const tr = createSpellListRow({});
+    document.getElementById('spellListTbody')?.appendChild(tr);
+    tr.querySelector('.sl-name')?.focus();
+    recalculateAll();
+  });
+  const spellListTbody = document.getElementById('spellListTbody');
+  if (spellListTbody) {
+    spellListTbody.addEventListener('input', () => { recalculateAll(); triggerAutoSave(); });
+    spellListTbody.addEventListener('change', () => { recalculateAll(); triggerAutoSave(); });
+    spellListTbody.addEventListener('click', e => {
+      const del = e.target.closest('.sl-delete');
+      if (!del) return;
+      del.closest('tr')?.remove();
+      recalculateAll();
+      triggerAutoSave();
+    });
+  }
 
   // -------------------------------------------------------------
   // Initial Boot Sequence

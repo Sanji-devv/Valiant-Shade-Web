@@ -93,6 +93,9 @@ Route::get('/pages/profile-connections', [UserConnections::class, 'index'])->nam
 Route::get('/pages/account-settings-account', [AccountSettingsAccount::class, 'index'])->name('valiant-shade.pages-account-settings-account');
 Route::post('/pages/account-settings-account', [AccountSettingsAccount::class, 'update'])->name('valiant-shade.pages-account-settings-account.update');
 Route::post('/pages/account-settings-account/deactivate', [AccountSettingsAccount::class, 'deactivate'])->name('valiant-shade.pages-account-settings-account.deactivate');
+Route::post('/pages/account-settings-account/password', [AccountSettingsAccount::class, 'updatePassword'])
+    ->middleware('throttle:10,1')
+    ->name('valiant-shade.pages-account-settings-account.password');
 Route::get('/character/sheet', [CharacterSheet::class, 'index'])->name('valiant-shade.character-sheet');
 Route::post('/character/sheet/save', [CharacterSheet::class, 'save'])->name('valiant-shade.character-sheet.save');
 Route::get('/character/sheet/data', [CharacterSheet::class, 'data'])->name('valiant-shade.character-sheet.data');
@@ -105,6 +108,7 @@ Route::post('/character/inheritance', [UserProfile::class, 'linkInheritance'])->
 Route::post('/character/delete/{id}', [UserProfile::class, 'deleteCharacter'])->name('valiant-shade.character.delete');
 Route::delete('/character/{id}', [UserProfile::class, 'deleteCharacter'])->name('valiant-shade.character.destroy');
 Route::post('/character/set-active', [UserProfile::class, 'setActiveCharacter'])->name('valiant-shade.character.set-active');
+Route::post('/character/end', [UserProfile::class, 'endCharacter'])->name('valiant-shade.character.end');
 
 Route::get('/pages/inventory', [Inventory::class, 'index'])->name('valiant-shade.pages-inventory');
 Route::delete('/pages/inventory/bulk', [Inventory::class, 'destroyMany'])->name('valiant-shade.pages-inventory.bulk-destroy');

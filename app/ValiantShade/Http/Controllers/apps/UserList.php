@@ -2,6 +2,7 @@
 
 namespace App\ValiantShade\Http\Controllers\apps;
 
+use App\Models\PlayerXp;
 use App\Models\User;
 use App\Models\Role;
 use App\ValiantShade\Http\Controllers\Controller;
@@ -37,12 +38,16 @@ class UserList extends Controller
     {
         $currentUser = auth()->user();
         $isAdmin = $currentUser ? ($currentUser->isAdmin() || $currentUser->hasPermission('users.all') || $currentUser->hasPermission('users.read')) : true;
+        // Export and user creation are limited to real administrators.
+        $isSiteAdmin = (bool) $currentUser?->isAdmin();
         $canManageRoles = Schema::hasTable('roles') && ($currentUser ? ($currentUser->isAdmin() || $currentUser->hasPermission('roles.all') || $currentUser->hasPermission('roles.read')) : false);
 
-        $totalUsers = User::count();
-        $adminUsers = User::where('role', 'ADMIN')->count();
-        $bailiffUsers = User::where('role', 'BAILIFF')->count();
-        $standardUsers = User::where('role', 'PLAYER')->count();
+        // Counts use the same role list as the table (assigned roles, else the legacy role column).
+        $roleSlugs = User::with('roles')->get()->map(fn (User $u) => $u->ordered_roles->pluck('slug')->map(fn ($s) => strtoupper((string) $s)));
+        $totalUsers = $roleSlugs->count();
+        $adminUsers = $roleSlugs->filter(fn ($slugs) => $slugs->contains('ADMIN'))->count();
+        $bailiffUsers = $roleSlugs->filter(fn ($slugs) => $slugs->contains(fn ($s) => str_contains($s, 'BAILIFF')))->count();
+        $standardUsers = $roleSlugs->filter(fn ($slugs) => $slugs->first() === 'PLAYER')->count();
         $activeUsers = User::where('status', 1)->count();
         $pendingUsers = User::where('status', 2)->count();
 
@@ -63,6 +68,7 @@ class UserList extends Controller
             'activeUsers',
             'pendingUsers',
             'isAdmin',
+            'isSiteAdmin',
             'canManageRoles',
             'roles'
         ));
@@ -74,9 +80,27 @@ class UserList extends Controller
         $currentUser = auth()->user();
         $isAdmin = $currentUser ? ($currentUser->isAdmin() || $currentUser->hasPermission('users.all') || $currentUser->hasPermission('users.read')) : true;
 
-        $data = $users->map(function ($u) {
+        // Live (not KIA/MIA/retired) XP Tracker characters per account, as on the XP Tracker page.
+        $trackerByUser = PlayerXp::query()
+            ->whereNotNull('user_id')
+            ->whereNotIn('status', [PlayerXp::STATUS_KIA, PlayerXp::STATUS_MIA, PlayerXp::STATUS_RETIRED])
+            ->orderByDesc('level')->orderByDesc('total_xp')->orderBy('id')
+            ->get(['id', 'user_id', 'character_name', 'rank', 'level', 'total_xp', 'status'])
+            ->groupBy('user_id');
+
+        $data = $users->map(function ($u) use ($trackerByUser) {
             $orderedRoles = $u->ordered_roles;
             $highest = $u->highest_role;
+            $characters = ($trackerByUser[$u->id] ?? collect())->map(fn (PlayerXp $p) => [
+                'name' => $p->character_name,
+                'rank' => $p->rank ?: 'Aday',
+                'level' => (int) $p->level,
+                'total_xp' => (int) $p->total_xp,
+                'status' => $p->status,
+            ])->values();
+            $current = trim((string) $u->current_character);
+            $active = $current === '' ? null
+                : $characters->first(fn ($c) => mb_strtolower($c['name']) === mb_strtolower($current));
 
             return [
                 'id' => $u->id,
@@ -93,7 +117,11 @@ class UserList extends Controller
                 ])->values()->all(),
                 'username' => $u->username ?: strtolower(explode('@', $u->email)[0]),
                 'email' => $u->email,
-                'current_character' => $u->current_character ?: '',
+                'current_character' => $current,
+                'active_character' => $active,
+                'characters' => $characters->all(),
+                'role_slugs' => $orderedRoles->pluck('slug')->filter()->values()->all(),
+                'account_role' => strtoupper((string) ($u->getRawOriginal('role') ?? 'PLAYER')),
                 'status' => (int) ($u->status ?? 1),
                 'created_at' => $u->created_at ? $u->created_at->format('d.m.Y H:i') : '',
             ];

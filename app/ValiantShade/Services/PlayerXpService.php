@@ -50,6 +50,15 @@ class PlayerXpService
     {
         return app(ExpertPoolService::class)->transaction(function () use ($id, $data, $canEditBalance) {
             $service = app(ActiveCharacterXpService::class);
+            // A status change (e.g. KIA) runs through the life-cycle sync first.
+            if (in_array($data['status'] ?? null, CharacterLifecycleService::FALLEN_STATUSES, true)
+                && $data['status'] !== PlayerXp::findOrFail($id)->status) {
+                app(CharacterLifecycleService::class)->changeStatus($id, $data['status'], $data['reason'] ?? null);
+                unset($data['status']);
+                if (! array_diff(array_keys(array_filter($data, fn ($value) => $value !== null)), ['character_name', 'player_name', 'reason'])) {
+                    return PlayerXp::findOrFail($id);
+                }
+            }
             if (app(ExpertPoolService::class)->enabled() && isset($data['rank_xp'])
                 && (int) $data['rank_xp'] !== PlayerXp::findOrFail($id)->rank_xp) {
                 throw ValidationException::withMessages(['rank_xp' => __('Rank XP is calculated automatically from rank and the expert pool.')]);
@@ -257,25 +266,8 @@ class PlayerXpService
      */
     public function updateStatus(int $id, string $status, ?string $reason = null): PlayerXp
     {
-        return app(ExpertPoolService::class)->transaction(function () use ($id, $status, $reason) {
-            $adventurer = $this->lockUnlinkedTracker($id);
-            if (!$adventurer) {
-                throw new \InvalidArgumentException("Adventurer with ID {$id} not found.");
-            }
-
-            $adventurer->status = $status;
-            if ($reason !== null) {
-                $adventurer->reason = $reason;
-            }
-
-            // If reviving back to active
-            if ($status === PlayerXp::STATUS_ACTIVE && in_array($adventurer->reason, ['KIA', 'MIA'])) {
-                $adventurer->reason = null;
-            }
-
-            $adventurer->save();
-            return $adventurer;
-        });
+        // Also updates the character, the owner's active character and the graveyard.
+        return app(CharacterLifecycleService::class)->changeStatus($id, $status, $reason);
     }
 
     /**
