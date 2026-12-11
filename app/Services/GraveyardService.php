@@ -22,7 +22,9 @@ class GraveyardService
     public const MIA_RATE = 0.90;
 
     /**
-     * Wiki and Bailiff XP belong to the player and are not inherited.
+     * Workbook rule (Player XP Tracker column L = SUMIF of every carry-over of the player): only the
+     * fallen character's own mission and report XP are reduced by the KIA/MIA rate; XP it had already
+     * inherited is passed on in full. Wiki and Bailiff XP belong to the player and are not inherited.
      */
     public function calculateTransferredXp(
         string $cause,
@@ -43,13 +45,14 @@ class GraveyardService
         }
         $rate = $causeUpper === 'MIA' ? self::MIA_RATE : self::KIA_RATE;
 
-        $regularPool = $questXp + $reportXp + $exCharXp;
-        $regularTransferred = floor($regularPool * $rate);
+        $regularPool = $questXp + $reportXp;
+        $regularTransferred = floor($regularPool * $rate + 1e-9) + floor($exCharXp);
 
         return [
             'cause' => $causeUpper,
             'regular_pool' => $regularPool,
             'rate' => $rate,
+            'inherited_carried' => floor($exCharXp),
             'regular_transferred' => $regularTransferred,
             'bailiff_xp' => round($bailiffXp, 2),
             'bailiff_rate' => 0.0,

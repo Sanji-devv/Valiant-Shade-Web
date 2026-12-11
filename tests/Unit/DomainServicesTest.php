@@ -59,29 +59,34 @@ class DomainServicesTest extends TestCase
             'title' => 'Pool', 'base_xp' => 10000, 'guild_cut_xp' => 500,
             'depo_fee_xp' => 2000, 'report_reward_xp' => 1000, 'bonus_pool_xp' => 300,
         ]);
+        $empty = Quest::create(['title' => 'Empty', 'base_xp' => 0]);
         $reports = [[
             'quest_id' => $quest->id, 'total_xp' => 10000, 'guild_cut' => 500,
-            'depo_cut' => 2000, 'extra_reward' => 300,
+            'depo_cut' => 2000, 'extra_reward' => 300, 'reporter' => 'Member', 'avg_reward' => 0, 'rapor_cut' => 0,
+        ], [
+            'quest_id' => $empty->id, 'total_xp' => 0, 'guild_cut' => 0,
+            'depo_cut' => 0, 'extra_reward' => 0, 'reporter' => 'Member', 'avg_reward' => 0, 'rapor_cut' => 0,
         ]];
         PlayerXp::create(['character_name' => 'First', 'rank' => 'Uzman', 'status' => 'active', 'rank_xp' => 5000]);
         $second = PlayerXp::create(['character_name' => 'Second', 'rank' => 'Uzman', 'status' => 'active']);
-        PlayerXp::create(['character_name' => 'Member', 'rank' => 'Üye', 'status' => 'active', 'rank_xp' => 1000, 'bailiff_xp' => 200]);
+        // Stored rank XP is ignored: two sessions top the Üye up to level 2 (1300 - 200 Bailiff = 1100).
+        PlayerXp::create(['character_name' => 'Member', 'rank' => 'Üye', 'status' => 'active', 'rank_xp' => 1, 'bailiff_xp' => 200]);
         PlayerXp::create(['character_name' => 'Fallen', 'rank' => 'Üye', 'status' => 'kia', 'rank_xp' => 9000]);
 
         $service = new ExpertPoolService;
         $result = $service->preview($reports);
-        $this->assertEquals(11000, $result['pool']);
+        $this->assertEquals(10900, $result['pool']);
         $this->assertSame(2, $result['expert_count']);
-        $this->assertEquals(5500, $result['share']);
+        $this->assertEquals(5450, $result['share']);
 
         $second->rank = 'Inaktif';
         $second->rank_xp = 500;
         $second->status = 'inactive';
         $second->save();
         $result = $service->preview($reports);
-        $this->assertEquals(10500, $result['pool']);
+        $this->assertEquals(10900, $result['pool']);
         $this->assertSame(1, $result['expert_count']);
-        $this->assertEquals(10500, $result['share']);
+        $this->assertEquals(10900, $result['share']);
         PlayerXp::where('rank', 'Uzman')->update(['rank' => 'Aday']);
         $this->assertNull($service->preview($reports)['share']);
     }
@@ -108,11 +113,16 @@ class DomainServicesTest extends TestCase
             'character_name' => 'Inactive', 'rank' => 'Inaktif', 'status' => 'inactive',
             'sessions_count' => 2, 'mission_xp' => 300, 'rank_xp' => 0,
         ]);
+        $empty = Quest::create(['title' => 'Empty', 'base_xp' => 0]);
         $reports = [[
             'quest_id' => $quest->id, 'total_xp' => 10000, 'guild_cut' => 500,
-            'depo_cut' => 0, 'extra_reward' => 100,
+            'depo_cut' => 0, 'extra_reward' => 100, 'reporter' => 'Inactive', 'avg_reward' => 300, 'rapor_cut' => 0,
+        ], [
+            'quest_id' => $empty->id, 'total_xp' => 0, 'guild_cut' => 0,
+            'depo_cut' => 0, 'extra_reward' => 0, 'gm' => 'Inactive', 'avg_reward' => 0, 'rapor_cut' => 0,
         ]];
 
+        // Two sessions (one as GM) and 300 mission XP: the inactive floor 1300 needs 1000 rank XP.
         $result = (new ExpertPoolService)->previewRecalculation($reports);
         $this->assertEquals(9400, $result['pool']);
         $this->assertEquals(9400, $result['share']);
@@ -237,19 +247,20 @@ class DomainServicesTest extends TestCase
         $exCharXp = 500.00;
         $bailiffXp = 400.00;
 
-        // Wiki and Bailiff XP stay with the player.
-        $regularPool = 1700.00;
+        // Wiki and Bailiff XP stay with the player; earlier inherited XP carries over in full.
+        $regularPool = 1200.00;
 
         $kiaResult = $service->calculateTransferredXp('KIA', $questXp, $reportXp, $wikiXp, $exCharXp, $bailiffXp);
         $this->assertEquals(0.50, $kiaResult['rate']);
         $this->assertEquals(0, $kiaResult['bailiff_transferred']);
         $this->assertEquals($regularPool, $kiaResult['regular_pool']);
-        $this->assertEquals(850, $kiaResult['transferred_xp']);
+        $this->assertEquals(500, $kiaResult['inherited_carried']);
+        $this->assertEquals(1100, $kiaResult['transferred_xp']);
 
         $miaResult = $service->calculateTransferredXp('MIA', $questXp, $reportXp, $wikiXp, $exCharXp, $bailiffXp);
         $this->assertEquals(0.90, $miaResult['rate']);
         $this->assertEquals(0, $miaResult['bailiff_transferred']);
-        $this->assertEquals(1530, $miaResult['transferred_xp']);
+        $this->assertEquals(1580, $miaResult['transferred_xp']);
         $this->assertEquals(0, $service->calculateTransferredXp('KIA', 1, 0, 0, 0, 0)['transferred_xp']);
 
         // --- Database Snapshot & Clerk/Main Miras Enjeksiyonu ---
@@ -267,7 +278,7 @@ class DomainServicesTest extends TestCase
 
         $graveyardRecord = $service->recordDeathSnapshot($deadChar, 'KIA');
         $this->assertEquals('KIA', $deadChar->fresh()->status);
-        $this->assertEquals(850, $graveyardRecord->transferred_xp);
+        $this->assertEquals(1100, $graveyardRecord->transferred_xp);
 
         // MAIN Karakter miras alabilmeli
         $mainChar = Character::create([
@@ -278,7 +289,7 @@ class DomainServicesTest extends TestCase
         ]);
         PlayerXp::create(['user_id' => $user->id, 'character_name' => $mainChar->name, 'total_xp' => 0]);
         $service->injectInheritance($mainChar, $deadChar->id);
-        $this->assertEquals(850, $mainChar->fresh()->ex_char_xp);
+        $this->assertEquals(1100, $mainChar->fresh()->ex_char_xp);
 
         // CLERK Karakter miras alamaz (ex_char_xp = 0)
         $clerkChar = Character::create([
@@ -356,17 +367,18 @@ class DomainServicesTest extends TestCase
         $service->injectInheritance($third, $second->id);
         $service->recordDeathSnapshot($third->fresh(), 'MIA');
         $service->injectInheritance($fourth, $third->id);
-        $this->assertEquals(10, $fourth->fresh()->ex_char_xp);
+        // Third: floor(7 x 0.9) + 5 inherited = 11.
+        $this->assertEquals(11, $fourth->fresh()->ex_char_xp);
 
         $service->injectInheritance($second->fresh(), $first->id);
         $this->assertEquals(90, $second->fresh()->ex_char_xp);
-        $this->assertEquals(50, $third->fresh()->ex_char_xp);
-        $this->assertEquals(51, $fourth->fresh()->ex_char_xp);
-        $this->assertEquals(51, PlayerXp::where('character_name', 'Fourth')->firstOrFail()->total_xp);
-        $this->assertEquals(50, $second->graveyardRecord()->firstOrFail()->transferred_xp);
-        $this->assertEquals(51, $third->graveyardRecord()->firstOrFail()->transferred_xp);
+        $this->assertEquals(95, $third->fresh()->ex_char_xp);
+        $this->assertEquals(101, $fourth->fresh()->ex_char_xp);
+        $this->assertEquals(101, PlayerXp::where('character_name', 'Fourth')->firstOrFail()->total_xp);
+        $this->assertEquals(95, $second->graveyardRecord()->firstOrFail()->transferred_xp);
+        $this->assertEquals(101, $third->graveyardRecord()->firstOrFail()->transferred_xp);
         $service->injectInheritance($second->fresh(), $first->id);
-        $this->assertEquals(51, $fourth->fresh()->total_xp);
+        $this->assertEquals(101, $fourth->fresh()->total_xp);
     }
 
     public function test_inheritance_chain_conflict_rolls_back_every_update(): void

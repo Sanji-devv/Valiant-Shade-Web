@@ -1831,5 +1831,6 @@
     "Pantheon correction": "Pantheon düzeltmesi",
     "God submission approved and published to the pantheon.": "Gönderi onaylandı ve pantheona işlendi.",
     "God submission rejected.": "Tanrı gönderisi reddedildi.",
-    "One per line or comma-separated": "Her satıra bir tane veya virgülle ayırın"
+    "One per line or comma-separated": "Her satıra bir tane veya virgülle ayırın",
+    "Mission XP, report XP and sessions are calculated from quest reports.": "Görev XP'si, rapor XP'si ve oturum sayısı görev raporlarından hesaplanır."
 }

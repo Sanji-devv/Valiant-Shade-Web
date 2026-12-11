@@ -954,6 +954,33 @@ class QuestReportService
         return json_encode([$baseKey, $players], JSON_THROW_ON_ERROR);
     }
 
+    private function historicalXpWarning(string $message): ?string
+    {
+        // In dynamic mode every report, historical or not, is part of the recalculated Tracker.
+        return app(ExpertPoolService::class)->enabled() ? null : $message;
+    }
+
+    private function assertGmIsNotPlayer(array $report): void
+    {
+        // Invisible characters create a different name in the workbook and silently lose XP.
+        foreach (['gm' => [$report['gm'] ?? ''], 'reporter' => [$report['reporter'] ?? ''],
+            'other_players' => $report['other_players'] ?? []] as $field => $names) {
+            foreach ($names as $name) {
+                if (preg_match('/[\x{200B}\x{FEFF}]/u', (string) $name)) {
+                    throw ValidationException::withMessages([$field => 'Karakter adları görünmez karakter içeremez.']);
+                }
+            }
+        }
+        $gm = ExcelXpCalculator::nameKey($report['gm'] ?? '');
+        $players = array_map(
+            fn ($name) => ExcelXpCalculator::nameKey($name),
+            array_merge([$report['reporter'] ?? ''], $report['other_players'] ?? [])
+        );
+        if ($gm !== '' && in_array($gm, $players, true)) {
+            throw ValidationException::withMessages(['gm' => 'GM aynı raporda oyuncu olarak da yazılamaz.']);
+        }
+    }
+
     private function validateReportIdentity(array $reports, string $title, string $date, string $reporter, array $otherPlayers, ?int $excludedId = null): array
     {
         [$displayDate, $databaseDate] = $this->parseImportDate($date);
@@ -1162,6 +1189,7 @@ class QuestReportService
             'report_summary' => trim($data['report_summary'] ?? ''),
             'full_report' => trim($data['full_report'] ?? ''),
         ], $computed);
+        $this->assertGmIsNotPlayer($newReport);
 
         $this->transactionWithArchive(function (callable $saveReports) use (&$newReport, &$distribution, $dbQuestDate, $all): void {
             if (Schema::hasTable('quests')) {
@@ -1259,6 +1287,7 @@ class QuestReportService
             'report_summary' => trim(array_key_exists('report_summary', $data) ? ($data['report_summary'] ?? '') : ($existing['report_summary'] ?? '')),
             'full_report' => trim(array_key_exists('full_report', $data) ? ($data['full_report'] ?? '') : ($existing['full_report'] ?? '')),
         ], $computed);
+        $this->assertGmIsNotPlayer($updated);
 
         $qRecord = $this->findReportQuest($existing);
         if ($qRecord) {
@@ -1293,13 +1322,13 @@ class QuestReportService
                         $result['players_awarded'], fn ($award) => $award['character_id'] === null
                     ), 'name');
                 } else {
-                    $xpWarning = 'Bu eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.';
+                    $xpWarning = $this->historicalXpWarning('Bu eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.');
                 }
                 $links = app(QuestReportXpLinkService::class);
                 $state = ! $distribution ? 'historical' : 'distributed';
                 $links->sync($qRecord, $updated, $state, $links->indexes(), $result['players_awarded'] ?? []);
             } else {
-                $xpWarning = 'Bu eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.';
+                $xpWarning = $this->historicalXpWarning('Bu eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.');
             }
 
             $all[$foundIndex] = $updated;
@@ -1379,7 +1408,7 @@ class QuestReportService
                         $this->reverseReportAwards(json_decode($distribution->awards, true, 512, JSON_THROW_ON_ERROR));
                         DB::table('quest_report_xp_distributions')->where('quest_id', $qRecord->id)->delete();
                     } else {
-                        $xpWarning = 'Eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.';
+                        $xpWarning = $this->historicalXpWarning('Eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.');
                     }
                     if (Schema::hasTable('quest_participants')) {
                         QuestParticipant::where('quest_id', $qRecord->id)->delete();
@@ -1387,7 +1416,7 @@ class QuestReportService
                     DB::table('quest_report_xp_entries')->where('quest_id', $qRecord->id)->delete();
                     $qRecord->delete();
                 } else {
-                    $xpWarning = 'Eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.';
+                    $xpWarning = $this->historicalXpWarning('Eski raporun XP dağıtımı doğrulanamadığı için karakter XP’leri değiştirilmedi.');
                 }
                 $saveReports($filtered);
             });
@@ -1460,9 +1489,9 @@ class QuestReportService
         });
     }
 
-    private function ensureReportParticipants(Quest $quest, array $report): array
+    private function ensureReportParticipants(Quest $quest, array $report, ?array $names = null): array
     {
-        $names = array_merge([$report['reporter']], $report['other_players'] ?? []);
+        $names ??= array_merge([$report['reporter']], $report['other_players'] ?? []);
         $normalized = array_map(fn ($name) => mb_strtolower(trim((string) $name)), $names);
         if (in_array('', $normalized, true) || count($normalized) !== count(array_unique($normalized))) {
             throw ValidationException::withMessages(['reporter' => 'Kadroda boş veya tekrarlanan karakter adı olamaz.']);
@@ -1629,6 +1658,26 @@ class QuestReportService
             $awards[] = $award;
         }
 
+        // Workbook rule: the GM receives one share and one session but is not part of the divisor.
+        // Like the workbook, a GM without a Tracker or character record is not created automatically;
+        // the share is credited by name as soon as such a record exists.
+        $gmName = trim((string) ($report['gm'] ?? ''));
+        $gmKey = mb_strtolower($gmName);
+        $indexes = app(QuestReportXpLinkService::class)->indexes();
+        if ($gmName !== '' && ($indexes['characters']->has($gmKey) || $indexes['players']->has($gmKey))) {
+            $gm = $this->ensureReportParticipants($quest, $report, [$gmName])[0];
+            $award = [
+                'name' => $gm['name'],
+                'player_xp_id' => $gm['player']->id,
+                'character_id' => $gm['character']->id,
+                'quest_xp' => $questXp,
+                'report_xp' => 0,
+                'role' => 'gm',
+            ];
+            $this->adjustAward($award, 1);
+            $awards[] = $award;
+        }
+
         $this->syncReportParticipants($quest, $report, $participants, true);
         DB::table('quest_report_xp_distributions')->where('quest_id', $quest->id)->update([
             'awards' => json_encode($awards, JSON_THROW_ON_ERROR),
@@ -1656,6 +1705,10 @@ class QuestReportService
         $character = $award['character_id'] ? Character::whereKey($award['character_id'])->lockForUpdate()->first() : null;
         if (! $player || ($award['character_id'] && ! $character)) {
             throw ValidationException::withMessages(['reporter' => "{$award['name']} için önceki XP kaydı bulunamadı."]);
+        }
+        if (app(ExpertPoolService::class)->enabled()) {
+            // Dynamic mode derives every Tracker value from the report archive before commit.
+            return;
         }
         if ($character && Schema::hasColumn('characters', 'inheritance_predecessor_id')
             && Character::withTrashed()->where('inheritance_predecessor_id', $character->id)->exists()) {
@@ -3246,6 +3299,14 @@ class QuestReportService
         $data['pool_total'] = $pool['pool'];
         $data['pool_share_uzman'] = $pool['share'];
         $data['extra_fund'] = $pool['extra_rewards'];
+        // Wiki pool: earned = XP/20 of every main/epic report; distributed = Wiki XP held by live Tracker rows.
+        $wikiEarned = (new ExcelXpCalculator)->aggregateReports($reports)['wiki_earned'];
+        $wikiDistributed = (float) PlayerXp::whereIn('status', ExcelXpCalculator::LIVE_STATUSES)->sum('bonus_xp');
+        $data['wiki_xp'] = [
+            'total' => $wikiEarned,
+            'distributed' => $wikiDistributed,
+            'remaining' => $wikiEarned - $wikiDistributed,
+        ];
         $reportCount = count($reports);
         $bailiffCapacity = $reportCount / 9;
         $expertCapacity = ($bailiffCapacity + $reportCount) / 10;

@@ -92,6 +92,14 @@ class QuestReportXpLinkService
             throw ValidationException::withMessages(['report' => __('The quest XP distribution record is invalid.')]);
         }
         $names = array_merge([$reporter], $others);
+        $gm = trim((string) ($report['gm'] ?? ''));
+        $gmKnown = $state === 'distributed'
+            ? $awardsByName->has($this->key($gm))
+            : ($indexes['characters']->has($this->key($gm)) || $indexes['players']->has($this->key($gm)));
+        if ($gm !== '' && $gmKnown) {
+            // The GM receives a share (never report XP); index > 0 keeps report_xp at zero.
+            $names[] = $gm;
+        }
         $entries = [];
         $unresolved = [];
         $now = now();

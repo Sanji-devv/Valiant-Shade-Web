@@ -243,7 +243,8 @@ class AdventurerInfoService
     }
 
     /**
-     * Static Adventurers Live Roster (Columns A-E in screenshot).
+     * Live adventurer roster. Uses the same source as the XP Tracker page (player_xps): every record
+     * that is not KIA/MIA/retired, in the Tracker's order, including unclaimed characters.
      */
     public function getAdventurersRoster(array $filters = []): Collection
     {
@@ -252,207 +253,69 @@ class AdventurerInfoService
             $thresholds = PlayerXp::getXpThresholds();
         }
 
-        if (class_exists(\App\Models\Character::class)) {
-                $query = \App\Models\Character::whereIn('status', ['ACTIVE', 'INACTIVE', 'TRAVELER'])
-                    ->with(['rank', 'user'])
-                    ->withCount('questParticipants')
-                    ->orderByDesc('total_xp');
-
-                if (!empty($filters['search'])) {
-                    $term = $filters['search'];
-                    $like = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-                    $hasDisplayName = \Illuminate\Support\Facades\Schema::hasColumn('users', 'display_name');
-                    $query->where(function ($q) use ($term, $like, $hasDisplayName) {
-                        $q->where('name', $like, "%{$term}%")
-                          ->orWhereHas('user', function ($uq) use ($term, $like, $hasDisplayName) {
-                              $uq->where('name', $like, "%{$term}%");
-                              if ($hasDisplayName) {
-                                  $uq->orWhere('display_name', $like, "%{$term}%");
-                              }
-                          });
-                    });
-                }
-
-                if (!empty($filters['rank'])) {
-                    $query->whereHas('rank', function ($rq) use ($filters) {
-                        $rq->where('name', $filters['rank']);
-                    });
-                }
-
-                if (!empty($filters['level'])) {
-                    $query->where('current_level', (int) $filters['level']);
-                }
-
-                $chars = $query->get();
-                if ($chars->isNotEmpty()) {
-                    $items = collect();
-                    foreach ($chars as $idx => $c) {
-                        $xp = (float) $c->total_xp;
-                        $level = max(1, (int) $c->current_level);
-                        $rankName = $c->rank?->name ?? 'Aday';
-                        $baseLevel = 1;
-                        foreach ($thresholds as $thresholdLevel => $thresholdXp) {
-                            if ($thresholdLevel >= 1 && $xp >= $thresholdXp) {
-                                $baseLevel = (int) $thresholdLevel;
-                            }
-                        }
-                        $currentBase = $thresholds[$baseLevel];
-                        $nextTarget = $level >= 20 ? null : ($thresholds[$baseLevel + 1] ?? null);
-                        if ($level < 20 && $nextTarget === null) {
-                            throw new \RuntimeException('The next XP threshold is not configured.');
-                        }
-                        $span = $nextTarget === null ? 0 : max(1, $nextTarget - $currentBase);
-                        $currentInLevel = max(0, $xp - $currentBase);
-                        $percent = $nextTarget === null ? 100 : min(100, round(($currentInLevel / $span) * 100, 1));
-                        $remaining = $nextTarget === null ? 0 : max(0, $nextTarget - $xp);
-
-                        $badgeColor = match ($rankName) {
-                            'Bailiff' => 'bg-label-primary',
-                            'Uzman' => 'bg-label-success',
-                            'Kıdemli' => 'bg-label-warning',
-                            'Üye' => 'bg-label-info',
-                            'Clerk' => 'bg-label-secondary',
-                            'Inaktif' => 'bg-label-danger',
-                            'Gezgin' => 'bg-label-dark',
-                            default => 'bg-label-secondary',
-                        };
-
-                        $items->push((object) [
-                            'id' => $c->id,
-                            'character_name' => $c->name,
-                            'player_name' => $c->user?->display_name ?? $c->user?->name ?? 'Adventurer',
-                            'rank' => $rankName,
-                            'level' => $level,
-                            'effective_level' => $level,
-                            'total_xp' => $xp,
-                            'sessions_count' => $c->quest_participants_count,
-                            'rank_badge' => $badgeColor,
-                            'progress_percent' => $percent,
-                            'next_level_xp' => $nextTarget,
-                            'progress_label' => $nextTarget === null ? number_format($xp).' XP' : number_format($xp).' / '.number_format($nextTarget).' XP',
-                            'xp_progress' => [
-                                'current_xp' => $xp,
-                                'current_level_base' => $currentBase,
-                                'next_level_xp' => $nextTarget,
-                                'current_in_level' => $currentInLevel,
-                                'needed_for_level' => $span,
-                                'percent' => $percent,
-                                'remaining_xp' => $remaining,
-                                'is_max' => $nextTarget === null,
-                            ],
-                        ]);
-                    }
-                    return $items;
-                }
-
-                return collect();
+        $query = PlayerXp::query()
+            ->whereNotIn('status', [PlayerXp::STATUS_KIA, PlayerXp::STATUS_MIA, PlayerXp::STATUS_RETIRED]);
+        if (! empty($filters['search'])) {
+            $like = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $term = '%'.$filters['search'].'%';
+            $query->where(fn ($q) => $q->where('character_name', $like, $term)->orWhere('player_name', $like, $term));
+        }
+        if (! empty($filters['rank'])) {
+            $query->where('rank', $filters['rank']);
+        }
+        if (! empty($filters['level'])) {
+            $query->where('level', (int) $filters['level']);
         }
 
-        $rawRoster = [
-            ['character_name' => 'Bart',            'total_xp' => 400287, 'rank' => 'Uzman',   'level' => 14, 'player_name' => 'Turgut'],
-            ['character_name' => 'Warlock',         'total_xp' => 175839, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Mete'],
-            ['character_name' => 'Sango',           'total_xp' => 165502, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Umut'],
-            ['character_name' => 'Duke',            'total_xp' => 161539, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Erdem'],
-            ['character_name' => 'Baulbazahr',      'total_xp' => 155905, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Emre'],
-            ['character_name' => 'Azeriah',         'total_xp' => 152353, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Berkay'],
-            ['character_name' => 'Taro',            'total_xp' => 147407, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Caner'],
-            ['character_name' => 'Thoma Quickfire', 'total_xp' => 147381, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Yiğit'],
-            ['character_name' => 'Kerrik',          'total_xp' => 145624, 'rank' => 'Uzman',   'level' => 12, 'player_name' => 'Onur'],
-            ['character_name' => 'Yanek',           'total_xp' => 144721, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Sinan'],
-            ['character_name' => 'Raska',           'total_xp' => 144155, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Serkan'],
-            ['character_name' => 'Mordo Mado',      'total_xp' => 141145, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Burak'],
-            ['character_name' => 'Dred\'nar',       'total_xp' => 135860, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Cihan'],
-            ['character_name' => 'Ezekiel',         'total_xp' => 134889, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Barış'],
-            ['character_name' => 'Iivaria',         'total_xp' => 130882, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Alper'],
-            ['character_name' => 'Arelion Vane',    'total_xp' => 129141, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Oğuzhan'],
-            ['character_name' => 'Mirang',          'total_xp' => 116768, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Emirhan'],
-            ['character_name' => 'Da\'ak T\'aur',   'total_xp' => 111412, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Altuğ'],
-            ['character_name' => 'Zandar',          'total_xp' => 110372, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Gökhan'],
-            ['character_name' => 'Mart',            'total_xp' => 105113, 'rank' => 'Uzman',   'level' => 11, 'player_name' => 'Mert'],
-            ['character_name' => 'Sangruiel Downb', 'total_xp' => 104272, 'rank' => 'Uzman',   'level' => 10, 'player_name' => 'Deniz'],
-            ['character_name' => 'Belle',           'total_xp' => 103904, 'rank' => 'Uzman',   'level' => 10, 'player_name' => 'Elif'],
-            ['character_name' => 'Noodle',          'total_xp' => 71000,  'rank' => 'Kıdemli', 'level' => 10, 'player_name' => 'Kaan'],
-            ['character_name' => 'Yusari',          'total_xp' => 71000,  'rank' => 'Kıdemli', 'level' => 10, 'player_name' => 'Efe'],
-            ['character_name' => 'Desen',           'total_xp' => 50000,  'rank' => 'Kıdemli', 'level' => 9,  'player_name' => 'Tuğçe'],
-            ['character_name' => 'Raphael',         'total_xp' => 50000,  'rank' => 'Kıdemli', 'level' => 9,  'player_name' => 'Selin'],
-            ['character_name' => 'Temran',          'total_xp' => 50000,  'rank' => 'Kıdemli', 'level' => 9,  'player_name' => 'Kemal'],
-            ['character_name' => 'Bisco',           'total_xp' => 49573,  'rank' => 'Kıdemli', 'level' => 8,  'player_name' => 'Doruk'],
-            ['character_name' => 'Dante',           'total_xp' => 44764,  'rank' => 'Inaktif', 'level' => 8,  'player_name' => 'Arda'],
-            ['character_name' => 'Argus',           'total_xp' => 43487,  'rank' => 'Gezgin',  'level' => 8,  'player_name' => 'Cem'],
-            ['character_name' => 'DC',              'total_xp' => 39063,  'rank' => 'Gezgin',  'level' => 8,  'player_name' => 'Can'],
-            ['character_name' => 'Dabria',          'total_xp' => 37336,  'rank' => 'Inaktif', 'level' => 8,  'player_name' => 'Buse'],
-        ];
+        return $query->orderByDesc('level')->orderByDesc('total_xp')->orderBy('id')->get()
+            ->map(function (PlayerXp $player) use ($thresholds) {
+                $xp = (float) $player->total_xp;
+                $level = max(1, (int) $player->level);
+                $currentBase = $thresholds[$level] ?? 0;
+                $nextTarget = $level >= 20 ? null : ($thresholds[$level + 1] ?? null);
+                if ($level < 20 && $nextTarget === null) {
+                    throw new \RuntimeException('The next XP threshold is not configured.');
+                }
+                $span = $nextTarget === null ? 0 : max(1, $nextTarget - $currentBase);
+                $currentInLevel = max(0, $xp - $currentBase);
+                $percent = $nextTarget === null ? 100 : min(100, round(($currentInLevel / $span) * 100, 1));
+                $remaining = $nextTarget === null ? 0 : max(0, $nextTarget - $xp);
+                $rankName = $player->rank ?: 'Aday';
 
-        $items = collect();
-        foreach ($rawRoster as $idx => $r) {
-            $xp = $r['total_xp'];
-            $level = $r['level'];
-
-            $currentBase = $thresholds[$level] ?? 0;
-            $nextTarget = $thresholds[$level + 1] ?? ($currentBase + 100000);
-            $span = max(1, $nextTarget - $currentBase);
-            $currentInLevel = max(0, $xp - $currentBase);
-            $percent = min(100, round(($currentInLevel / $span) * 100, 1));
-            $remaining = max(0, $nextTarget - $xp);
-
-            $badgeColor = match ($r['rank']) {
-                'Bailiff' => 'bg-label-primary',
-                'Uzman' => 'bg-label-success',
-                'Kıdemli' => 'bg-label-warning',
-                'Üye' => 'bg-label-info',
-                'Clerk' => 'bg-label-secondary',
-                'Inaktif' => 'bg-label-danger',
-                'Gezgin' => 'bg-label-dark',
-                default => 'bg-label-secondary',
-            };
-
-            $obj = (object) [
-                'id' => $idx + 1,
-                'character_name' => $r['character_name'],
-                'player_name' => $r['player_name'],
-                'rank' => $r['rank'],
-                'level' => $level,
-                'effective_level' => $level,
-                'total_xp' => $xp,
-                'sessions_count' => 6,
-                'rank_badge' => $badgeColor,
-                'progress_percent' => $percent,
-                'next_level_xp' => $nextTarget,
-                'progress_label' => number_format($xp) . ' / ' . number_format($nextTarget) . ' XP',
-                'xp_progress' => [
-                    'current_xp' => $xp,
-                    'current_level_base' => $currentBase,
+                return (object) [
+                    'id' => $player->id,
+                    'character_name' => $player->character_name,
+                    'player_name' => $player->player_name,
+                    'rank' => $rankName,
+                    'status' => $player->status,
+                    'level' => $level,
+                    'effective_level' => $level,
+                    'total_xp' => $xp,
+                    'sessions_count' => (int) $player->sessions_count,
+                    'rank_badge' => match ($rankName) {
+                        'Bailiff' => 'bg-label-primary',
+                        'Uzman' => 'bg-label-success',
+                        'Kıdemli' => 'bg-label-warning',
+                        'Üye' => 'bg-label-info',
+                        'Inaktif' => 'bg-label-danger',
+                        'Gezgin' => 'bg-label-dark',
+                        default => 'bg-label-secondary',
+                    },
+                    'progress_percent' => $percent,
                     'next_level_xp' => $nextTarget,
-                    'current_in_level' => $currentInLevel,
-                    'needed_for_level' => $span,
-                    'percent' => $percent,
-                    'remaining_xp' => $remaining,
-                    'is_max' => false,
-                ],
-            ];
-
-            // Filter search
-            if (!empty($filters['search'])) {
-                $search = strtolower($filters['search']);
-                if (!str_contains(strtolower($obj->character_name), $search) && !str_contains(strtolower($obj->player_name ?? ''), $search)) {
-                    continue;
-                }
-            }
-
-            // Filter rank
-            if (!empty($filters['rank']) && $obj->rank !== $filters['rank']) {
-                continue;
-            }
-
-            // Filter level
-            if (!empty($filters['level']) && (int) $obj->level !== (int) $filters['level']) {
-                continue;
-            }
-
-            $items->push($obj);
-        }
-
-        return $items;
+                    'progress_label' => $nextTarget === null ? number_format($xp).' XP' : number_format($xp).' / '.number_format($nextTarget).' XP',
+                    'xp_progress' => [
+                        'current_xp' => $xp,
+                        'current_level_base' => $currentBase,
+                        'next_level_xp' => $nextTarget,
+                        'current_in_level' => $currentInLevel,
+                        'needed_for_level' => $span,
+                        'percent' => $percent,
+                        'remaining_xp' => $remaining,
+                        'is_max' => $nextTarget === null,
+                    ],
+                ];
+            });
     }
 
     /**

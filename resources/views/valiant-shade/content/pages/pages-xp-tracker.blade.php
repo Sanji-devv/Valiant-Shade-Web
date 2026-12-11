@@ -528,9 +528,10 @@
                   <div class="d-flex align-items-center justify-content-between mb-1">
                     <span class="badge {{ $levelBadgeColor }} font-monospace fw-bold px-1_5 py-0_5" style="font-size: 0.72rem;">Lv {{ $effectiveLevel }}</span>
                     <span class="fw-bold font-monospace text-heading" style="font-size: 0.78rem;">
-                      {{ $xpProgressLabel }}
+                      {{ $isFallen ? number_format($adv->total_xp).' XP' : $xpProgressLabel }}
                     </span>
                   </div>
+                  @unless($isFallen)
                   <div class="progress w-100 rounded-pill shadow-xs" style="height: 6px;" title="{{ $xpProgressLabel }} (%{{ $progressPercent }})">
                     <div class="progress-bar bg-primary progress-bar-animated-smooth" role="progressbar" style="width: {{ $progressPercent }}%;" aria-valuenow="{{ $progressPercent }}" aria-valuemin="0" aria-valuemax="100"></div>
                   </div>
@@ -544,6 +545,7 @@
                       @endif
                     </small>
                   </div>
+                  @endunless
                 </div>
               </td>
 
@@ -1355,8 +1357,9 @@ document.addEventListener('DOMContentLoaded', function() {
                   <div class="bg-body border rounded p-3 mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                       <span class="badge ${levelBadgeColor} font-monospace fw-bold">Lv ${effLevel}</span>
-                      <span class="fw-bold font-monospace text-heading" style="font-size: 0.85rem;">${progressLabel}</span>
+                      <span class="fw-bold font-monospace text-heading" style="font-size: 0.85rem;">${isFallen ? `${Number(adv.total_xp || 0).toLocaleString()} XP` : progressLabel}</span>
                     </div>
+                    ${isFallen ? '' : `
                     <div class="progress rounded-pill shadow-xs" style="height: 7px;">
                       <div class="progress-bar bg-primary progress-bar-animated-smooth" role="progressbar" style="width: ${progressPercent}%;"></div>
                     </div>
@@ -1365,7 +1368,7 @@ document.addEventListener('DOMContentLoaded', function() {
                       <small class="text-body-secondary font-monospace" style="font-size: 0.72rem;">
                         ${effLevel >= 20 ? i18n.maximum : `${i18n.remainingLabel}<strong>${remainingXp.toLocaleString()} XP</strong>`}
                       </small>
-                    </div>
+                    </div>`}
                   </div>
 
                   <div class="d-flex flex-wrap gap-1 mb-3">

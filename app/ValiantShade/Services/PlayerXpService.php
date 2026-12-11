@@ -54,6 +54,14 @@ class PlayerXpService
                 && (int) $data['rank_xp'] !== PlayerXp::findOrFail($id)->rank_xp) {
                 throw ValidationException::withMessages(['rank_xp' => __('Rank XP is calculated automatically from rank and the expert pool.')]);
             }
+            if (app(ExpertPoolService::class)->enabled()) {
+                $current = PlayerXp::findOrFail($id);
+                foreach (['mission_xp', 'report_xp', 'sessions_count'] as $field) {
+                    if (isset($data[$field]) && (int) $data[$field] !== (int) $current->$field) {
+                        throw ValidationException::withMessages([$field => __('Mission XP, report XP and sessions are calculated from quest reports.')]);
+                    }
+                }
+            }
             if ($canEditBalance && isset($data['rank'])) {
                 $rankOnly = $service->setRankOnly($id, $data);
                 if ($rankOnly) {
@@ -139,6 +147,9 @@ class PlayerXpService
         return app(ExpertPoolService::class)->transaction(function () use ($id, $amount, $category, $note) {
             if ($category === 'rank' && app(ExpertPoolService::class)->enabled()) {
                 throw ValidationException::withMessages(['category' => __('Rank XP is calculated automatically from rank and the expert pool.')]);
+            }
+            if (in_array($category, ['mission', 'report'], true) && app(ExpertPoolService::class)->enabled()) {
+                throw ValidationException::withMessages(['category' => __('Mission XP, report XP and sessions are calculated from quest reports.')]);
             }
             $service = app(ActiveCharacterXpService::class);
             $records = $service->lockLinkedTracker($id, $category === 'bailiff');
