@@ -1931,5 +1931,6 @@
     "Declared dead by the player": "Oyuncu tarafından ölü ilan edildi",
     "Retired by the player": "Oyuncu tarafından emekliye ayrıldı",
     "Retire \":name\"? The character leaves the active slot and moves to Fallen & Retired.": "\":name\" emekliye ayrılsın mı? Karakter aktif slottan çıkar ve Ölen & Emekli Karakterler listesine taşınır.",
-    "Declare \":name\" dead (KIA)? The character leaves the active slot and moves to Fallen & Retired.": "\":name\" ölü (KIA) ilan edilsin mi? Karakter aktif slottan çıkar ve Ölen & Emekli Karakterler listesine taşınır."
+    "Declare \":name\" dead (KIA)? The character leaves the active slot and moves to Fallen & Retired.": "\":name\" ölü (KIA) ilan edilsin mi? Karakter aktif slottan çıkar ve Ölen & Emekli Karakterler listesine taşınır.",
+    "View all roles": "Tüm yetkileri görüntüle"
 }

@@ -66,13 +66,33 @@
       <div class="d-flex align-items-md-end align-items-sm-start align-items-center justify-content-md-between justify-content-start mx-5 flex-md-row flex-column gap-4">
         <div class="user-profile-info">
           <h4 class="mb-2 mt-lg-6">{{ $displayName }}</h4>
+          @php
+            $userRoles = collect($profileUser->ordered_roles ?? []);
+            $primaryRole = $userRoles->first();
+            $extraRolesCount = max(0, $userRoles->count() - 1);
+          @endphp
           <ul class="list-inline mb-0 d-flex align-items-center flex-wrap justify-content-sm-start justify-content-center gap-4 my-2">
-            @foreach ($profileUser->ordered_roles as $role)
-              <li class="list-inline-item d-flex gap-2 align-items-center">
-                <i class="icon-base {{ $role->icon ?: 'ti tabler-shield' }} icon-lg" style="color: {{ $role->color ?: '#7367f0' }}"></i>
-                <span class="fw-medium">{{ __($role->name) }}</span>
+            @if ($primaryRole)
+              <li class="list-inline-item d-flex align-items-center">
+                @if ($extraRolesCount > 0)
+                  <button type="button"
+                    class="btn btn-sm btn-label-secondary rounded-pill d-inline-flex align-items-center gap-2 px-3 py-1"
+                    data-bs-toggle="modal"
+                    data-bs-target="#userRolesModal"
+                    title="{{ __('View all roles') }}"
+                    aria-label="{{ __('View all roles') }}">
+                    <i class="icon-base {{ $primaryRole->icon ?: 'ti tabler-shield' }} icon-md" style="color: {{ $primaryRole->color ?: '#7367f0' }}"></i>
+                    <span class="fw-medium">{{ __($primaryRole->name) }}</span>
+                    <span class="badge rounded-pill bg-primary">+{{ $extraRolesCount }}</span>
+                  </button>
+                @else
+                  <span class="d-inline-flex align-items-center gap-2">
+                    <i class="icon-base {{ $primaryRole->icon ?: 'ti tabler-shield' }} icon-lg" style="color: {{ $primaryRole->color ?: '#7367f0' }}"></i>
+                    <span class="fw-medium">{{ __($primaryRole->name) }}</span>
+                  </span>
+                @endif
               </li>
-            @endforeach
+            @endif
             @if ($current)
               <li class="list-inline-item d-flex gap-2 align-items-center">
                 <i class="icon-base ti tabler-sword icon-lg"></i>
@@ -534,6 +554,46 @@
 
 @include('valiant-shade._partials._modals.modal-create-character')
 @include('valiant-shade._partials._modals.modal-claim-character')
+@endif
+@if ($userRoles->count() > 1)
+<!-- User Roles Modal -->
+<div class="modal fade" id="userRolesModal" tabindex="-1" aria-labelledby="userRolesModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title d-flex align-items-center" id="userRolesModalLabel">
+          <i class="icon-base ti tabler-shield-check text-primary me-2"></i>
+          <span>{{ __('All Roles') }}</span>
+          <span class="badge rounded-pill bg-label-primary ms-2">{{ $userRoles->count() }}</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          @foreach ($userRoles as $role)
+            <div class="col-12 col-sm-6">
+              <div class="d-flex align-items-start gap-3 p-3 rounded border h-100">
+                <span class="d-inline-flex align-items-center justify-content-center rounded flex-shrink-0"
+                  style="width: 36px; height: 36px; background-color: {{ $role->color ?: '#7367f0' }}1a; color: {{ $role->color ?: '#7367f0' }};">
+                  <i class="icon-base {{ $role->icon ?: 'ti tabler-shield' }} icon-md"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="fw-medium text-heading">{{ __($role->name) }}</div>
+                  @if (!empty($role->description))
+                    <div class="small text-body-secondary mt-1">{{ __($role->description) }}</div>
+                  @endif
+                </div>
+              </div>
+            </div>
+          @endforeach
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">{{ __('Close') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
 @endif
 @include('valiant-shade._partials._modals.modal-transfer-money')
 @endsection
