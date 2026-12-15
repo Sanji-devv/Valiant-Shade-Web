@@ -1171,6 +1171,7 @@ class QuestReportService
         $all = $this->getAllReportsData();
         $nextId = count($all) > 0 ? max(array_column($all, 'id')) + 1 : 1;
 
+        $this->registerNewCharacters($data);
         $data = $this->prepareAutomaticCalculation($data);
         $computed = $this->calculateReportValues($data);
 
@@ -1263,6 +1264,12 @@ class QuestReportService
 
         $existing = $all[$foundIndex];
         $calculationData = array_merge($existing, $data);
+        $this->registerNewCharacters($calculationData);
+        // Recount the party, unless an imported count included players the roster does not name.
+        $namedPlayers = (($existing['reporter'] ?? '') === '' ? 0 : 1) + count($existing['other_players'] ?? []);
+        if ((int) ($existing['player_count'] ?? 0) <= $namedPlayers) {
+            unset($calculationData['player_count']);
+        }
         $calculationData['preserve_empty_reporter'] = ($existing['reporter'] ?? null) === ''
             && trim((string) ($calculationData['reporter'] ?? '')) === '';
         $calculationData = $this->prepareAutomaticCalculation($calculationData);
@@ -1351,9 +1358,34 @@ class QuestReportService
         return $levels;
     }
 
+    private function registerNewCharacters(array $data): void
+    {
+        if (! empty($data['new_characters'])) {
+            app(NewCharacterService::class)->register(
+                $data['new_characters'],
+                array_merge([$data['reporter'] ?? ''], $data['other_players'] ?? [])
+            );
+        }
+    }
+
+    /**
+     * Workbook "Oyun Level" (GM Araçları!I2): a party far below the guild level plays a harder quest.
+     * The unrounded average is compared with the guild level (Görev Raporları!BW4).
+     */
+    private function questLevel(float $average, int $guildLevel): int
+    {
+        $bonus = $average < $guildLevel / 4 ? 2 : ($average < $guildLevel / 2 ? 1 : 0);
+
+        return min(20, (int) round($average + $bonus));
+    }
+
+    /**
+     * auto_party_level: true averages the party's levels, false keeps the submitted level.
+     * Both derive XP and cuts from that level; without the flag, submitted values are used as they are.
+     */
     private function prepareAutomaticCalculation(array $data): array
     {
-        if (empty($data['auto_party_level'])) {
+        if (! isset($data['auto_party_level'])) {
             return $data;
         }
 
@@ -1363,13 +1395,14 @@ class QuestReportService
             throw ValidationException::withMessages(['reporter' => 'Kadroda boş veya tekrarlanan karakter adı olamaz.']);
         }
 
-        $levels = [];
-        foreach ($this->getCharacterLevels() as $name => $level) {
-            $levels[mb_strtolower(trim($name))] = max(1, (int) $level);
+        if ($data['auto_party_level']) {
+            $levels = [];
+            foreach ($this->getCharacterLevels() as $name => $level) {
+                $levels[mb_strtolower(trim($name))] = max(1, (int) $level);
+            }
+            $average = array_sum(array_map(fn ($name) => $levels[$name] ?? 1, $normalized)) / count($normalized);
+            $data['level'] = $this->questLevel($average, (int) ($this->getGuildPoolData()['guild_xp']['level'] ?? 12));
         }
-        $data['level'] = min(20, (int) round(array_sum(array_map(
-            fn ($name) => $levels[$name] ?? 1, $normalized
-        )) / count($normalized)));
         $data['auto_calc_xp'] = true;
         unset($data['rapor_cut'], $data['vault_cut']);
 

@@ -3,13 +3,17 @@
 namespace App\ValiantShade\Http\Controllers;
 
 use App\Models\QuestNarrativeReport;
+use App\Models\User;
+use App\ValiantShade\Services\NewCharacterService;
 use App\ValiantShade\Services\QuestReportService;
+use App\ValiantShade\Services\ValiantShadeRouteAuthorization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class QuestReportsController extends Controller
@@ -51,7 +55,11 @@ class QuestReportsController extends Controller
             ]);
         }
 
+        $players = User::orderBy('name')->pluck('name')->filter()
+            ->reject(fn (string $name) => str_starts_with(mb_strtolower($name), 'unknown'))->unique()->values();
+
         return view('valiant-shade.content.pages.pages-quest-reports', compact(
+            'players',
             'reports',
             'stats',
             'gms',
@@ -186,7 +194,8 @@ class QuestReportsController extends Controller
             'auto_party_level' => 'nullable|boolean',
             'depo_cut_override' => 'nullable|numeric|min:0',
             'other_players.*' => 'required|string|max:100|distinct:ignore_case',
-        ]);
+        ] + $this->newCharacterRules());
+        $this->authorizeEndingCharacters($request, $validated);
 
         $distributeResult = null;
         $newReport = $this->service->createReport($validated, $distributeResult);
@@ -200,6 +209,49 @@ class QuestReportsController extends Controller
             'distribution' => $distributeResult,
             'characterLevels' => $this->service->getCharacterLevels(),
         ]);
+    }
+
+    /**
+     * Starting level of a character that is not registered yet, for the report form.
+     */
+    public function startingCharacter(Request $request, NewCharacterService $characters): JsonResponse
+    {
+        $validated = $request->validate([
+            'player' => 'nullable|string|max:100',
+            'rank' => ['nullable', Rule::in(NewCharacterService::RANKS)],
+            'fates' => 'nullable|array',
+            'fates.*' => ['required', Rule::in(NewCharacterService::FATES)],
+        ]);
+        $player = $characters->findPlayer($validated['player'] ?? null);
+
+        return response()->json([
+            'success' => true,
+            'player_exists' => $player !== null,
+            'plan' => $characters->plan($player, $validated['rank'] ?? null, $validated['fates'] ?? []),
+        ]);
+    }
+
+    private function newCharacterRules(): array
+    {
+        return [
+            'new_characters' => 'nullable|array',
+            'new_characters.*.name' => 'required|string|max:100|distinct:ignore_case',
+            'new_characters.*.player' => 'required|string|max:100',
+            'new_characters.*.rank' => ['nullable', Rule::in(NewCharacterService::RANKS)],
+            'new_characters.*.fates' => 'nullable|array',
+            'new_characters.*.fates.*' => ['required', Rule::in(NewCharacterService::FATES)],
+        ];
+    }
+
+    /** Ending a character needs the same permission here as on the XP Tracker. */
+    private function authorizeEndingCharacters(Request $request, array $validated): void
+    {
+        if (! collect($validated['new_characters'] ?? [])->contains(fn (array $entry) => ! empty($entry['fates']))) {
+            return;
+        }
+        $authorization = app(ValiantShadeRouteAuthorization::class);
+        $rule = $authorization->accessRule('valiant-shade.pages-xp-tracker.status', 'POST');
+        abort_unless($authorization->userMayAccess($request->user(), $rule), 403, __('Access denied. You do not have permission for this section.'));
     }
 
     /**
@@ -228,7 +280,8 @@ class QuestReportsController extends Controller
             'auto_party_level' => 'nullable|boolean',
             'depo_cut_override' => 'nullable|numeric|min:0',
             'other_players.*' => 'required|string|max:100|distinct:ignore_case',
-        ]);
+        ] + $this->newCharacterRules());
+        $this->authorizeEndingCharacters($request, $validated);
 
         $updated = $this->service->updateReport($id, $validated);
 

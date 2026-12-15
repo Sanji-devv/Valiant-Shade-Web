@@ -227,6 +227,7 @@ Route::middleware(LockQuestReportMutations::class)->group(function () {
     Route::post('/pages/quest-reports/reset-defaults', [QuestReportsController::class, 'resetDefaults'])->name('valiant-shade.pages-quest-reports.reset-defaults');
     Route::post('/pages/quest-reports/reset-excel', [QuestReportsController::class, 'resetExcel'])->name('valiant-shade.pages-quest-reports.reset-excel');
 });
+Route::get('/pages/quest-reports/starting-character', [QuestReportsController::class, 'startingCharacter'])->name('valiant-shade.pages-quest-reports.starting-character');
 Route::get('/pages/quest-reports/{id}', [QuestReportsController::class, 'show'])->name('valiant-shade.pages-quest-reports.show');
 Route::get('/pages/quest-reports-pool', [QuestReportsController::class, 'getGuildPool'])->name('valiant-shade.pages-quest-reports.guild-pool.get');
 Route::post('/pages/quest-reports-pool/update', [QuestReportsController::class, 'updateGuildPool'])->name('valiant-shade.pages-quest-reports.guild-pool.update');

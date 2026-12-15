@@ -60,10 +60,11 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertStringNotContainsString('btnPresetReset', $html);
         $this->assertStringNotContainsString('Hızlı Senaryolar', $html);
 
-        // 3. Level (D) Görev Seviyesi: READONLY & Auto Badge
+        // 3. Level (D) Görev Seviyesi: editable, with an optional party average
         $this->assertStringContainsString('id="addReportLevel"', $html);
         $this->assertStringContainsString('id="addReportLevelBadge"', $html);
-        $this->assertStringContainsString('readonly', $html);
+        $this->assertStringContainsString('id="addReportLevelAuto"', $html);
+        $this->assertDoesNotMatchRegularExpression('/id="(add|edit)ReportLevel"[^>]*readonly/', $html);
 
         // 4. Depo Durumu (F): READONLY, Görev Sonucu (F) controls it
         $this->assertStringContainsString('id="addReportStatus"', $html);
@@ -83,7 +84,7 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertStringContainsString('name="gm"', $html);
         $this->assertStringNotContainsString('addReportDistributeXp', $html);
         $this->assertStringContainsString(
-            'XP is automatically awarded to the reporter and all listed adventurers when the report is saved.',
+            __('XP is automatically awarded to the reporter and all listed adventurers when the report is saved.'),
             $html
         );
     }
@@ -108,16 +109,18 @@ class QuestReportsRequirementsTest extends TestCase
         $this->assertStringNotContainsString('A..BG', $xpath->query('//*[@id="questReportsMainTabs"]')->item(0)->textContent);
         $this->assertStringNotContainsString('BU..CA', $xpath->query('//*[@id="questReportsMainTabs"]')->item(0)->textContent);
         $this->assertSame(2, $xpath->query('//div[@id="tabViewGuildPool"]/details[not(@open)]')->length);
-        $this->assertSame(16, $xpath->query('//table[contains(@class, "reports-list-table")]/thead/tr/th[@scope="col"]')->length);
+        $this->assertSame(8, $xpath->query('//table[contains(@class, "reports-list-table")]/thead/tr/th[@scope="col"]')->length);
         $this->assertSame(0, $xpath->query('//*[@id="kpiTotalGuildCutVal" or @id="totalReportsSpan"]')->length);
         $row = $xpath->query('//tbody[@id="reportsTableBody"]/tr[@data-id="'.$report['id'].'"]')->item(0);
         $this->assertNotNull($row);
-        $cells = $xpath->query('./td', $row);
-        $this->assertSame('Side', trim($cells->item(3)->textContent));
-        foreach ([5 => '1,000', 6 => '50.125', 7 => '10.25', 8 => '75.5', 9 => '4.75', 10 => '434.4375'] as $index => $expected) {
-            $this->assertSame($expected, trim($cells->item($index)->textContent));
+        $this->assertSame(8, $xpath->query('./td', $row)->length);
+        foreach (['type' => 'Side', 'status' => 'Failed', 'total' => '1,000', 'guild' => '50.13', 'vault' => '10.25',
+            'report' => '75.5', 'extra' => '4.75', 'average' => '434.44'] as $value => $expected) {
+            $this->assertSame($expected, trim($xpath->query('.//*[@data-value="'.$value.'"]', $row)->item(0)->textContent));
         }
-        $this->assertSame(4, $xpath->query('.//button[@aria-label]', $row)->length);
+        foreach (['openEditReportModal', 'openReportDetail', 'distributeReportXp', 'deleteReportItem'] as $action) {
+            $this->assertGreaterThan(0, $xpath->query('.//button[starts-with(@onclick, "'.$action.'(")]', $row)->length);
+        }
     }
 
     public function test_historical_import_does_not_invent_a_missing_reporter(): void
@@ -289,6 +292,38 @@ class QuestReportsRequirementsTest extends TestCase
         $responseFailed->assertJsonPath('report.avg_reward', 325);
     }
 
+    public function test_manual_level_overrides_party_average_and_recalculates_xp(): void
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $payload = [
+            'title' => 'Manual Level', 'date' => '2026-11-16', 'mq' => 'none',
+            'level' => 6, 'auto_party_level' => false, 'gm' => 'GM',
+            'reporter' => 'Manual One', 'other_players' => ['Manual Two'],
+        ];
+
+        // (6 * 250 + 500) = 2000; (2000 - 100 - 200) / 2 = 850
+        $created = $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', $payload)
+            ->assertOk()->assertJsonPath('report.level', 6)->assertJsonPath('report.total_xp', 2000)
+            ->assertJsonPath('distribution.xp_per_player', 850);
+        $url = '/valiant-shade/pages/quest-reports/'.$created->json('report.id');
+
+        // (10 * 250 + 500) = 3000; (3000 - 150 - 300) / 2 = 1275
+        $this->actingAs($admin)->putJson($url, ['level' => 10] + $payload)
+            ->assertOk()->assertJsonPath('report.level', 10)->assertJsonPath('report.total_xp', 3000)
+            ->assertJsonPath('report.rapor_cut', 300)->assertJsonPath('report.avg_reward', 1275);
+        $this->assertDatabaseHas('quest_report_xp_entries', [
+            'quest_id' => $created->json('report.quest_id'), 'participant_name' => 'Manual One',
+            'quest_xp' => 1275, 'report_xp' => 300,
+        ]);
+
+        // Removing a player splits the same pool between the remaining party.
+        $this->actingAs($admin)->putJson($url, ['level' => 10, 'other_players' => []] + $payload)
+            ->assertOk()->assertJsonPath('report.player_count', 1)->assertJsonPath('report.avg_reward', 2550);
+
+        $this->actingAs($admin)->putJson($url, ['level' => 21] + $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('level');
+    }
+
     public function test_new_report_briefing_fields_start_empty(): void
     {
         $html = $this->actingAs($this->user)->get('/valiant-shade/pages/quest-reports')
@@ -449,11 +484,11 @@ class QuestReportsRequirementsTest extends TestCase
 
         $payload['other_players'] = ['New Adventurer'];
         $this->actingAs($admin)->putJson("/valiant-shade/pages/quest-reports/{$id}", $payload)
-            ->assertOk()->assertJsonPath('report.level', 6)->assertJsonPath('report.total_xp', 2000);
+            ->assertOk()->assertJsonPath('report.level', 7)->assertJsonPath('report.total_xp', 2250);
         $this->assertDatabaseHas('player_xps', ['character_name' => 'Level Eleven', 'mission_xp' => 105000, 'total_xp' => 105000]);
         $this->assertDatabaseHas('characters', ['name' => 'Level Eleven', 'quest_xp' => 105000, 'total_xp' => 105000]);
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Level Ten', 'mission_xp' => 71850, 'report_xp' => 200, 'total_xp' => 72050]);
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'New Adventurer', 'player_name' => 'Unknown 16.11.2026 1', 'mission_xp' => 850]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Level Ten', 'mission_xp' => 71956, 'report_xp' => 225, 'total_xp' => 72181]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'New Adventurer', 'player_name' => 'Unknown 16.11.2026 1', 'mission_xp' => 956]);
         $this->assertDatabaseMissing('quest_report_xp_entries', ['quest_id' => $questId, 'participant_name' => 'Level Eleven']);
         $this->assertDatabaseHas('quest_report_xp_entries', ['quest_id' => $questId, 'participant_name' => 'New Adventurer', 'state' => 'distributed']);
 
@@ -477,8 +512,8 @@ class QuestReportsRequirementsTest extends TestCase
         $created = $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', $payload)
             ->assertOk()->assertJsonPath('distribution.total_awarded_count', 2);
 
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'player_name' => 'Unknown 16.11.2026 1', 'mission_xp' => 318, 'report_xp' => 75]);
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Another', 'player_name' => 'Unknown 16.11.2026 2', 'mission_xp' => 318]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'player_name' => 'Unknown 16.11.2026 1', 'mission_xp' => 531, 'report_xp' => 125]);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Another', 'player_name' => 'Unknown 16.11.2026 2', 'mission_xp' => 531]);
         $owners = [];
         foreach (['Lorenzo' => 'Unknown 16.11.2026 1', 'Another' => 'Unknown 16.11.2026 2'] as $name => $ownerName) {
             $character = Character::where('name', $name)->firstOrFail();
@@ -651,8 +686,8 @@ class QuestReportsRequirementsTest extends TestCase
         ];
         $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-reports', $payload)
             ->assertOk()->assertJsonPath('report.depo_cut', 100)
-            ->assertJsonPath('distribution.xp_per_player', 537);
-        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'mission_xp' => 537]);
+            ->assertJsonPath('distribution.xp_per_player', 962);
+        $this->assertDatabaseHas('player_xps', ['character_name' => 'Lorenzo', 'mission_xp' => 962]);
 
         $payload['title'] = 'Invalid Depot';
         $payload['depo_cut_override'] = 10000;
