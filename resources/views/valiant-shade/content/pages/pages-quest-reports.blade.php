@@ -840,14 +840,8 @@ document.addEventListener('DOMContentLoaded', function () {
       async function refresh() {
         const request = ++entry.request;
         const { player, rank, fates } = entry.payload();
-        if (unclaimed) {
-          part('result').className = `small mb-0 mt-3 ${rank && !player ? 'text-danger' : 'text-body-secondary'}`;
-          part('result').textContent = player
-            ? @json(__('The existing record is given to this player when the report is saved. Its XP is kept.'))
-            : @json(__('This character is registered but its player is unknown. Enter the player and rank to complete it.'));
-          return;
-        }
         const query = new URLSearchParams();
+        if (unclaimed) query.set('name', name);
         if (player) query.set('player', player);
         if (rank) query.set('rank', rank);
         Object.entries(fates).forEach(([id, fate]) => query.set(`fates[${id}]`, fate));
@@ -857,7 +851,8 @@ document.addEventListener('DOMContentLoaded', function () {
           data = await response.json();
         } catch (error) { /* reported below */ }
         if (request !== entry.request || !card.isConnected) return;
-        entry.plan = data?.success && player ? data.plan : null;
+        // The rank alone is enough to count the level; the player is only required to save.
+        entry.plan = data?.success && (player || rank) ? data.plan : null;
         showPlan(data, player, rank);
         render();
       }
@@ -870,6 +865,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!data?.success) {
           result.classList.replace('text-body-secondary', 'text-danger');
           result.textContent = data?.message || @json(__('Server communication error occurred.'));
+          return;
+        }
+        if (unclaimed) {
+          if (rank && !player) result.classList.replace('text-body-secondary', 'text-danger');
+          result.textContent = player
+            ? @json(__('The existing record is given to this player when the report is saved. Its XP is kept.'))
+            : @json(__('This character is registered but its player is unknown. Enter the player and rank to complete it.'));
           return;
         }
         if (!player) {

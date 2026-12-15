@@ -222,17 +222,22 @@ class QuestReportsController extends Controller
     public function startingCharacter(Request $request, NewCharacterService $characters): JsonResponse
     {
         $validated = $request->validate([
+            'name' => 'nullable|string|max:100',
             'player' => 'nullable|string|max:100',
             'rank' => ['nullable', Rule::in(NewCharacterService::RANKS)],
             'fates' => 'nullable|array',
             'fates.*' => ['required', Rule::in(NewCharacterService::FATES)],
         ]);
         $player = $characters->findPlayer($validated['player'] ?? null);
+        // A registered character without a known player keeps its XP, so it has its own calculation.
+        $unclaimed = isset($validated['name']) && $request->user()?->isAdmin()
+            ? app(CharacterAssignmentService::class)->previewUnclaimed($validated['name'], $validated['rank'] ?? null)
+            : null;
 
         return response()->json([
             'success' => true,
             'player_exists' => $player !== null,
-            'plan' => $characters->plan($player, $validated['rank'] ?? null, $validated['fates'] ?? []),
+            'plan' => $unclaimed ?? $characters->plan($player, $validated['rank'] ?? null, $validated['fates'] ?? []),
         ]);
     }
 

@@ -70,7 +70,7 @@ class NewCharacterService
         do {
             $current = $rank;
             $rankXp = $current === 'Uzman'
-                ? $this->expertShare($pool, $living->filter(fn (PlayerXp $item) => isset($fates[$item->id])))
+                ? $this->expertShare($living->filter(fn (PlayerXp $item) => isset($fates[$item->id])))
                 : $calculator->rankXp(['rank' => $current] + $row);
             $level = $calculator->level($base + $rankXp, $current);
             $rank = $calculator->promotedRank($current, $level, 0);
@@ -121,7 +121,7 @@ class NewCharacterService
                 ->contains(fn (string $known) => ExcelXpCalculator::nameKey($known) === $key)) {
                 // Registered earlier without a known player: complete that record and keep its XP.
                 $player = $this->findPlayer($playerName) ?? $this->createPlayer($playerName);
-                app(CharacterAssignmentService::class)->assign($unclaimed->first()->id, $player, $rank);
+                app(CharacterAssignmentService::class)->assign($unclaimed->first()->id, $player, $rank, true);
 
                 continue;
             }
@@ -176,13 +176,15 @@ class NewCharacterService
         return [(int) $ended->sum('bailiff_xp'), (int) $ended->sum('bonus_xp')];
     }
 
-    private function expertShare(ExpertPoolService $pool, Collection $ending): float
+    /** Pool share of one more expert, after the $ending characters have left the pool. */
+    public function expertShare(?Collection $ending = null): float
     {
+        $pool = app(ExpertPoolService::class);
         if (! $pool->enabled()) {
             return 0.0;
         }
         $current = $pool->calculate(app(QuestReportService::class)->getAllReportsData())['pool'];
-        $experts = $current['expert_count'] - $ending->where('rank', 'Uzman')->count() + 1;
+        $experts = $current['expert_count'] - ($ending?->where('rank', 'Uzman')->count() ?? 0) + 1;
 
         return max(0.0, $current['pool'] / max(1, $experts));
     }

@@ -121,10 +121,60 @@ class CharacterAssignmentService
         return $tracker;
     }
 
-    /** Null keeps the current player or rank. */
-    public function assign(int $trackerId, ?User $player, ?string $rank = null): PlayerXp
+    /** Level an unclaimed character gets when a report completes it with this rank, without writing anything. */
+    public function previewUnclaimed(string $name, ?string $rank = null): ?array
     {
-        return app(ExpertPoolService::class)->transaction(function () use ($trackerId, $player, $rank) {
+        $key = ExcelXpCalculator::nameKey($name);
+        $rows = PlayerXp::with('user')->get()->filter(fn (PlayerXp $row) => ExcelXpCalculator::nameKey($row->character_name) === $key);
+        $tracker = $rows->first();
+        if ($rows->count() !== 1 || ! self::isPlaceholder($tracker->user) || $this->playerKey($tracker) !== null) {
+            return null;
+        }
+        $rank ??= (string) $tracker->rank;
+        $live = ! in_array($tracker->status, CharacterLifecycleService::FALLEN_STATUSES, true);
+        $rankXp = $live ? $this->rankXpFor($tracker, $rank) : (int) $tracker->rank_xp;
+        $total = $tracker->total_xp - $tracker->rank_xp + $rankXp;
+
+        return [
+            'rank' => $rank,
+            'level' => $live ? app(CharacterXpService::class)->calculateLevel($total, $rank) : $tracker->level,
+            'total_xp' => $total,
+            'rank_xp' => $rankXp,
+        ];
+    }
+
+    /** Rank XP the character holds at this rank; XP it already has is never reduced. */
+    private function rankXpFor(PlayerXp $tracker, string $rank): int
+    {
+        if ($rank === (string) $tracker->rank) {
+            return (int) $tracker->rank_xp;
+        }
+        $rankXp = match ($rank) {
+            'Clerk' => ExcelXpCalculator::CLERK_RANK_XP,
+            'Üye', 'Kıdemli' => app(ExpertPoolService::class)->calculator()->rankXp([
+                'rank' => $rank,
+                'sessions' => (int) $tracker->sessions_count,
+                'mission' => (int) $tracker->mission_xp,
+                'report' => (int) $tracker->report_xp,
+                'bailiff' => (int) $tracker->bailiff_xp,
+                'inherited' => (int) $tracker->extra_xp,
+                'wiki' => (int) $tracker->bonus_xp,
+                'starting_floor' => (int) ($tracker->starting_xp_floor ?? 0),
+            ]),
+            'Uzman' => app(NewCharacterService::class)->expertShare(),
+            default => 0,
+        };
+
+        return max((int) $tracker->rank_xp, (int) round($rankXp));
+    }
+
+    /**
+     * Null keeps the current player or rank. $grantRankXp also gives the XP of the chosen rank, as for a
+     * new character; otherwise only a new Clerk receives it.
+     */
+    public function assign(int $trackerId, ?User $player, ?string $rank = null, bool $grantRankXp = false): PlayerXp
+    {
+        return app(ExpertPoolService::class)->transaction(function () use ($trackerId, $player, $rank, $grantRankXp) {
             $candidate = PlayerXp::findOrFail($trackerId);
             $character = $this->characterOf($candidate);
             $userIds = array_filter(array_unique([
@@ -157,10 +207,10 @@ class CharacterAssignmentService
             }
 
             $live = ! in_array($tracker->status, CharacterLifecycleService::FALLEN_STATUSES, true);
-            if ($live && $rank === 'Clerk' && $tracker->rank !== 'Clerk' && $tracker->rank_xp < ExcelXpCalculator::CLERK_RANK_XP) {
-                $clerkXp = (int) ExcelXpCalculator::CLERK_RANK_XP;
-                $tracker->total_xp += $clerkXp - $tracker->rank_xp;
-                $tracker->rank_xp = $clerkXp;
+            if ($live && ($rank === 'Clerk' || $grantRankXp)) {
+                $rankXp = $this->rankXpFor($tracker, $rank);
+                $tracker->total_xp += $rankXp - $tracker->rank_xp;
+                $tracker->rank_xp = $rankXp;
             }
             $tracker->rank = $rank;
             if ($target) {
