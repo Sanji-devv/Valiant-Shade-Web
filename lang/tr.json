@@ -2021,5 +2021,20 @@
     "Sort": "Sıralama",
     "Locked fields are calculated from the reports.": "Kilitli alanlar raporlardan otomatik hesaplanır.",
     "Shares update as you type.": "Siz yazdıkça paylar güncellenir.",
-    "Expert capacity XP": "Uzman kapasite XP"
+    "Expert capacity XP": "Uzman kapasite XP",
+    "All dates": "Tüm tarihler",
+    "This month": "Bu ay",
+    "Last month": "Geçen ay",
+    "This year": "Bu yıl",
+    "Custom range": "Özel aralık",
+    "End date": "Bitiş",
+    "Compact rows": "Sıkışık satırlar",
+    "Show all characters": "Tüm karakterleri göster",
+    "quests": "görev",
+    "XP earned": "XP kazandı",
+    "reports written": "rapor yazdı",
+    "No date": "Tarihsiz",
+    "Show this character's quests": "Bu karakterin görevlerini göster",
+    "Oldest first": "Eskiden yeniye",
+    "Newest first": "Yeniden eskiye"
 }

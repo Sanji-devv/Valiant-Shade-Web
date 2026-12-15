@@ -8,82 +8,83 @@
   };
 @endphp
 
-<div class="reports-totals mb-6">
-  <div class="card reports-total">
-    <span class="tone-icon"><i class="icon-base ti tabler-compass icon-24px"></i></span>
-    <div>
-      <p class="mb-0">{{ __('Quests') }}</p>
-      <h4 class="mb-0" id="kpiTotalQuestsVal">{{ $formatReportXp($stats['total_quests']) }}</h4>
+<div class="card" id="reportsCard">
+  <div class="reports-filters" role="search">
+    <div class="reports-filter-search">
+      <div class="input-group input-group-merge reports-search">
+        <span class="input-group-text"><i class="icon-base ti tabler-search"></i></span>
+        <input type="text" class="form-control" id="reportsSearchInput" aria-label="{{ __('Search reports') }}" placeholder="{{ __('Quest, GM, Reporter, Players...') }}" value="{{ $filters['search'] ?? '' }}" />
+        <button type="button" class="input-group-text cursor-pointer {{ empty($filters['search']) ? 'd-none' : '' }}" id="btnReportsSearchClear" aria-label="{{ __('Clear Search') }}"><i class="icon-base ti tabler-x icon-sm"></i></button>
+      </div>
+      <button type="button" class="btn btn-icon btn-label-secondary reports-density" id="btnReportsCompact" aria-pressed="false" title="{{ __('Compact rows') }}" aria-label="{{ __('Compact rows') }}"><i class="icon-base ti tabler-baseline-density-small"></i></button>
     </div>
-  </div>
-  <div class="card reports-total">
-    <span class="tone-icon"><i class="icon-base ti tabler-crown icon-24px"></i></span>
-    <div>
-      <p class="mb-0">{{ __('Main quests') }}</p>
-      <div class="d-flex align-items-baseline flex-wrap column-gap-2">
-        <h4 class="mb-0" id="kpiMainQuestsVal">{{ $formatReportXp($stats['main_quests'] + $stats['epic_quests']) }}</h4>
-        <small><span id="kpiEpicQuestsVal">{{ $formatReportXp($stats['epic_quests']) }}</span> {{ __('Epic') }}</small>
+    <div class="reports-filter-fields">
+      <div class="reports-field">
+        <i class="icon-base ti tabler-calendar"></i>
+        <select class="form-select" id="reportsDateFilter" aria-label="{{ __('Date') }}">
+          <option value="all">{{ __('All dates') }}</option>
+          <option value="this-month">{{ __('This month') }}</option>
+          <option value="last-month">{{ __('Last month') }}</option>
+          <option value="this-year">{{ __('This year') }}</option>
+          <option value="custom">{{ __('Custom range') }}</option>
+        </select>
+      </div>
+      <div class="reports-field">
+        <i class="icon-base ti tabler-user-shield"></i>
+        <select class="form-select" id="reportsGmFilter" aria-label="{{ __('Game Master') }}">
+          <option value="all">{{ __('All GMs') }}</option>
+          @foreach($gms as $gm)
+            <option value="{{ $gm }}" {{ ($filters['gm'] ?? '') === $gm ? 'selected' : '' }}>{{ $gm }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div class="reports-field">
+        <i class="icon-base ti tabler-stairs-up"></i>
+        <select class="form-select" id="reportsLevelFilter" aria-label="{{ __('Level') }}">
+          <option value="all">{{ __('All Levels') }}</option>
+          @foreach([1, 2, 3, 4, 5] as $levelOption)
+            <option value="{{ $levelOption }}">{{ __('Level') }} {{ $levelOption }}{{ $levelOption === 5 ? '+' : '' }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div class="reports-field">
+        <i class="icon-base ti tabler-arrows-sort"></i>
+        <select class="form-select" id="reportsSortSelect" aria-label="{{ __('Sort') }}">
+          <option value="date-asc">{{ __('Oldest first') }}</option>
+          <option value="date-desc">{{ __('Newest first') }}</option>
+          <option value="xp-desc">{{ __('Total XP: Highest') }}</option>
+          <option value="avg-desc">{{ __('Average XP: Highest') }}</option>
+          <option value="title-asc">{{ __('Quest Name: A-Z') }}</option>
+        </select>
+      </div>
+    </div>
+    <div class="reports-filter-halves reports-dates d-none" id="reportsCustomDates">
+      <label><span>{{ __('Start Date') }}</span><input type="date" class="form-control" id="reportsDateFrom"></label>
+      <label><span>{{ __('End date') }}</span><input type="date" class="form-control" id="reportsDateTo"></label>
+    </div>
+    <div class="reports-filter-halves">
+      <div class="reports-segment" id="reportsTypeFilters" role="group" aria-label="{{ __('Quest Type') }}">
+        @foreach(['all' => ['All', 'total_quests'], 'main' => ['Main', 'main_quests'], 'epic' => ['Epic', 'epic_quests'], 'side' => ['Side', 'side_quests']] as $typeKey => [$typeLabel, $countKey])
+          @php $typeActive = ($filters['type'] ?? 'all') === $typeKey; @endphp
+          <button type="button" class="filter-pill-btn {{ $typeActive ? 'active' : '' }}" data-type="{{ $typeKey }}" aria-pressed="{{ $typeActive ? 'true' : 'false' }}">{{ __($typeLabel) }} <span>{{ $stats[$countKey] }}</span></button>
+        @endforeach
+      </div>
+      <div class="reports-segment" id="reportsOutcomeFilters" role="group" aria-label="{{ __('Quest Result') }}">
+        @foreach(['all' => 'All', 'success' => 'Successful', 'failed' => 'Failed'] as $outcomeKey => $outcomeLabel)
+          <button type="button" class="filter-pill-btn {{ $outcomeKey === 'all' ? 'active' : '' }}" data-outcome="{{ $outcomeKey }}" aria-pressed="{{ $outcomeKey === 'all' ? 'true' : 'false' }}">{{ __($outcomeLabel) }} <span></span></button>
+        @endforeach
       </div>
     </div>
   </div>
-  <div class="card reports-total">
-    <span class="tone-icon"><i class="icon-base ti tabler-sparkles icon-24px"></i></span>
-    <div>
-      <p class="mb-0">{{ __('Side Quests') }}</p>
-      <h4 class="mb-0" id="kpiSideQuestsVal">{{ $formatReportXp($stats['side_quests']) }}</h4>
-    </div>
-  </div>
-  <div class="card reports-total">
-    <span class="tone-icon"><i class="icon-base ti tabler-award icon-24px"></i></span>
-    <div>
-      <p class="mb-0">{{ __('Total XP') }}</p>
-      <h4 class="mb-0" id="kpiTotalXpVal">{{ $formatReportXp($stats['total_xp']) }}</h4>
-    </div>
-  </div>
-  <div class="card reports-total">
-    <span class="tone-icon"><i class="icon-base ti tabler-building-warehouse icon-24px"></i></span>
-    <div>
-      <p class="mb-0">{{ __('Vault cut') }}</p>
-      <h4 class="mb-0" id="kpiTotalDepoCutVal">{{ $formatReportXp($stats['total_depo_cut']) }}</h4>
-    </div>
-  </div>
-</div>
 
-<div class="card" id="reportsCard">
-  <div class="reports-filters" role="search">
-    <div class="reports-types" id="reportsTypeFilters" role="group" aria-label="{{ __('Quest Type') }}">
-      @foreach(['all' => ['All', 'total_quests'], 'main' => ['Main', 'main_quests'], 'epic' => ['Epic', 'epic_quests'], 'side' => ['Side', 'side_quests']] as $typeKey => [$typeLabel, $countKey])
-        @php $typeActive = ($filters['type'] ?? 'all') === $typeKey; @endphp
-        <button type="button" class="filter-pill-btn {{ $typeActive ? 'active' : '' }}" data-type="{{ $typeKey }}" aria-pressed="{{ $typeActive ? 'true' : 'false' }}">{{ __($typeLabel) }} <span id="typeCount{{ $typeLabel }}">{{ $stats[$countKey] }}</span></button>
-      @endforeach
-    </div>
-    <div class="input-group input-group-merge reports-search">
-      <span class="input-group-text"><i class="icon-base ti tabler-search"></i></span>
-      <input type="text" class="form-control" id="reportsSearchInput" aria-label="{{ __('Search reports') }}" placeholder="{{ __('Quest, GM, Reporter, Players...') }}" value="{{ $filters['search'] ?? '' }}" />
-      <button type="button" class="input-group-text cursor-pointer {{ empty($filters['search']) ? 'd-none' : '' }}" id="btnReportsSearchClear" aria-label="{{ __('Clear Search') }}"><i class="icon-base ti tabler-x icon-sm"></i></button>
-    </div>
-    <div class="reports-selects">
-      <select class="form-select" id="reportsGmFilter" aria-label="{{ __('Game Master') }}">
-        <option value="all">{{ __('All GMs') }}</option>
-        @foreach($gms as $gm)
-          <option value="{{ $gm }}" {{ ($filters['gm'] ?? '') === $gm ? 'selected' : '' }}>{{ $gm }}</option>
-        @endforeach
-      </select>
-      <select class="form-select" id="reportsLevelFilter" aria-label="{{ __('Level') }}">
-        <option value="all">{{ __('All Levels') }}</option>
-        @foreach([1, 2, 3, 4, 5] as $levelOption)
-          <option value="{{ $levelOption }}">{{ __('Level') }} {{ $levelOption }}{{ $levelOption === 5 ? '+' : '' }}</option>
-        @endforeach
-      </select>
-      <select class="form-select" id="reportsSortSelect" aria-label="{{ __('Sort') }}">
-        <option value="date-asc">{{ __('Date: Oldest First') }}</option>
-        <option value="date-desc">{{ __('Date: Newest First') }}</option>
-        <option value="xp-desc">{{ __('Total XP: Highest') }}</option>
-        <option value="avg-desc">{{ __('Average XP: Highest') }}</option>
-        <option value="title-asc">{{ __('Quest Name: A-Z') }}</option>
-      </select>
-      <button type="button" class="btn btn-text-secondary" id="btnResetReportsFilters">{{ __('Reset Filters') }}</button>
-    </div>
+  {{-- Only while something is filtered: the chosen character and the reset button. See renderSummary(). --}}
+  <div class="reports-summary d-none" id="reportsSummary">
+    <span class="reports-character d-none" id="reportsCharacter">
+      <i class="icon-base ti tabler-user icon-sm"></i><strong id="reportsCharacterName"></strong>
+      <button type="button" class="btn-clear-character" id="btnClearCharacter" aria-label="{{ __('Show all characters') }}" title="{{ __('Show all characters') }}"><i class="icon-base ti tabler-x icon-sm"></i></button>
+    </span>
+    <span id="reportsSummaryText" aria-live="polite"></span>
+    <button type="button" class="btn btn-sm btn-text-secondary" id="btnResetReportsFilters"><i class="icon-base ti tabler-filter-off icon-sm me-1"></i>{{ __('Reset Filters') }}</button>
   </div>
 
   <div class="table-responsive" id="reportsTableWrap">
@@ -100,7 +101,7 @@
           <th scope="col" class="rl-col-actions"><span class="visually-hidden">{{ __('Actions') }}</span></th>
         </tr>
       </thead>
-      {{-- First paint only, showing the last page: renderTable() in the page script draws the same row. Keep the two in step. --}}
+      {{-- First paint only, showing the last page: renderTable() in the page script draws the same rows and adds the month headings. Keep the two in step. --}}
       <tbody id="reportsTableBody">
         @foreach(collect($reports)->slice(intdiv(max(count($reports) - 1, 0), 50) * 50) as $q)
           @php
@@ -133,8 +134,8 @@
             </td>
             <td class="rl-level" data-label="{{ __('Level') }}">{{ $q['level'] }}</td>
             <td class="rl-party">
-              <span class="rl-reporter" title="{{ __('Reporter') }}">{{ ($q['reporter'] ?? '') !== '' ? $q['reporter'] : '—' }}</span>
-              <small class="rl-sub" title="{{ $rowOthers }}">{{ $rowOthers }}</small>
+              <span class="rl-reporter" title="{{ __('Reporter') }}">@if(($q['reporter'] ?? '') !== '')<button type="button" class="rl-name" data-character="{{ $q['reporter'] }}">{{ $q['reporter'] }}</button>@else—@endif</span>
+              <small class="rl-sub" title="{{ $rowOthers }}">@foreach($q['other_players'] ?? [] as $rowPlayer)<button type="button" class="rl-name" data-character="{{ $rowPlayer }}">{{ $rowPlayer }}</button>@if(! $loop->last), @endif @endforeach</small>
             </td>
             <td class="rl-total" data-label="{{ __('Total XP') }}">
               <span data-value="total">{{ $formatReportXp($q['total_xp']) }}</span>

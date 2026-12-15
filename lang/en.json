@@ -1791,5 +1791,20 @@
     "Sort": "Sort",
     "Locked fields are calculated from the reports.": "Locked fields are calculated from the reports.",
     "Shares update as you type.": "Shares update as you type.",
-    "Expert capacity XP": "Expert capacity XP"
+    "Expert capacity XP": "Expert capacity XP",
+    "All dates": "All dates",
+    "This month": "This month",
+    "Last month": "Last month",
+    "This year": "This year",
+    "Custom range": "Custom range",
+    "End date": "End date",
+    "Compact rows": "Compact rows",
+    "Show all characters": "Show all characters",
+    "quests": "quests",
+    "XP earned": "XP earned",
+    "reports written": "reports written",
+    "No date": "No date",
+    "Show this character's quests": "Show this character's quests",
+    "Oldest first": "Oldest first",
+    "Newest first": "Newest first"
 }

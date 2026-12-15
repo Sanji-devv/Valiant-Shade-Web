@@ -15,43 +15,11 @@
     --tone-gold: color-mix(in srgb, #f59e0b 74%, var(--bs-heading-color));
     --tone-success: color-mix(in srgb, var(--bs-success) 74%, var(--bs-heading-color));
     --tone-danger: color-mix(in srgb, var(--bs-danger) 84%, var(--bs-heading-color));
-    --guild-night: linear-gradient(115deg, #191c33 0%, #2a2754 52%, #4a3a8c 100%);
   }
   .tone-gold { --tone: var(--tone-gold); --tone-base: #f59e0b; }
   .tone-success { --tone: var(--tone-success); --tone-base: var(--bs-success); }
   .tone-danger { --tone: var(--tone-danger); --tone-base: var(--bs-danger); }
 
-  .reports-hero {
-    padding: 1.5rem;
-    border: 1px solid rgba(245, 158, 11, 0.45);
-    border-radius: var(--bs-border-radius-lg);
-    background: radial-gradient(ellipse at 88% 0%, rgba(245, 158, 11, 0.28), transparent 46%), var(--guild-night);
-    color: #c9cdea;
-  }
-  .reports-hero h4 { color: #fff; }
-  .reports-hero-icon {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 3rem;
-    height: 3rem;
-    border: 1px solid rgba(255, 200, 87, 0.5);
-    border-radius: var(--bs-border-radius-lg);
-    background: rgba(245, 158, 11, 0.18);
-    color: #ffc857;
-  }
-  .reports-hero .nav-link { color: #c9cdea; }
-  .reports-hero .nav-link:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
-  .reports-hero .nav-pills .nav-link.active,
-  .reports-hero .nav-pills .nav-link.active:hover { background: #ffc857; color: #2a1c02; box-shadow: none; }
-  .btn-hero,
-  .btn-hero.show { border-color: rgba(255, 255, 255, 0.24) !important; background: rgba(255, 255, 255, 0.1) !important; color: #fff !important; }
-  .btn-hero:hover { background: rgba(255, 255, 255, 0.18) !important; }
-
-  .reports-total { flex-direction: row; }
-  .reports-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; }
-  .reports-total { display: flex; align-items: center; gap: 0.875rem; padding: 1rem; font-variant-numeric: tabular-nums; }
-  .reports-total p { line-height: 1.3; }
   .tone-icon {
     display: grid;
     flex-shrink: 0;
@@ -79,23 +47,56 @@
   .tone-pill i { font-size: 0.875rem; }
 
   /* Reports list */
-  .quest-reports-page .nav-pills .nav-link { white-space: nowrap; }
-  .reports-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    padding: 1.5rem;
-  }
-  .reports-types {
+  .reports-tabs { gap: 0 1.5rem; border-bottom: 1px solid var(--bs-border-color); }
+  .reports-tabs .nav-link { padding: 0.625rem 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--bs-body-color); white-space: nowrap; }
+  .reports-tabs .nav-link:hover { color: var(--bs-heading-color); }
+  .reports-tabs .nav-link.active { border-bottom-color: var(--bs-primary); color: var(--bs-heading-color); font-weight: 500; }
+  .reports-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1.5rem; }
+  .reports-filter-search { display: flex; gap: 1rem; }
+  .reports-filter-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+  .reports-filter-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .reports-filters .form-control,
+  .reports-filters .form-select,
+  .reports-filters .input-group-text,
+  .reports-segment { height: 2.625rem; }
+  .reports-density { width: 2.625rem; height: 2.625rem; flex-shrink: 0; }
+  .reports-field { position: relative; }
+  .reports-field i { position: absolute; inset-block: 0; inset-inline-start: 0.875rem; margin-block: auto; color: var(--bs-secondary-color); pointer-events: none; }
+  .reports-field .form-select { padding-inline-start: 2.75rem; text-overflow: ellipsis; }
+  .reports-dates label { display: flex; align-items: center; gap: 1rem; }
+  .reports-dates span { flex: 0 0 4.5rem; }
+  .reports-segment {
     display: flex;
     gap: 0.25rem;
     padding: 0.25rem;
     border-radius: var(--bs-border-radius);
     background: var(--bs-body-bg);
   }
+  .reports-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    min-height: 2rem;
+    margin: -0.5rem 1.5rem 1rem;
+    color: var(--bs-heading-color);
+    font-variant-numeric: tabular-nums;
+  }
+  #reportsSummaryText:empty { display: none; }
+  #reportsSummaryText:empty + .btn { margin-inline-start: -0.75rem; }
+  .reports-character {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.1875rem 0.375rem 0.1875rem 0.625rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+  }
+  .btn-clear-character { display: inline-flex; padding: 0.125rem; border: 0; background: none; color: var(--bs-secondary-color); }
+  .btn-clear-character:hover { color: var(--bs-heading-color); }
   .filter-pill-btn {
-    padding: 0.375rem 0.875rem;
+    flex: 1 1 0;
+    padding: 0 0.5rem;
     border: 0;
     border-radius: var(--bs-border-radius-sm);
     background: transparent;
@@ -104,29 +105,44 @@
   }
   .filter-pill-btn span { margin-inline-start: 0.25rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
   .filter-pill-btn:hover { color: var(--bs-heading-color); }
-  .filter-pill-btn.active { background: var(--bs-primary); color: #fff; }
-  .filter-pill-btn.active span { color: inherit; opacity: 0.85; }
+  .filter-pill-btn.active { background: var(--bs-paper-bg, var(--bs-card-bg)); color: var(--bs-heading-color); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+  .filter-pill-btn.active span { font-weight: 400; }
   .filter-pill-btn:focus-visible,
+  .rl-name:focus-visible,
+  .btn-clear-character:focus-visible,
   .rl-title:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
-  .reports-search { flex: 1 1 16rem; width: auto; }
+  .reports-search { flex: 1 1 14rem; width: auto; }
   .reports-search:has(> .d-none) .form-control {
     border-inline-end: var(--bs-border-width) solid color-mix(in sRGB, var(--bs-base-color, var(--bs-heading-color)) 22%, var(--bs-paper-bg, var(--bs-card-bg))) !important;
     border-start-end-radius: var(--bs-border-radius) !important;
     border-end-end-radius: var(--bs-border-radius) !important;
   }
   .reports-search:focus-within:has(> .d-none) .form-control { border-inline-end-color: var(--bs-primary) !important; }
-  .reports-selects { display: flex; gap: 1rem; flex: 1 1 100%; }
-  .reports-selects .form-select { flex: 1 1 0; min-width: 0; }
-  .reports-selects .btn { flex-shrink: 0; }
-
-  .reports-list-table { min-width: 60rem; table-layout: fixed; font-variant-numeric: tabular-nums; }
+  .reports-list-table { table-layout: fixed; font-variant-numeric: tabular-nums; }
   .rl-col-date { width: 6.75rem; }
   .rl-col-level { width: 4.5rem; }
   .rl-col-party { width: 14%; }
   .rl-col-total, .rl-col-avg { width: 6rem; }
   .rl-col-cuts { width: 9.75rem; }
   .rl-col-actions { width: 6rem; }
-  @media (min-width: 1200px) {
+  /* Wide enough for every column: the page scrolls, so the headings can stay under the navbar */
+  @media (min-width: 1320px) {
+    #reportsTableWrap { overflow: visible; }
+    .reports-list-table { border-collapse: separate; border-spacing: 0; }
+    .reports-compact .rl-col-cuts { width: 6rem; }
+    .reports-compact .rl-col-party { width: 11%; }
+    .reports-list-table thead th {
+      position: sticky;
+      top: 3.9375rem;
+      z-index: 2;
+    }
+    .reports-compact .reports-list-table td { padding-block: 0.25rem; }
+    .reports-compact .rl-quest .tone-icon,
+    .reports-compact .reports-list-table .rl-sub { display: none; }
+    .reports-compact .rl-quest-inner > div { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .reports-compact .rl-title { display: block; flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+    .reports-compact .rl-tags { flex-shrink: 0; margin: 0; }
+    .reports-compact .rl-actions .btn { width: 2rem; height: 2rem; }
     .reports-list-table > :not(caption) > * > :not(:first-child):not(:last-child) { padding-inline: 0.5rem; }
   }
   .reports-list-table thead th,
@@ -140,8 +156,8 @@
   .reports-list-table td:first-child { padding-inline-start: 1.5rem; }
   .reports-list-table th:last-child,
   .reports-list-table td:last-child { padding-inline-end: 1rem; }
-  .reports-list-table tbody tr { cursor: pointer; }
-  .reports-list-table tbody tr:hover { background: rgba(var(--bs-secondary-rgb), 0.08); }
+  .reports-list-table tbody tr[data-id] { cursor: pointer; }
+  .reports-list-table tbody tr[data-id]:hover { background: rgba(var(--bs-secondary-rgb), 0.08); }
   .rl-quest-inner { display: flex; align-items: center; gap: 0.75rem; }
   .quest-reports-page .min-w-0,
   .quest-report-editor .min-w-0 { min-width: 0; }
@@ -164,6 +180,17 @@
   .rl-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; margin-top: 0.25rem; }
   .rl-tags .rl-sub { flex: 1 1 6rem; min-width: 0; }
   .rl-reporter { display: block; overflow: hidden; color: var(--bs-heading-color); text-overflow: ellipsis; }
+  .rl-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+  .rl-name:hover { color: var(--bs-heading-color); text-decoration: underline; text-underline-offset: 0.2em; }
+  .reports-list-table .rl-month th {
+    padding: 1.25rem 1.5rem 0.5rem;
+    color: var(--bs-heading-color);
+    font-size: var(--bs-body-font-size);
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .rl-month span { margin-inline-start: 0.75rem; color: var(--bs-secondary-color); font-weight: 400; }
   .rl-level { text-align: center; }
   .rl-cuts .rl-sub { white-space: normal; }
   .rl-total, .rl-cuts, .rl-avg { text-align: end; }
@@ -184,14 +211,14 @@
   }
   .reports-pages { display: flex; align-items: center; gap: 0.25rem; }
 
-  @media (min-width: 576px) and (max-width: 1199.98px) {
-    .reports-totals { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-    .reports-total { grid-column: span 2; }
-    .reports-total:nth-child(n + 4) { grid-column: span 3; }
+  @media (max-width: 1279.98px) {
+    .reports-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (max-width: 1199.98px) {
-    .reports-types { flex: 1 1 100%; overflow-x: auto; }
-    .reports-types .filter-pill-btn { flex: 1 0 auto; }
+  @media (max-width: 991.98px) {
+    .reports-filter-halves:not(.reports-dates) { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 1319.98px) {
+    .reports-density { display: none; }
     .reports-list-table,
     .reports-list-table tbody { display: block; min-width: 0; }
     .reports-list-table thead { display: none; }
@@ -206,6 +233,8 @@
     .reports-list-table tbody td,
     .reports-list-table tbody td:first-child,
     .reports-list-table tbody td:last-child { display: block; width: auto; min-width: 0; max-width: none; padding: 0; border: 0; text-align: start; }
+    .reports-list-table tbody .rl-month { display: block; padding: 1rem 1.5rem 0.5rem; }
+    .reports-list-table .rl-month th { display: block; padding: 0; border: 0; white-space: normal; }
     .reports-list-table .rl-quest { grid-column: 1 / -1; padding-inline-end: 5.5rem !important; }
     .reports-list-table .rl-title { white-space: normal; }
     .reports-list-table .rl-party { grid-column: 1 / -1; }
@@ -218,13 +247,25 @@
     .reports-list-table .rl-avg { order: 3; }
   }
   @media (max-width: 575.98px) {
-    .reports-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .reports-total { padding: 0.75rem; gap: 0.625rem; }
-    .reports-total:last-child { grid-column: 1 / -1; }
-    .reports-selects { flex-wrap: wrap; }
-    .reports-selects .form-select { flex-basis: 40%; }
+    .reports-tabs { flex-wrap: nowrap; gap: 1rem; overflow-x: auto; }
+    .reports-tabs .nav-link i { display: none; }
+    .reports-filters { gap: 0.75rem; padding: 1rem; }
+    .reports-filter-fields,
+    .reports-filter-halves { gap: 0.75rem; }
+    .reports-field i { display: none; }
+    .reports-field .form-select { padding-inline: 0.625rem 1.5rem; background-position: right 0.25rem center; font-size: 0.875rem; }
+    .reports-dates label { display: block; }
+    .reports-summary { margin-inline: 1rem; }
+    .reports-segment { gap: 0; }
+    .reports-segment .filter-pill-btn { flex: 1 1 auto; padding-inline: 0.25rem; font-size: 0.8125rem; }
+    .reports-segment .filter-pill-btn span { margin-inline-start: 0; }
+    .reports-actions { width: 100%; }
+    .reports-actions > * { flex: 1 1 0; }
+    .reports-actions .btn { width: 100%; padding-inline: 0.5rem; white-space: nowrap; }
     .reports-pagination { justify-content: center; }
   }
+
+  #tabViewQuests { scroll-margin-top: 6rem; }
 
   /* Report details */
   .qd-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; }
@@ -232,16 +273,6 @@
   .qd-facts dd { margin: 0; color: var(--bs-heading-color); font-weight: 500; overflow-wrap: anywhere; }
   .qd-story { max-width: 70ch; white-space: pre-line; overflow-wrap: anywhere; }
 
-  /* Modals carry the same banner */
-  .quest-report-editor > .modal-header {
-    background: radial-gradient(ellipse at 88% 0%, rgba(245, 158, 11, 0.28), transparent 46%), var(--guild-night);
-    color: #c9cdea;
-  }
-  .quest-report-editor > .modal-header .modal-title { color: #fff; }
-  .quest-report-editor > .modal-header .text-body-secondary { color: #c9cdea !important; }
-  .quest-report-editor > .modal-header .avatar-initial { background: rgba(245, 158, 11, 0.18) !important; color: #ffc857 !important; }
-  .quest-report-editor > .modal-header .btn-close { background-color: transparent; box-shadow: none; filter: none; }
-  .quest-report-editor > .modal-header .btn-close::before { background-color: #fff !important; }
   .quest-report-editor .qr-summary-value { color: var(--tone-gold); }
 
   /* Guild pool */
@@ -394,18 +425,11 @@
 @endphp
 <div class="container-xxl flex-grow-1 container-p-y quest-reports-page">
 
-  <div class="reports-hero mb-6">
-  <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-5">
-    <div class="d-flex align-items-center gap-4">
-      <span class="reports-hero-icon"><i class="icon-base ti tabler-swords icon-28px"></i></span>
-      <div>
-        <h4 class="mb-1">{{ __('Quest Reports') }}</h4>
-        <p class="mb-0">{{ __('Quest records, XP shares and the guild pool.') }}</p>
-      </div>
-    </div>
-    <div class="d-flex align-items-center flex-wrap gap-3">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
+    <h4 class="mb-0">{{ __('Quest Reports') }}</h4>
+    <div class="d-flex align-items-center gap-3 reports-actions">
       <div class="dropdown">
-        <button type="button" class="btn btn-hero dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ __('Actions') }}</button>
+        <button type="button" class="btn btn-label-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ __('Actions') }}</button>
         <div class="dropdown-menu dropdown-menu-end">
           <a href="{{ route('valiant-shade.pages-xp-tracker') }}" class="dropdown-item">
             <i class="icon-base ti tabler-award me-2"></i>{{ __('XP Tracker') }}
@@ -433,7 +457,7 @@
     </div>
   </div>
 
-  <ul class="nav nav-pills flex-row flex-wrap gap-2 mb-0" id="questReportsMainTabs">
+  <ul class="nav reports-tabs mb-6" id="questReportsMainTabs">
     <li class="nav-item">
       <button type="button" class="nav-link active" id="tabNavQuests" aria-controls="tabViewQuests">
         <i class="icon-base ti tabler-file-text icon-sm me-2"></i>{{ __('Quest Reports') }}
@@ -445,7 +469,6 @@
       </button>
     </li>
   </ul>
-  </div>
 
   <div id="tabViewQuests">
     @include('valiant-shade.content.pages.partials.quest-reports-list')
@@ -533,6 +556,10 @@ document.addEventListener('DOMContentLoaded', function () {
   const gmFilter = document.getElementById('reportsGmFilter');
   const levelFilter = document.getElementById('reportsLevelFilter');
   const sortSelect = document.getElementById('reportsSortSelect');
+  const outcomeButtons = document.querySelectorAll('#reportsOutcomeFilters .filter-pill-btn');
+  const dateFilter = document.getElementById('reportsDateFilter');
+  const dateFrom = document.getElementById('reportsDateFrom');
+  const dateTo = document.getElementById('reportsDateTo');
   const btnResetFilters = document.getElementById('btnResetReportsFilters');
   const btnEmptyResetFilters = document.getElementById('btnEmptyResetFilters');
   const btnImportQuestReports = document.getElementById('btnImportQuestReports');
@@ -645,6 +672,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const emptyState = document.getElementById('reportsEmptyState');
 
   let currentTypeFilter = 'all';
+  let currentOutcomeFilter = 'all';
+  let characterFilter = '';
 
   // ====================================================
   // ====================================================
@@ -1136,7 +1165,6 @@ document.addEventListener('DOMContentLoaded', function () {
     updateCharacterLevels(data.characterLevels);
     reportsData.unshift(data.report);
     addForm.hide();
-    updateStatsDom(data.stats);
     currentPage = openingPage();
     renderTable();
 
@@ -1180,7 +1208,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const idx = reportsData.findIndex(r => r.id === repId);
     if (idx !== -1) reportsData[idx] = data.report;
     editForm.hide();
-    updateStatsDom(data.stats);
     renderTable();
 
     if (data.xp_warning || data.xp_unlinked?.length) {
@@ -1242,7 +1269,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         reportsData = reportsData.filter(r => r.id !== parseInt(repId, 10));
         updateCharacterLevels(data.characterLevels);
-        updateStatsDom(data.stats);
         renderTable();
 
         if (data.xp_warning) {
@@ -1402,7 +1428,7 @@ document.addEventListener('DOMContentLoaded', function () {
         <li class="qr-roster-row">
           <span class="avatar avatar-sm flex-shrink-0"><span class="avatar-initial rounded-circle bg-label-${isReporter ? 'warning' : 'primary'}">${escapeHtml(name.charAt(0).toLocaleUpperCase('tr-TR'))}</span></span>
           <div class="qr-roster-name">
-            <span class="text-heading fw-medium d-block text-truncate">${escapeHtml(name)}</span>
+            <button type="button" class="rl-name text-heading fw-medium d-block text-truncate mw-100" data-character="${escapeHtml(name)}" title="{{ __('Show this character\'s quests') }}">${escapeHtml(name)}</button>
             ${isReporter ? `<small class="text-body-secondary">{{ __('Reporter') }}</small>` : ''}
           </div>
           <div class="text-end">
@@ -1420,102 +1446,163 @@ document.addEventListener('DOMContentLoaded', function () {
   // ====================================================
   // 8. TABLE RENDERING, FILTERING & SORTING
   // ====================================================
-  function updateStatsDom(s) {
-    if (!s) return;
-    const values = {
-      kpiTotalQuestsVal: s.total_quests,
-      kpiSideQuestsVal: s.side_quests,
-      kpiMainQuestsVal: s.main_quests + s.epic_quests,
-      kpiEpicQuestsVal: s.epic_quests,
-      kpiTotalXpVal: s.total_xp,
-      kpiTotalDepoCutVal: s.total_depo_cut,
-      typeCountAll: s.total_quests,
-      typeCountMain: s.main_quests,
-      typeCountEpic: s.epic_quests,
-      typeCountSide: s.side_quests
-    };
-    Object.entries(values).forEach(([id, value]) => {
-      document.getElementById(id).textContent = formatXp(value);
+  // Calendar day of a "dd/mm/yyyy" report date as a UTC timestamp, or null.
+  function reportTime(report) {
+    const match = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/.exec(report.date || '');
+    if (!match) return null;
+    const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return date.getTime();
+  }
+
+  // First and last day to show, both included. null when every date is wanted.
+  function selectedDateRange() {
+    const today = new Date();
+    const year = today.getFullYear(), month = today.getMonth();
+    switch (dateFilter.value) {
+      case 'this-month': return [Date.UTC(year, month, 1), Date.UTC(year, month + 1, 0)];
+      case 'last-month': return [Date.UTC(year, month - 1, 1), Date.UTC(year, month, 0)];
+      case 'this-year': return [Date.UTC(year, 0, 1), Date.UTC(year, 11, 31)];
+      case 'custom': {
+        if (!dateFrom.value && !dateTo.value) return null;
+        const from = dateFrom.value ? Date.parse(dateFrom.value) : -Infinity;
+        const to = dateTo.value ? Date.parse(dateTo.value) : Infinity;
+        return from <= to ? [from, to] : [to, from];
+      }
+      default: return null;
+    }
+  }
+
+  const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+  const outcomeOf = report => report.status === 'failed' ? 'failed' : 'success';
+
+  // Every filter except type and outcome, whose buttons need their own counts.
+  function getReportsBeforeSegments() {
+    const term = searchInput.value.trim().toLowerCase();
+    const level = levelFilter.value;
+    const range = selectedDateRange();
+
+    return reportsData.filter(r => {
+      if (gmFilter.value !== 'all' && !sameName(r.gm, gmFilter.value)) return false;
+      if (level === '5' ? (r.level || 1) < 5 : level !== 'all' && (r.level || 1) !== Number(level)) return false;
+      if (range) {
+        const time = reportTime(r);
+        if (time === null || time < range[0] || time > range[1]) return false;
+      }
+      const party = [r.reporter, ...(r.other_players || [])];
+      if (characterFilter && !party.some(name => sameName(name, characterFilter))) return false;
+      return !term || [r.title, r.gm, r.location, ...party].some(text => (text || '').toLowerCase().includes(term));
     });
   }
 
+  const matchesType = report => currentTypeFilter === 'all' || questTypeOf(report) === currentTypeFilter;
+  const matchesOutcome = report => currentOutcomeFilter === 'all' || outcomeOf(report) === currentOutcomeFilter;
+
   function getFilteredAndSortedReports() {
-    const term = (searchInput?.value || '').trim().toLowerCase();
-    const gmVal = (gmFilter?.value || 'all').toLowerCase();
-    const levelVal = levelFilter?.value || 'all';
-    const sortVal = sortSelect?.value || 'date-asc';
+    const sortVal = sortSelect.value;
+    const list = getReportsBeforeSegments().filter(r => matchesType(r) && matchesOutcome(r));
 
-    let list = reportsData.filter(r => {
-      // Type Filter
-      if (currentTypeFilter === 'main') {
-        const isM = r.mq === 'main' || (r.is_main && r.mq !== 'epic');
-        if (!isM) return false;
-      } else if (currentTypeFilter === 'epic') {
-        if (r.mq !== 'epic') return false;
-      } else if (currentTypeFilter === 'side') {
-        const isS = r.mq === 'none' || (!r.is_main);
-        if (!isS) return false;
-      }
+    return list.sort((a, b) => {
+      if (sortVal === 'xp-desc') return (b.total_xp || 0) - (a.total_xp || 0);
+      if (sortVal === 'avg-desc') return (b.avg_reward || 0) - (a.avg_reward || 0);
+      if (sortVal === 'title-asc') return (a.title || '').localeCompare(b.title || '');
 
-      // GM Filter
-      if (gmVal !== 'all') {
-        if ((r.gm || '').toLowerCase() !== gmVal) return false;
-      }
-
-      // Level Filter
-      if (levelVal !== 'all') {
-        const reqLvl = parseInt(levelVal, 10);
-        if (levelVal === '5') {
-          if ((r.level || 1) < 5) return false;
-        } else {
-          if ((r.level || 1) !== reqLvl) return false;
-        }
-      }
-
-      // Search Term
-      if (term) {
-        let match = (r.title || '').toLowerCase().includes(term) ||
-                    (r.gm || '').toLowerCase().includes(term) ||
-                    (r.reporter || '').toLowerCase().includes(term) ||
-                    (r.location || '').toLowerCase().includes(term);
-
-        if (!match && r.other_players) {
-          match = r.other_players.some(p => p.toLowerCase().includes(term));
-        }
-        if (!match) return false;
-      }
-
-      return true;
+      const dateA = reportTime(a), dateB = reportTime(b);
+      if (dateA === null && dateB === null) return a.id - b.id;
+      if (dateA === null) return 1;
+      if (dateB === null) return -1;
+      return sortVal === 'date-asc' ? dateA - dateB || a.id - b.id : dateB - dateA || b.id - a.id;
     });
+  }
 
-    // Sort
-    function parseDate(dStr) {
-      const match = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/.exec(dStr || '');
-      if (!match) return null;
-      const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
-      const date = new Date(Date.UTC(year, month - 1, day));
-      if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
-      return date.getTime();
+  // ---- Totals and button counts of the current filters ----
+  const sumOf = (list, value) => list.reduce((total, report) => total + Number(value(report) || 0), 0);
+
+  function renderSummary(list) {
+    let characterTotals = '';
+    if (characterFilter) {
+      const reported = list.filter(r => sameName(r.reporter, characterFilter));
+      const earned = sumOf(list, r => r.avg_reward) + sumOf(reported, reportCutOf);
+      characterTotals = `${formatXp(list.length)} {{ __('quests') }} · ${formatXp(Math.round(earned))} {{ __('XP earned') }} · ${formatXp(reported.length)} {{ __('reports written') }}`;
     }
+    document.getElementById('reportsSummaryText').textContent = characterTotals;
+    document.getElementById('reportsCharacter').classList.toggle('d-none', !characterFilter);
+    document.getElementById('reportsCharacterName').textContent = characterFilter;
 
-    list.sort((a, b) => {
-      if (sortVal === 'date-desc' || sortVal === 'date-asc') {
-        const dateA = parseDate(a.date), dateB = parseDate(b.date);
-        if (dateA === null && dateB !== null) return 1;
-        if (dateB === null && dateA !== null) return -1;
-        if (dateA === null && dateB === null) return a.id - b.id;
-        return sortVal === 'date-asc' ? dateA - dateB || a.id - b.id : dateB - dateA || b.id - a.id;
-      } else if (sortVal === 'xp-desc') {
-        return (b.total_xp || 0) - (a.total_xp || 0);
-      } else if (sortVal === 'avg-desc') {
-        return (b.avg_reward || 0) - (a.avg_reward || 0);
-      } else if (sortVal === 'title-asc') {
-        return (a.title || '').localeCompare(b.title || '');
-      }
-      return 0;
+    const before = getReportsBeforeSegments();
+    const setSegment = (buttons, key, active, pool, valueOf) => buttons.forEach(button => {
+      const value = button.dataset[key];
+      button.classList.toggle('active', value === active);
+      button.setAttribute('aria-pressed', value === active);
+      button.querySelector('span').textContent = formatXp(value === 'all' ? pool.length : pool.filter(r => valueOf(r) === value).length);
     });
+    setSegment(typeButtons, 'type', currentTypeFilter, before.filter(matchesOutcome), questTypeOf);
+    setSegment(outcomeButtons, 'outcome', currentOutcomeFilter, before.filter(matchesType), outcomeOf);
 
-    return list;
+    btnSearchClear.classList.toggle('d-none', !searchInput.value);
+    document.getElementById('reportsCustomDates').classList.toggle('d-none', dateFilter.value !== 'custom');
+    const filtered = characterFilter || searchInput.value.trim() || currentTypeFilter !== 'all' || currentOutcomeFilter !== 'all'
+      || [dateFilter, gmFilter, levelFilter].some(select => select.value !== 'all');
+    document.getElementById('reportsSummary').classList.toggle('d-none', !filtered);
+  }
+
+  // ---- Filters survive a refresh. They stay in this browser tab and never enter the address. ----
+  const filterStorageKey = 'questReportsFilters:{{ auth()->id() }}';
+  const filterFields = { search: searchInput, date: dateFilter, from: dateFrom, to: dateTo, gm: gmFilter, level: levelFilter, sort: sortSelect };
+
+  function saveFilters() {
+    const state = { type: currentTypeFilter, outcome: currentOutcomeFilter, character: characterFilter };
+    Object.entries(filterFields).forEach(([key, field]) => { state[key] = field.value; });
+    try { sessionStorage.setItem(filterStorageKey, JSON.stringify(state)); } catch (error) { /* storage is blocked */ }
+  }
+
+  function restoreFilters() {
+    let state = null;
+    try { state = JSON.parse(sessionStorage.getItem(filterStorageKey)); } catch (error) { /* storage is blocked */ }
+    if (!state) return;
+    Object.entries(filterFields).forEach(([key, field]) => {
+      if (typeof state[key] !== 'string') return;
+      field.value = state[key];
+      // A saved option can be gone, for example a GM without reports.
+      if (field.tagName === 'SELECT' && field.selectedIndex === -1) field.selectedIndex = 0;
+    });
+    if (questTypes[state.type]) currentTypeFilter = state.type;
+    if (['success', 'failed'].includes(state.outcome)) currentOutcomeFilter = state.outcome;
+    characterFilter = typeof state.character === 'string' ? state.character : '';
+  }
+
+  function applyFilters() {
+    currentPage = openingPage();
+    renderTable();
+  }
+
+  // ---- Month headings, only while the list is in date order ----
+  const monthOf = report => {
+    const time = reportTime(report);
+    return time === null ? '' : new Date(time).toISOString().slice(0, 7);
+  };
+
+  function rowsWithMonths(list, startIndex, endIndex) {
+    const page = list.slice(startIndex, endIndex);
+    if (!sortSelect.value.startsWith('date-')) return page.map(reportRow).join('');
+
+    const totals = {};
+    list.forEach(report => {
+      const total = totals[monthOf(report)] ??= { quests: 0, xp: 0 };
+      total.quests += 1;
+      total.xp += Number(report.total_xp || 0);
+    });
+    let previous = null;
+    return page.map(report => {
+      const month = monthOf(report);
+      if (month === previous) return reportRow(report);
+      previous = month;
+      const label = month
+        ? new Date(`${month}-01`).toLocaleDateString(numberLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+        : @json(__('No date'));
+      return `<tr class="rl-month"><th scope="colgroup" colspan="8">${label}<span>${formatXp(totals[month].quests)} {{ __('quests') }} · ${formatXp(totals[month].xp)} XP</span></th></tr>${reportRow(report)}`;
+    }).join('');
   }
 
   // ====================================================
@@ -1589,7 +1676,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const type = questTypes[typeKey];
     const reportCut = reportCutOf(q);
     const vaultCut = Number(q.depo_cut || 0);
-    const others = escapeHtml((q.other_players || []).join(', '));
+    const nameButton = name => `<button type="button" class="rl-name" data-character="${escapeHtml(name)}">${escapeHtml(name)}</button>`;
+    const others = q.other_players || [];
     const place = escapeHtml(q.location || '');
     const outcome = q.status === 'failed'
       ? `<span class="tone-pill tone-danger"><i class="icon-base ti tabler-x"></i>{{ __('Failed') }}</span>`
@@ -1615,8 +1703,8 @@ document.addEventListener('DOMContentLoaded', function () {
         </td>
         <td class="rl-level" data-label="{{ __('Level') }}">${q.level || 1}</td>
         <td class="rl-party">
-          <span class="rl-reporter" title="{{ __('Reporter') }}">${escapeHtml(q.reporter || '—')}</span>
-          <small class="rl-sub" title="${others}">${others}</small>
+          <span class="rl-reporter" title="{{ __('Reporter') }}">${q.reporter ? nameButton(q.reporter) : '—'}</span>
+          <small class="rl-sub" title="${escapeHtml(others.join(', '))}">${others.map(nameButton).join(', ')}</small>
         </td>
         <td class="rl-total" data-label="{{ __('Total XP') }}">
           <span>${formatXp(q.total_xp || 0)}</span>
@@ -1653,8 +1741,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const startIndex = (currentPage - 1) * pageSize;
     const endIndex = Math.min(startIndex + pageSize, list.length);
 
+    renderSummary(list);
     renderPagination(list.length, totalPages, currentPage, startIndex, endIndex);
-    tableBody.innerHTML = list.slice(startIndex, endIndex).map(reportRow).join('');
+    tableBody.innerHTML = rowsWithMonths(list, startIndex, endIndex);
+    saveFilters();
     document.getElementById('reportsTableWrap').classList.toggle('d-none', list.length === 0);
     emptyState.classList.toggle('d-none', list.length > 0);
   }
@@ -1667,63 +1757,66 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
-  // Type Filters Click
-  typeButtons.forEach(btn => {
-    btn.addEventListener('click', function () {
-      typeButtons.forEach(b => {
-        b.classList.toggle('active', b === this);
-        b.setAttribute('aria-pressed', b === this);
-      });
-      currentTypeFilter = this.getAttribute('data-type') || 'all';
-      currentPage = openingPage();
-      renderTable();
-    });
+  // Filter controls
+  typeButtons.forEach(button => button.addEventListener('click', () => {
+    currentTypeFilter = button.dataset.type;
+    applyFilters();
+  }));
+  outcomeButtons.forEach(button => button.addEventListener('click', () => {
+    currentOutcomeFilter = button.dataset.outcome;
+    applyFilters();
+  }));
+  searchInput.addEventListener('input', applyFilters);
+  btnSearchClear.addEventListener('click', () => {
+    searchInput.value = '';
+    applyFilters();
+    searchInput.focus();
+  });
+  [dateFilter, dateFrom, dateTo, gmFilter, levelFilter, sortSelect].forEach(field => field.addEventListener('change', applyFilters));
+
+  // A name in a party opens that character's quests.
+  function showCharacter(name) {
+    characterFilter = name;
+    applyFilters();
+    scrollToTableTop();
+  }
+  document.addEventListener('click', event => {
+    const name = event.target.closest('[data-character]')?.dataset.character;
+    if (!name) return;
+    if (detailModalEl.contains(event.target)) {
+      detailModalEl.addEventListener('hidden.bs.modal', () => showCharacter(name), { once: true });
+      bootstrap.Modal.getOrCreateInstance(detailModalEl).hide();
+    } else {
+      showCharacter(name);
+    }
+  });
+  document.getElementById('btnClearCharacter').addEventListener('click', () => {
+    characterFilter = '';
+    applyFilters();
   });
 
-  // Search Input Listeners
-  if (searchInput) {
-    searchInput.addEventListener('input', function () {
-      if (btnSearchClear) {
-        if (this.value.trim().length > 0) {
-          btnSearchClear.classList.remove('d-none');
-        } else {
-          btnSearchClear.classList.add('d-none');
-        }
-      }
-      currentPage = openingPage();
-      renderTable();
-    });
+  // Row density is a lasting preference, unlike the filters.
+  const btnCompact = document.getElementById('btnReportsCompact');
+  function setCompact(compact) {
+    document.getElementById('reportsCard').classList.toggle('reports-compact', compact);
+    btnCompact.classList.toggle('active', compact);
+    btnCompact.setAttribute('aria-pressed', compact);
   }
+  btnCompact.addEventListener('click', () => {
+    const compact = btnCompact.getAttribute('aria-pressed') !== 'true';
+    setCompact(compact);
+    try { localStorage.setItem('questReportsCompact', compact ? '1' : '0'); } catch (error) { /* storage is blocked */ }
+  });
+  try { setCompact(localStorage.getItem('questReportsCompact') === '1'); } catch (error) { /* storage is blocked */ }
 
-  if (btnSearchClear) {
-    btnSearchClear.addEventListener('click', function () {
-      if (searchInput) {
-        searchInput.value = '';
-        btnSearchClear.classList.add('d-none');
-        currentPage = openingPage();
-        renderTable();
-      }
-    });
-  }
-
-  if (gmFilter) gmFilter.addEventListener('change', function () { currentPage = openingPage(); renderTable(); });
-  if (levelFilter) levelFilter.addEventListener('change', function () { currentPage = openingPage(); renderTable(); });
-  if (sortSelect) sortSelect.addEventListener('change', function () { currentPage = openingPage(); renderTable(); });
-
-  // Reset Filters
   function resetAllFilters() {
-    if (searchInput) searchInput.value = '';
-    if (btnSearchClear) btnSearchClear.classList.add('d-none');
-    if (gmFilter) gmFilter.value = 'all';
-    if (levelFilter) levelFilter.value = 'all';
-    if (sortSelect) sortSelect.value = 'date-asc';
+    [searchInput, dateFrom, dateTo].forEach(field => { field.value = ''; });
+    [dateFilter, gmFilter, levelFilter].forEach(select => { select.value = 'all'; });
+    sortSelect.value = 'date-asc';
     currentTypeFilter = 'all';
-    typeButtons.forEach(b => {
-      b.classList.toggle('active', b.getAttribute('data-type') === 'all');
-      b.setAttribute('aria-pressed', b.getAttribute('data-type') === 'all');
-    });
-    currentPage = openingPage();
-    renderTable();
+    currentOutcomeFilter = 'all';
+    characterFilter = '';
+    applyFilters();
   }
 
   if (btnResetFilters) btnResetFilters.addEventListener('click', resetAllFilters);
@@ -2265,6 +2358,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // Initialize
+  if (!window.location.search) restoreFilters();
   currentPage = openingPage();
   renderTable();
   updateGuildPoolDom(guildPoolData);
