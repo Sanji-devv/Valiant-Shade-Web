@@ -51,37 +51,20 @@ class QuestReportService
      */
     public function resetToDefaults(): array
     {
+        if (! app()->runningUnitTests()) {
+            // The seeder only adds missing reports, and its import takes the archive lock itself.
+            (new QuestReportsSeeder)->run();
+            $reports = $this->getAllReportsData();
+            if ($reports !== []) {
+                return $reports;
+            }
+        }
+
         return $this->withArchiveLock(fn () => $this->resetToDefaultsLocked());
     }
 
     private function resetToDefaultsLocked(): array
     {
-        if (app()->runningUnitTests()) {
-            $raw = $this->getRawReportsData();
-            $path = $this->getStoragePath();
-            $dir = dirname($path);
-            if (! is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            file_put_contents($path, json_encode($raw, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-
-            return $raw;
-        }
-
-        try {
-            $seeder = new QuestReportsSeeder;
-            $seeder->run();
-            $path = $this->getStoragePath();
-            if (file_exists($path)) {
-                $decoded = json_decode(file_get_contents($path), true);
-                if (is_array($decoded) && ! empty($decoded)) {
-                    return $decoded;
-                }
-            }
-        } catch (\Throwable $e) {
-            // Fallback to raw data
-        }
-
         $raw = $this->getRawReportsData();
         $path = $this->getStoragePath();
         $dir = dirname($path);
@@ -805,7 +788,7 @@ class QuestReportService
                     'title' => $title,
                     'date' => $displayDate,
                     'status' => $depoStatus ? 'success' : 'failed',
-                    'gm' => trim((string) ($row['GM'] ?? '')) ?: 'Shalvaz',
+                    'gm' => trim((string) ($row['GM'] ?? '')),
                     'location' => '',
                     'enemies' => 'Canavarlar ve Eşkıyalar',
                     'report_summary' => "{$title} görevi tamamlandı. Toplam {$totalXp} XP dağıtıldı.",

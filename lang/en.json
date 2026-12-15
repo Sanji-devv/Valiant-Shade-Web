@@ -1824,5 +1824,7 @@
     "A player can have one Main and one Clerk. Mark the characters that are no longer played as KIA or MIA.": "A player can have one Main and one Clerk. Mark the characters that are no longer played as KIA or MIA.",
     ":player has :count living :slot characters": ":player has :count living :slot characters",
     "Changing the player moves the character to that account. Choosing Clerk or a Main rank also changes its slot.": "Changing the player moves the character to that account. Choosing Clerk or a Main rank also changes its slot.",
-    "Create an account if there is none": "Create an account if there is none"
+    "Create an account if there is none": "Create an account if there is none",
+    "Create the character XP record before changing its allowance.": "Create the character XP record before changing its allowance.",
+    "The workbook export was not found on the server. Nothing was changed.": "The workbook export was not found on the server. Nothing was changed."
 }

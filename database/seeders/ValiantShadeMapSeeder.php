@@ -24,12 +24,11 @@ class ValiantShadeMapSeeder extends Seeder
         $terrainPath = 'maps/valiant-shade/terrain.json';
         $absolutePath = public_path($terrainPath);
         File::ensureDirectoryExists(dirname($absolutePath));
-        File::put(
-            $absolutePath,
-            json_encode(ValiantShadeTerrainBuilder::build($width, $height), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
-        );
+        if (! File::exists($absolutePath)) {
+            File::put($absolutePath, json_encode(ValiantShadeTerrainBuilder::build($width, $height), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        }
 
-        $map = TerritoryMap::query()->updateOrCreate(
+        $map = TerritoryMap::query()->firstOrCreate(
             ['slug' => 'valiant-shade'],
             [
                 'name' => 'Valiant Shade Arazisi',
@@ -39,8 +38,6 @@ class ValiantShadeMapSeeder extends Seeder
                 'terrain_path' => $terrainPath,
             ]
         );
-
-        MapTileType::query()->where('territory_map_id', $map->id)->delete();
 
         $tileTypeDefs = [
             ['slug' => 'grass', 'name' => 'Çim', 'fill' => '#5a9448', 'stroke' => '#4a7a3a'],
@@ -54,9 +51,10 @@ class ValiantShadeMapSeeder extends Seeder
 
         $builderToDbId = [];
         foreach ($tileTypeDefs as $index => $def) {
-            $tileType = MapTileType::query()->create([
+            $tileType = MapTileType::query()->firstOrCreate([
                 'territory_map_id' => $map->id,
                 'slug' => $def['slug'],
+            ], [
                 'name' => $def['name'],
                 'fill_color' => $def['fill'],
                 'stroke_color' => $def['stroke'],
@@ -71,7 +69,10 @@ class ValiantShadeMapSeeder extends Seeder
             $builderData,
         );
 
-        $map->update(['terrain_data' => $terrainData]);
+        // A map that already has terrain may have been edited, so it is kept.
+        if (empty($map->terrain_data)) {
+            $map->update(['terrain_data' => $terrainData]);
+        }
 
         $this->ensureTerritoryMapStub('isonburg', [
             'name' => 'Isonburg Krallığı',
@@ -80,11 +81,11 @@ class ValiantShadeMapSeeder extends Seeder
             'terrain_path' => 'maps/isonburg/terrain.json',
         ]);
 
-        MapPortal::query()->where('territory_map_id', $map->id)->delete();
-        MapPortal::query()->create([
+        MapPortal::query()->firstOrCreate([
             'territory_map_id' => $map->id,
             'name' => 'Isonburg Krallığı',
             'target_map_slug' => 'isonburg',
+        ], [
             'grid_x' => 0,
             'grid_y' => 12,
             'width_tiles' => 3,
@@ -124,7 +125,7 @@ class ValiantShadeMapSeeder extends Seeder
 
         $typeIds = [];
         foreach ($types as $type) {
-            $model = BuildingType::query()->updateOrCreate(
+            $model = BuildingType::query()->firstOrCreate(
                 ['slug' => $type['slug']],
                 [
                     'name' => $type['name'],
@@ -141,7 +142,10 @@ class ValiantShadeMapSeeder extends Seeder
             $typeIds[$type['slug']] = $model->id;
         }
 
-        MapBuilding::query()->where('territory_map_id', $map->id)->delete();
+        // Buildings are placed only on an empty map; placements made on the site are kept.
+        if (MapBuilding::query()->where('territory_map_id', $map->id)->exists()) {
+            return;
+        }
 
         $placements = [
             ['type' => 'talim-alani', 'x' => 2, 'y' => 2],

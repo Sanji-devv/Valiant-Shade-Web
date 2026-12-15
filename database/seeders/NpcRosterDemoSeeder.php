@@ -3,17 +3,15 @@
 namespace Database\Seeders;
 
 use App\Models\Npc;
-use App\Models\NpcTitle;
 use App\ValiantShade\Services\NpcTitleSync;
 use App\ValiantShade\Support\NpcImageStore;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Temizler ve halka açık sicil için ~10 örnek NPC oluşturur (onaylı, görselli).
+ * Halka açık sicile eksik örnek NPC'leri ekler (onaylı, görselli). Var olan hiçbir NPC'yi silmez veya değiştirmez.
  *
  * php artisan db:seed --class=NpcRosterDemoSeeder
  */
@@ -22,14 +20,6 @@ class NpcRosterDemoSeeder extends Seeder
     public function run(): void
     {
         $titleSync = app(NpcTitleSync::class);
-
-        Npc::query()->each(function (Npc $npc): void {
-            NpcImageStore::delete($npc->image_path);
-        });
-
-        DB::table('npc_npc_title')->delete();
-        Npc::query()->delete();
-        NpcTitle::query()->delete();
 
         $rows = [
             [
@@ -160,7 +150,12 @@ class NpcRosterDemoSeeder extends Seeder
             ],
         ];
 
+        $added = 0;
         foreach ($rows as $row) {
+            if (Npc::where('first_name', $row['first_name'])->where('last_name', $row['last_name'])->exists()) {
+                continue;
+            }
+            $added++;
             $titles = $row['titles'];
             unset($row['titles']);
             $imageFile = $row['image'];
@@ -174,7 +169,7 @@ class NpcRosterDemoSeeder extends Seeder
             $npc->refreshSearchFromTitles();
         }
 
-        $this->command?->info(sprintf('NPC: %d onaylı örnek kayıt oluşturuldu.', count($rows)));
+        $this->command?->info(sprintf('NPC: %d onaylı örnek kayıt oluşturuldu.', $added));
     }
 
     private function copyDemoPortrait(string $sourceFile, string $first, string $last): string

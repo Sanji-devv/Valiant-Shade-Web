@@ -18,7 +18,7 @@ class RoleSeeder extends Seeder
         $defaultRoles = $roleService->getDefaultRoles();
 
         foreach ($defaultRoles as $roleData) {
-            $role = Role::updateOrCreate(
+            $role = Role::firstOrCreate(
                 ['slug' => $roleData['slug']],
                 [
                     'name' => $roleData['name'],
@@ -31,15 +31,15 @@ class RoleSeeder extends Seeder
                 ]
             );
 
+            // Permissions edited on the site are kept.
+            if (! $role->wasRecentlyCreated) {
+                continue;
+            }
             $role->syncPermissions($roleData['permissions'] ?? []);
-        }
-
-        $adminUser = User::where('email', 'admin@valiantshade.com')->first();
-        $adminRole = Role::where('slug', 'ADMIN')->first();
-
-        if ($adminUser && $adminRole) {
-            $adminUser->assignRole($adminRole);
-            $adminUser->updatePrimaryRole();
+            if ($role->slug === 'ADMIN' && $admin = User::where('email', 'admin@valiantshade.com')->first()) {
+                $admin->assignRole($role);
+                $admin->updatePrimaryRole();
+            }
         }
 
         $roleService->clearCache();

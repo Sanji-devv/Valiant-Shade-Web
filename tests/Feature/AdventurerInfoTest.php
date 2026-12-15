@@ -17,6 +17,45 @@ class AdventurerInfoTest extends TestCase
     {
         parent::setUp();
         app()->setLocale('tr');
+        $directory = sys_get_temp_dir().'/sheets-'.bin2hex(random_bytes(6));
+        mkdir($directory);
+        $roles = ['Thoma Quickfire' => 'Kahraman Kaynakları', 'Temran' => 'Envanter', 'Mirang' => 'Lonca Temsilcisi', 'Zandar' => 'Questmaster',
+            'Mart' => 'Arşivci', 'Yanek' => 'Disiplin', 'Eryon' => 'Oathkeeper', 'Lonca Seviye:' => 12, 'Sonraki Seviye:' => 546];
+        file_put_contents("{$directory}/Maceracı İnfo.json", json_encode(collect($roles)
+            ->map(fn ($role, $name) => ['Bailiff Adı' => $name, 'Görevler' => $role, 'Görev Başlangıcı' => '2026-10-20'])->values()));
+        file_put_contents("{$directory}/Envanter.json", json_encode(['Envanter' => []]));
+        config(['seeding.sheet_directory' => $directory]);
+        $this->seed(\Database\Seeders\AdventurerInfoSeeder::class);
+        $owner = User::factory()->create();
+        foreach (['Bart' => 991787, 'Kerrik' => 553770] as $name => $allowance) {
+            $character = new \App\Models\Character(['user_id' => $owner->id, 'name' => $name, 'character_type' => 'MAIN', 'status' => 'ACTIVE', 'current_level' => 14]);
+            $character->allowance_sp = $allowance;
+            $character->saveQuietly();
+            PlayerXp::create(['character_name' => $name, 'total_xp' => 400287, 'rank' => 'Uzman', 'level' => 14, 'status' => 'active', 'allowance_sp' => $allowance]);
+        }
+    }
+
+    public function test_opening_the_page_never_writes_or_invents_data(): void
+    {
+        $user = User::factory()->create(['role' => 'User']);
+        GuildBailiff::query()->delete();
+        PlayerXp::query()->forceDelete();
+        \App\Models\Character::query()->forceDelete();
+        GuildSetting::set('guild_level', 15);
+
+        $json = $this->actingAs($user)->getJson('/valiant-shade/pages/maceraci-info')->assertOk()->json();
+        $this->actingAs($user)->get('/valiant-shade/pages/adventurer-info')->assertOk()->assertDontSee('991,787');
+
+        $this->assertSame([[], [], []], [$json['bailiffs'], $json['roster'], $json['allowances']['items']]);
+        $this->assertSame([0, 0, '15'], [GuildBailiff::count(), PlayerXp::count(), GuildSetting::get('guild_level')]);
+    }
+
+    public function test_reset_without_the_workbook_changes_nothing(): void
+    {
+        config(['seeding.sheet_directory' => sys_get_temp_dir().'/missing-sheets']);
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $this->actingAs($admin)->postJson('/valiant-shade/pages/maceraci-info/reset-defaults')->assertStatus(422);
+        $this->assertSame([7, '12'], [GuildBailiff::count(), GuildSetting::get('guild_level')]);
     }
 
     public function test_maceraci_info_page_renders_with_seeded_data(): void
@@ -129,6 +168,7 @@ class AdventurerInfoTest extends TestCase
             'character_name' => 'Bart',
             'allowance_sp' => 1250000,
         ]);
+        $this->assertEquals(1250000, \App\Models\Character::where('name', 'Bart')->value('allowance_sp'));
     }
 
     public function test_admin_can_update_bailiff_officer(): void

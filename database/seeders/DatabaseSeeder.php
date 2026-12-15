@@ -11,7 +11,6 @@ class DatabaseSeeder extends Seeder
         $this->call([
             RankSeeder::class,
             LevelThresholdSeeder::class,
-            AdminUserSeeder::class,
             RoleSeeder::class,
             NewsSeeder::class,
         ]);

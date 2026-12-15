@@ -21,7 +21,7 @@ class RankSeeder extends Seeder
         ];
 
         foreach ($ranks as $rankData) {
-            Rank::updateOrCreate(
+            Rank::firstOrCreate(
                 ['name' => $rankData['name']],
                 $rankData
             );

@@ -61,81 +61,7 @@ class AdventurerInfoService
      */
     public function getBailiffCouncil(): Collection
     {
-        // Try DB first, fallback to static screenshot data
-        try {
-            if (class_exists(GuildBailiff::class) && GuildBailiff::count() > 0) {
-                return GuildBailiff::orderBy('order_index', 'asc')->get();
-            }
-        } catch (\Throwable $e) {
-            // Fallback to static
-        }
-
-        return $this->getStaticBailiffs();
-    }
-
-    /**
-     * Get static Bailiff collection.
-     */
-    public function getStaticBailiffs(): Collection
-    {
-        return collect([
-            (object) [
-                'id' => 1,
-                'character_name' => 'Thoma Quickfire',
-                'role' => 'Kahraman Kaynakları',
-                'assigned_date' => '14/7',
-                'status' => 'active',
-                'order_index' => 1,
-            ],
-            (object) [
-                'id' => 2,
-                'character_name' => 'Temran',
-                'role' => 'Envanter',
-                'assigned_date' => '13/9',
-                'status' => 'active',
-                'order_index' => 2,
-            ],
-            (object) [
-                'id' => 3,
-                'character_name' => 'Mirang',
-                'role' => 'Lonca Temsilcisi',
-                'assigned_date' => '27/8',
-                'status' => 'active',
-                'order_index' => 3,
-            ],
-            (object) [
-                'id' => 4,
-                'character_name' => 'Zandar',
-                'role' => 'Questmaster',
-                'assigned_date' => '25/8',
-                'status' => 'active',
-                'order_index' => 4,
-            ],
-            (object) [
-                'id' => 5,
-                'character_name' => 'Mart',
-                'role' => 'Arşivci',
-                'assigned_date' => '27/8',
-                'status' => 'active',
-                'order_index' => 5,
-            ],
-            (object) [
-                'id' => 6,
-                'character_name' => 'Yanek',
-                'role' => 'Disiplin',
-                'assigned_date' => '3/7',
-                'status' => 'active',
-                'order_index' => 6,
-            ],
-            (object) [
-                'id' => 7,
-                'character_name' => 'Bart',
-                'role' => 'Oathkeeper',
-                'assigned_date' => '13/1',
-                'status' => 'active',
-                'order_index' => 7,
-            ],
-        ]);
+        return GuildBailiff::orderBy('order_index')->get();
     }
 
     /**
@@ -319,270 +245,83 @@ class AdventurerInfoService
     }
 
     /**
-     * Static Allowances (SP) List (Columns G-H in screenshot).
+     * Characters with an allowance, highest first.
      */
     public function getAllowances(array $filters = []): array
     {
-        try {
-            if (class_exists(\App\Models\Character::class) && \App\Models\Character::where('allowance_sp', '>', 0)->count() > 0) {
-                $query = \App\Models\Character::where('allowance_sp', '>', 0)
-                    ->with('rank')
-                    ->orderByDesc('allowance_sp');
-
-                if (!empty($filters['search'])) {
-                    $term = $filters['search'];
-                    $like = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-                    $query->where('name', $like, "%{$term}%");
-                }
-
-                if (!empty($filters['rank'])) {
-                    $query->whereHas('rank', function ($rq) use ($filters) {
-                        $rq->where('name', $filters['rank']);
-                    });
-                }
-
-                if (!empty($filters['level'])) {
-                    $query->where('current_level', (int) $filters['level']);
-                }
-
-                $chars = $query->get();
-                if ($chars->isNotEmpty()) {
-                    $items = collect();
-                    $totalSp = 0;
-                    foreach ($chars as $c) {
-                        $sp = (float) $c->allowance_sp;
-                        $totalSp += $sp;
-                        $rankName = $c->rank?->name ?? 'Aday';
-                        $level = max(1, (int) $c->current_level);
-
-                        $badge = match ($rankName) {
-                            'Uzman' => 'bg-label-success',
-                            'Kıdemli' => 'bg-label-warning',
-                            default => 'bg-label-secondary',
-                        };
-
-                        $items->push((object) [
-                            'character_name' => $c->name,
-                            'allowance_sp' => $sp,
-                            'gp_equivalent' => round($sp / 10, 1),
-                            'rank' => $rankName,
-                            'level' => $level,
-                            'effective_level' => $level,
-                            'badge' => $badge,
-                        ]);
-                    }
-
-                    $count = $items->count();
-                    $averageSp = $count > 0 ? round($totalSp / $count, 1) : 0;
-                    $topEarner = $items->first();
-
-                    return [
-                        'items' => $items,
-                        'total_sp' => $totalSp,
-                        'total_gp' => round($totalSp / 10, 1),
-                        'average_sp' => $averageSp,
-                        'count' => $count,
-                        'top_earner' => $topEarner ? [
-                            'name' => $topEarner->character_name,
-                            'allowance_sp' => $topEarner->allowance_sp,
-                            'rank' => $topEarner->rank,
-                            'level' => $topEarner->effective_level,
-                        ] : [
-                            'name' => 'Bart',
-                            'allowance_sp' => 991787,
-                            'rank' => 'Uzman',
-                            'level' => 14,
-                        ],
-                    ];
-                }
-            }
-        } catch (\Throwable $e) {
-            // Fallback to static allowances below
+        $query = \App\Models\Character::where('allowance_sp', '>', 0)->with('rank')->orderByDesc('allowance_sp');
+        if (! empty($filters['search'])) {
+            $like = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where('name', $like, "%{$filters['search']}%");
+        }
+        if (! empty($filters['rank'])) {
+            $query->whereHas('rank', fn ($rank) => $rank->where('name', $filters['rank']));
+        }
+        if (! empty($filters['level'])) {
+            $query->where('current_level', (int) $filters['level']);
         }
 
-        $rawAllowances = [
-            ['character_name' => 'Bart',            'allowance_sp' => 991787, 'rank' => 'Uzman',   'level' => 14],
-            ['character_name' => 'Kerrik',          'allowance_sp' => 553770, 'rank' => 'Uzman',   'level' => 12],
-            ['character_name' => 'Yanek',           'allowance_sp' => 398580, 'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Taro',            'allowance_sp' => 323515, 'rank' => 'Uzman',   'level' => 12],
-            ['character_name' => 'Raska',           'allowance_sp' => 215241, 'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Belle',           'allowance_sp' => 157889, 'rank' => 'Uzman',   'level' => 10],
-            ['character_name' => 'Ezekiel',         'allowance_sp' => 140398, 'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Raphael',         'allowance_sp' => 112540, 'rank' => 'Kıdemli', 'level' => 9],
-            ['character_name' => 'Dred\'nar',       'allowance_sp' => 104620, 'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Arelion Vane',    'allowance_sp' => 97772,  'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Baulbazahr',      'allowance_sp' => 95394,  'rank' => 'Uzman',   'level' => 12],
-            ['character_name' => 'Duke',            'allowance_sp' => 89840,  'rank' => 'Uzman',   'level' => 12],
-            ['character_name' => 'Azariah',         'allowance_sp' => 65003,  'rank' => 'Uzman',   'level' => 12],
-            ['character_name' => 'Sango',           'allowance_sp' => 49614,  'rank' => 'Uzman',   'level' => 12],
-            ['character_name' => 'Doran',           'allowance_sp' => 35742,  'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Sangruiel Downb', 'allowance_sp' => 33020,  'rank' => 'Uzman',   'level' => 10],
-            ['character_name' => 'Iivaria',         'allowance_sp' => 32224,  'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Khal\'Azer\'oth', 'allowance_sp' => 27940,  'rank' => 'Uzman',   'level' => 11],
-            ['character_name' => 'Desen',           'allowance_sp' => 23451,  'rank' => 'Kıdemli', 'level' => 9],
-            ['character_name' => 'Fındık',          'allowance_sp' => 22850,  'rank' => 'Kıdemli', 'level' => 9],
-            ['character_name' => 'Noodle',          'allowance_sp' => 22822,  'rank' => 'Kıdemli', 'level' => 10],
-            ['character_name' => 'Vusta Ryhme',     'allowance_sp' => 20320,  'rank' => 'Kıdemli', 'level' => 9],
-            ['character_name' => 'Ida',             'allowance_sp' => 12700,  'rank' => 'Kıdemli', 'level' => 9],
-            ['character_name' => 'Morgana San',     'allowance_sp' => 12700,  'rank' => 'Kıdemli', 'level' => 9],
-            ['character_name' => 'Thoma Quick',     'allowance_sp' => 8050,   'rank' => 'Uzman',   'level' => 12],
-            ['character_name' => 'Cey-Cey',         'allowance_sp' => 5080,   'rank' => 'Kıdemli', 'level' => 8],
-            ['character_name' => 'Mirang',          'allowance_sp' => 440,    'rank' => 'Uzman',   'level' => 11],
-        ];
+        $items = $query->get()->map(function (\App\Models\Character $character): object {
+            $rank = $character->rank?->name ?? 'Aday';
+            $level = max(1, (int) $character->current_level);
 
-        $items = collect();
-        $totalSp = 0;
-
-        foreach ($rawAllowances as $a) {
-            $totalSp += $a['allowance_sp'];
-
-            if (!empty($filters['search'])) {
-                $term = strtolower($filters['search']);
-                if (!str_contains(strtolower($a['character_name']), $term)) {
-                    continue;
-                }
-            }
-
-            $badge = match ($a['rank']) {
-                'Uzman' => 'bg-label-success',
-                'Kıdemli' => 'bg-label-warning',
-                default => 'bg-label-secondary',
-            };
-
-            $items->push((object) [
-                'character_name' => $a['character_name'],
-                'allowance_sp' => $a['allowance_sp'],
-                'gp_equivalent' => round($a['allowance_sp'] / 10, 1),
-                'rank' => $a['rank'],
-                'level' => $a['level'],
-                'effective_level' => $a['level'],
-                'badge' => $badge,
-            ]);
-        }
-
-        $count = $items->count();
-        $averageSp = $count > 0 ? round($totalSp / $count, 1) : 0;
-        $topEarner = $items->first();
+            return (object) [
+                'character_name' => $character->name,
+                'allowance_sp' => (float) $character->allowance_sp,
+                'gp_equivalent' => round((float) $character->allowance_sp / 10, 1),
+                'rank' => $rank,
+                'level' => $level,
+                'effective_level' => $level,
+                'badge' => match ($rank) {
+                    'Uzman' => 'bg-label-success',
+                    'Kıdemli' => 'bg-label-warning',
+                    default => 'bg-label-secondary',
+                },
+            ];
+        })->toBase();
+        $total = $items->sum('allowance_sp');
+        $top = $items->first();
 
         return [
             'items' => $items,
-            'total_sp' => $totalSp,
-            'total_gp' => round($totalSp / 10, 1),
-            'average_sp' => $averageSp,
-            'count' => $count,
-            'top_earner' => $topEarner ? [
-                'name' => $topEarner->character_name,
-                'allowance_sp' => $topEarner->allowance_sp,
-                'rank' => $topEarner->rank,
-                'level' => $topEarner->effective_level,
-            ] : [
-                'name' => 'Bart',
-                'allowance_sp' => 991787,
-                'rank' => 'Uzman',
-                'level' => 14,
+            'total_sp' => $total,
+            'total_gp' => round($total / 10, 1),
+            'average_sp' => $items->isEmpty() ? 0 : round($total / $items->count(), 1),
+            'count' => $items->count(),
+            'top_earner' => [
+                'name' => $top->character_name ?? '-',
+                'allowance_sp' => $top->allowance_sp ?? 0,
+                'rank' => $top->rank ?? '-',
+                'level' => $top->level ?? 0,
             ],
         ];
     }
 
     /**
      * Valuable armory & vault items summary (Columns J-Q).
-     * Reads from GuildVaultItem database table with fallback to static array.
      */
     public function getValuableInventorySummary(): array
     {
-        try {
-            if (class_exists(\App\Models\GuildVaultItem::class) && \App\Models\GuildVaultItem::count() > 0) {
-                $vaultItems = \App\Models\GuildVaultItem::all();
-                $items = collect();
-                $totalWorth = 0;
-                $totalGp = 0;
-                $totalCount = 0;
+        $items = \App\Models\GuildVaultItem::orderBy('id')->get()->map(function (\App\Models\GuildVaultItem $item): object {
+            $resale = (float) ($item->market_value_sp ?: $item->total_price_sp * 0.55);
 
-                foreach ($vaultItems as $it) {
-                    $resale = (float)($it->market_value_sp ?: ($it->total_price_sp * 0.55));
-                    $gp = round($resale / 10, 1);
-                    $qty = max(1, (int)$it->quantity);
-
-                    $totalWorth += $resale;
-                    $totalGp += $gp;
-                    $totalCount += $qty;
-
-                    $items->push((object) [
-                        'name' => $it->item_name,
-                        'quality' => $it->quality,
-                        'type' => $it->item_type,
-                        'quantity' => $qty,
-                        'unit_price' => (float)$it->unit_price_sp,
-                        'total_price' => (float)$it->total_price_sp,
-                        'resale_price' => $resale,
-                        'gp_value' => $gp,
-                    ]);
-                }
-
-                return [
-                    'items' => $items,
-                    'total_worth_sp' => $totalWorth,
-                    'total_gp' => round($totalGp, 1),
-                    'total_items_count' => $totalCount,
-                ];
-            }
-        } catch (\Throwable $e) {
-            // Fallback to static items below
-        }
-
-        $rawItems = [
-            ['name' => 'Amulet of Natural Armor',               'quality' => '+2',      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 80000,  'total_price' => 80000,  'resale_price' => 44000,   'gp_value' => 4400.0],
-            ['name' => 'Amulet of Natural Armor',               'quality' => '+1',      'type' => 'Gear',          'quantity' => 2, 'unit_price' => 20000,  'total_price' => 40000,  'resale_price' => 22000,   'gp_value' => 1100.0],
-            ['name' => 'Amulet of the Spirits(Heavens)',        'quality' => null,      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 80000,  'total_price' => 80000,  'resale_price' => 44000,   'gp_value' => 4400.0],
-            ['name' => 'Armored Coat & Cloak of Resistance',    'quality' => '+1',      'type' => 'Armor',         'quantity' => 1, 'unit_price' => 32000,  'total_price' => 32000,  'resale_price' => 17600,   'gp_value' => 1760.0],
-            ['name' => 'Bag of Holding',                        'quality' => null,      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 25000,  'total_price' => 25000,  'resale_price' => 13750,   'gp_value' => 1375.0],
-            ['name' => 'Bastard Sword',                         'quality' => '+1',      'type' => 'Weapon',        'quantity' => 1, 'unit_price' => 23350,  'total_price' => 23350,  'resale_price' => 12842.5, 'gp_value' => 1284.3],
-            ['name' => 'Battle Axe',                            'quality' => '+3',      'type' => 'Weapon',        'quantity' => 1, 'unit_price' => 183100, 'total_price' => 183100, 'resale_price' => 100705,  'gp_value' => 10070.5],
-            ['name' => 'Belt of Plague Rat',                    'quality' => null,      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 52000,  'total_price' => 52000,  'resale_price' => 28600,   'gp_value' => 2860.0],
-            ['name' => 'Belt of the Weasel',                    'quality' => null,      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 100000, 'total_price' => 100000, 'resale_price' => 55000,   'gp_value' => 5500.0],
-            ['name' => 'Boots of Gusto',                        'quality' => null,      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 20000,  'total_price' => 20000,  'resale_price' => 11000,   'gp_value' => 1100.0],
-            ['name' => 'Büyülü Pipo',                           'quality' => null,      'type' => 'Misc',          'quantity' => 1, 'unit_price' => 40000,  'total_price' => 40000,  'resale_price' => 22000,   'gp_value' => 2200.0],
-            ['name' => 'Cap of Human Guise',                    'quality' => null,      'type' => 'Wondrous Item', 'quantity' => 1, 'unit_price' => 800,    'total_price' => 800,    'resale_price' => 440,     'gp_value' => 44.0],
-            ['name' => 'Cloak of Elvenkind',                    'quality' => null,      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 25000,  'total_price' => 25000,  'resale_price' => 13750,   'gp_value' => 1375.0],
-            ['name' => 'Cloak of Resistance',                   'quality' => '+1',      'type' => 'Gear',          'quantity' => 2, 'unit_price' => 10000,  'total_price' => 20000,  'resale_price' => 11000,   'gp_value' => 550.0],
-            ['name' => 'Composite Longbow Masterwork',          'quality' => '+1',      'type' => 'Weapon',        'quantity' => 1, 'unit_price' => 2000,   'total_price' => 2000,   'resale_price' => 1100,    'gp_value' => 110.0],
-            ['name' => 'Dagger',                                'quality' => '+1, Holy','type' => 'Weapon',        'quantity' => 1, 'unit_price' => 183020, 'total_price' => 183020, 'resale_price' => 100661,  'gp_value' => 10066.1],
-            ['name' => 'Dagger',                                'quality' => 'Cold Iron','type' => 'Weapon',       'quantity' => 1, 'unit_price' => 40,     'total_price' => 40,     'resale_price' => 22,      'gp_value' => 2.2],
-            ['name' => 'Dragon Slaying Arrow',                  'quality' => null,      'type' => 'Ammunition',    'quantity' => 1, 'unit_price' => 22820,  'total_price' => 22820,  'resale_price' => 12551,   'gp_value' => 1255.1],
-            ['name' => 'Dragonslayer\'s Shield',                'quality' => null,      'type' => 'Armor',         'quantity' => 1, 'unit_price' => 71700,  'total_price' => 71700,  'resale_price' => 39435,   'gp_value' => 3943.5],
-            ['name' => 'Dusty Rose Prism (Ioun Stone)',         'quality' => 'Cracked', 'type' => 'Misc',          'quantity' => 1, 'unit_price' => 5000,   'total_price' => 5000,   'resale_price' => 2750,    'gp_value' => 275.0],
-            ['name' => 'Dwarven Thrower',                       'quality' => null,      'type' => 'Weapon',        'quantity' => 1, 'unit_price' => 603120, 'total_price' => 603120, 'resale_price' => 331716,  'gp_value' => 33171.6],
-            ['name' => 'Dweomer\'s Essence',                    'quality' => null,      'type' => 'Misc',          'quantity' => 3, 'unit_price' => 5000,   'total_price' => 15000,  'resale_price' => 8250,    'gp_value' => 275.0],
-            ['name' => 'Earthbreaker',                          'quality' => '+3',      'type' => 'Weapon',        'quantity' => 1, 'unit_price' => 183400, 'total_price' => 183400, 'resale_price' => 100870,  'gp_value' => 10087.0],
-            ['name' => 'Erinyes Bow',                           'quality' => '+1, Flaming','type' => 'Weapon',     'quantity' => 1, 'unit_price' => 89000,  'total_price' => 89000,  'resale_price' => 48950,   'gp_value' => 4895.0],
-            ['name' => 'Falchion',                              'quality' => '+1',      'type' => 'Weapon',        'quantity' => 3, 'unit_price' => 23750,  'total_price' => 71250,  'resale_price' => 39187.5, 'gp_value' => 1306.3],
-            ['name' => 'Feuchard',                              'quality' => '+1, Frost','type' => 'Weapon',       'quantity' => 1, 'unit_price' => 83140,  'total_price' => 83140,  'resale_price' => 45727,   'gp_value' => 4572.7],
-            ['name' => 'Goggles of Night',                      'quality' => null,      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 120000, 'total_price' => 120000, 'resale_price' => 66000,   'gp_value' => 6600.0],
-            ['name' => 'Halberd',                               'quality' => '+1, Keen','type' => 'Weapon',        'quantity' => 1, 'unit_price' => 83100,  'total_price' => 83100,  'resale_price' => 45705,   'gp_value' => 4570.5],
-            ['name' => 'Half Plate',                            'quality' => '+1',      'type' => 'Armor',         'quantity' => 2, 'unit_price' => 17500,  'total_price' => 35000,  'resale_price' => 19250,   'gp_value' => 962.5],
-            ['name' => 'Hand Crossbow',                         'quality' => '+1',      'type' => 'Weapon',        'quantity' => 4, 'unit_price' => 24000,  'total_price' => 96000,  'resale_price' => 52800,   'gp_value' => 1320.0],
-            ['name' => 'Headband of Alluring Charisma',         'quality' => '+2',      'type' => 'Gear',          'quantity' => 1, 'unit_price' => 40000,  'total_price' => 40000,  'resale_price' => 22000,   'gp_value' => 2200.0],
-            ['name' => 'Heavy Mace',                            'quality' => '+1',      'type' => 'Weapon',        'quantity' => 1, 'unit_price' => 23120,  'total_price' => 23120,  'resale_price' => 12716,   'gp_value' => 1271.6],
-        ];
-
-        $items = collect();
-        $totalWorth = 0;
-        $totalGp = 0;
-        $totalCount = 0;
-
-        foreach ($rawItems as $it) {
-            $totalWorth += $it['resale_price'];
-            $totalGp += $it['gp_value'];
-            $totalCount += $it['quantity'];
-
-            $items->push((object) $it);
-        }
+            return (object) [
+                'name' => $item->item_name,
+                'quality' => $item->quality,
+                'type' => $item->item_type,
+                'quantity' => max(1, (int) $item->quantity),
+                'unit_price' => (float) $item->unit_price_sp,
+                'total_price' => (float) $item->total_price_sp,
+                'resale_price' => $resale,
+                'gp_value' => round($resale / 10, 1),
+            ];
+        })->toBase();
 
         return [
             'items' => $items,
-            'total_worth_sp' => $totalWorth,
-            'total_gp' => round($totalGp, 1),
-            'total_items_count' => $totalCount,
+            'total_worth_sp' => $items->sum('resale_price'),
+            'total_gp' => round($items->sum('gp_value'), 1),
+            'total_items_count' => $items->sum('quantity'),
         ];
     }
 
@@ -591,36 +330,24 @@ class AdventurerInfoService
      */
     public function updateAllowance(string $characterName, int $allowanceSp): object
     {
-        if (app(ExpertPoolService::class)->enabled() && ! PlayerXp::where('character_name', $characterName)->exists()) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'character' => __('Create the character XP record before changing its allowance.'),
-            ]);
-        }
-        try {
-            $adv = PlayerXp::where('character_name', $characterName)->first();
-            if ($adv) {
-                $adv->allowance_sp = max(0, $allowanceSp);
-                $adv->save();
-                return $adv;
-            } else {
-                $adv = PlayerXp::create([
-                    'character_name' => $characterName,
-                    'allowance_sp' => max(0, $allowanceSp),
-                    'rank' => 'Uzman',
-                    'level' => 12,
-                    'total_xp' => 145000,
-                    'status' => 'active',
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($characterName, $allowanceSp): object {
+            $allowance = max(0, $allowanceSp);
+            $tracker = PlayerXp::where('character_name', $characterName)->first();
+            $characters = \App\Models\Character::where('name', $characterName)->lockForUpdate()->get();
+            if (! $tracker && $characters->isEmpty()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'character' => __('Create the character XP record before changing its allowance.'),
                 ]);
-                return $adv;
             }
-        } catch (\Throwable $e) {
-            // If DB unavailable or column missing, return static object
-        }
+            $tracker?->update(['allowance_sp' => $allowance]);
+            // The page lists the allowance of the character record.
+            if ($characters->count() === 1) {
+                $characters->first()->allowance_sp = $allowance;
+                $characters->first()->saveQuietly();
+            }
 
-        return (object) [
-            'character_name' => $characterName,
-            'allowance_sp' => max(0, $allowanceSp),
-        ];
+            return $tracker ?? $characters->first();
+        });
     }
 
     /**
@@ -628,17 +355,10 @@ class AdventurerInfoService
      */
     public function updateBailiff(int $id, array $data): object
     {
-        try {
-            $bailiff = GuildBailiff::find($id);
-            if ($bailiff) {
-                $bailiff->update($data);
-                return $bailiff;
-            }
-        } catch (\Throwable $e) {
-            // Fallback
-        }
+        $bailiff = GuildBailiff::findOrFail($id);
+        $bailiff->update($data);
 
-        return (object) array_merge(['id' => $id], $data);
+        return $bailiff;
     }
 
     /**
@@ -646,87 +366,26 @@ class AdventurerInfoService
      */
     public function updateGuildLevel(int $level, int $nextLevelPoints): void
     {
-        try {
-            GuildSetting::set('guild_level', $level);
-            GuildSetting::set('next_level_points', $nextLevelPoints);
-        } catch (\Throwable $e) {
-            // In static mode, ignore DB write failure
-        }
+        GuildSetting::set('guild_level', $level);
+        GuildSetting::set('next_level_points', $nextLevelPoints);
     }
 
     /**
-     * Ensure default data from screenshot is seeded.
-     */
-    public function ensureDefaultsSeeded(): void
-    {
-        try {
-            if (GuildBailiff::count() === 0 || PlayerXp::count() === 0) {
-                $this->resetToDefaults();
-            }
-        } catch (\Throwable $e) {
-            // In static mode, ignore
-        }
-    }
-
-    /**
-     * Reset all data to the exact values in the Maceracı Info master data.
+     * Administrator action: takes the guild level and the Bailiff council from the workbook again.
+     * Characters, allowances and an existing vault are not changed. Nothing is lost if the workbook is missing.
      */
     public function resetToDefaults(): void
     {
-        try {
-            // 1. Guild Settings
-            GuildSetting::set('guild_level', 12);
-            GuildSetting::set('next_level_points', 546);
-            GuildSetting::set('current_level_points', 454);
-
-            // 2. Bailiff Council (7 Members)
-            GuildBailiff::truncate();
-            $bailiffs = [
-                ['character_name' => 'Thoma Quickfire', 'role' => 'Kahraman Kaynakları', 'assigned_date' => '14/7', 'order_index' => 1],
-                ['character_name' => 'Temran',           'role' => 'Envanter',            'assigned_date' => '13/9', 'order_index' => 2],
-                ['character_name' => 'Mirang',           'role' => 'Lonca Temsilcisi',     'assigned_date' => '27/8', 'order_index' => 3],
-                ['character_name' => 'Zandar',           'role' => 'Questmaster',         'assigned_date' => '25/8', 'order_index' => 4],
-                ['character_name' => 'Mart',             'role' => 'Arşivci',             'assigned_date' => '27/8', 'order_index' => 5],
-                ['character_name' => 'Yanek',            'role' => 'Disiplin',            'assigned_date' => '3/7',  'order_index' => 6],
-                ['character_name' => 'Bart',             'role' => 'Oathkeeper',          'assigned_date' => '13/1', 'order_index' => 7],
-            ];
-
-            foreach ($bailiffs as $b) {
-                GuildBailiff::create($b);
-            }
-
-            // 3. Player XP baseline for allowances test
-            if (PlayerXp::where('character_name', 'Bart')->doesntExist()) {
-                PlayerXp::create([
-                    'character_name' => 'Bart',
-                    'allowance_sp' => 991787,
-                    'rank' => 'Uzman',
-                    'level' => 14,
-                    'total_xp' => 400287,
-                    'status' => 'active',
+        \Illuminate\Support\Facades\DB::transaction(function (): void {
+            GuildSetting::whereIn('key', ['guild_level', 'next_level_points', 'current_level_points'])->delete();
+            GuildBailiff::query()->delete();
+            (new \Database\Seeders\AdventurerInfoSeeder)->run();
+            if (GuildBailiff::doesntExist()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'reset' => __('The workbook export was not found on the server. Nothing was changed.'),
                 ]);
             }
-            if (PlayerXp::where('character_name', 'Kerrik')->doesntExist()) {
-                PlayerXp::create([
-                    'character_name' => 'Kerrik',
-                    'allowance_sp' => 553770,
-                    'rank' => 'Uzman',
-                    'level' => 12,
-                    'total_xp' => 145624,
-                    'status' => 'active',
-                ]);
-            }
-
-            // 4. Run AdventurerInfoSeeder to ensure updated vault items are seeded
-            try {
-                $seeder = new \Database\Seeders\AdventurerInfoSeeder();
-                $seeder->run();
-            } catch (\Throwable $se) {
-                // Ignore if files missing
-            }
-        } catch (\Throwable $e) {
-            // Ignore if DB fails
-        }
+        });
     }
 
     public function resetToExcelDefaults(): void

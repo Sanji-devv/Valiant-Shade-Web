@@ -375,6 +375,7 @@ class PlayerXpService
     public function ensureSampleDataSeeded(): void
     {
         if ($this->repository->count() === 0
+            && ! PlayerXp::withTrashed()->exists()
             && GuildSetting::get('player_xp_tracker_cleared') !== '1'
             && app(QuestReportService::class)->getAllReportsData() !== []) {
             $this->resetToDefaults();

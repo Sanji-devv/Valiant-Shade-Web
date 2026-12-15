@@ -39,8 +39,6 @@ class AdventurerInfoController extends Controller
      */
     public function index(Request $request): View|JsonResponse|Response
     {
-        $this->service->ensureDefaultsSeeded();
-
         $filters = [
             'search' => $request->get('search'),
             'rank' => $request->get('rank'),
@@ -100,7 +98,7 @@ class AdventurerInfoController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => "\"{$adv->character_name}\" ödeneği " . number_format($adv->allowance_sp) . " SP olarak güncellendi.",
+            'message' => "\"{$validated['character_name']}\" ödeneği " . number_format($adv->allowance_sp) . " SP olarak güncellendi.",
             'adventurer' => $adv,
         ]);
     }

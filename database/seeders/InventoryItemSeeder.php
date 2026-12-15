@@ -10,10 +10,10 @@ class InventoryItemSeeder extends Seeder
     public function __construct(protected InventoryService $inventoryService) {}
 
     /**
-     * Run the database seeds.
+     * Fills the inventory only while it has never been used; existing items are kept.
      */
     public function run(): void
     {
-        $this->inventoryService->resetToDefaults();
+        $this->inventoryService->ensureSampleDataSeeded();
     }
 }

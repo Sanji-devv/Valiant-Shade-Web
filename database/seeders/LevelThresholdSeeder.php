@@ -33,7 +33,7 @@ class LevelThresholdSeeder extends Seeder
         ];
 
         foreach ($thresholds as $lvl => $xp) {
-            LevelThreshold::updateOrCreate(
+            LevelThreshold::firstOrCreate(
                 ['level' => $lvl],
                 ['required_xp' => $xp]
             );

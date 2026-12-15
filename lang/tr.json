@@ -2054,5 +2054,7 @@
     "A player can have one Main and one Clerk. Mark the characters that are no longer played as KIA or MIA.": "Bir oyuncunun en fazla 1 Main ve 1 Clerk karakteri olabilir. Artık oynanmayan karakterleri KIA veya MIA yapın.",
     ":player has :count living :slot characters": ":player: yaşayan :count :slot karakteri var",
     "Changing the player moves the character to that account. Choosing Clerk or a Main rank also changes its slot.": "Oyuncuyu değiştirmek karakteri o hesaba taşır. Clerk veya Main rütbesi seçmek karakterin tipini de değiştirir.",
-    "Create an account if there is none": "Hesabı yoksa oluştur"
+    "Create an account if there is none": "Hesabı yoksa oluştur",
+    "Create the character XP record before changing its allowance.": "Ödeneği değiştirmeden önce karakterin XP kaydını oluşturun.",
+    "The workbook export was not found on the server. Nothing was changed.": "Excel dışa aktarım dosyası sunucuda bulunamadı. Hiçbir şey değiştirilmedi."
 }

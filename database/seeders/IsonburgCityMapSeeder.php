@@ -17,7 +17,7 @@ class IsonburgCityMapSeeder extends Seeder
         $width = 48;
         $height = 36;
 
-        $map = TerritoryMap::query()->updateOrCreate(
+        $map = TerritoryMap::query()->firstOrCreate(
             ['slug' => 'isonburg-sehir'],
             [
                 'name' => 'Isonburg Şehri',
@@ -27,8 +27,6 @@ class IsonburgCityMapSeeder extends Seeder
                 'terrain_path' => null,
             ]
         );
-
-        MapTileType::query()->where('territory_map_id', $map->id)->delete();
 
         $tileTypeDefs = [
             ['slug' => 'grass', 'name' => 'Çim', 'fill' => '#5a9448', 'stroke' => '#4a7a3a'],
@@ -40,9 +38,10 @@ class IsonburgCityMapSeeder extends Seeder
 
         $tileIds = [];
         foreach ($tileTypeDefs as $index => $def) {
-            $tileType = MapTileType::query()->create([
+            $tileType = MapTileType::query()->firstOrCreate([
                 'territory_map_id' => $map->id,
                 'slug' => $def['slug'],
+            ], [
                 'name' => $def['name'],
                 'fill_color' => $def['fill'],
                 'stroke_color' => $def['stroke'],
@@ -69,7 +68,10 @@ class IsonburgCityMapSeeder extends Seeder
             }
         }
 
-        $map->update(['terrain_data' => $terrainData]);
+        // A map that already has terrain may have been edited, so it is kept.
+        if (empty($map->terrain_data)) {
+            $map->update(['terrain_data' => $terrainData]);
+        }
 
         $this->ensureTerritoryMapStub('valiant-shade', [
             'name' => 'Valiant Shade Arazisi',
@@ -78,7 +80,7 @@ class IsonburgCityMapSeeder extends Seeder
             'terrain_path' => 'maps/valiant-shade/terrain.json',
         ]);
 
-        MapPortal::query()->updateOrCreate(
+        MapPortal::query()->firstOrCreate(
             [
                 'territory_map_id' => $map->id,
                 'name' => 'Valiant Shade Arazisi',
