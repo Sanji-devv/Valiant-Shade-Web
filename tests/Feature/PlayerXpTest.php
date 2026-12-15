@@ -61,7 +61,7 @@ class PlayerXpTest extends TestCase
         $this->assertSame([$special->id, $member->id, $tie->id, $traveler->id, $inactive->id],
             $response->viewData('allAdventurers')->modelKeys());
         $this->assertSame('Special', $response->viewData('statistics')['top_adventurer']['name']);
-        $response->assertSee('const adventurerOrder = ['.$special->id.','.$member->id.','.$tie->id.','.$traveler->id.','.$inactive->id.'];', false);
+        $response->assertSee('id="xpTrackerOrder">['.$special->id.','.$member->id.','.$tie->id.','.$traveler->id.','.$inactive->id.']</script>', false);
         $document = new \DOMDocument;
         @$document->loadHTML($response->getContent());
         $xpath = new \DOMXPath($document);

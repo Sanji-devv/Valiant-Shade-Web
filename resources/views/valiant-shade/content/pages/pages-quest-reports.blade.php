@@ -690,6 +690,8 @@ document.addEventListener('DOMContentLoaded', function () {
   // ====================================================
   const characterLevelsMap = @json($characterLevels ?? []);
   window.characterLevelsMap = characterLevelsMap;
+  // Registered characters whose player is unknown (administrators only).
+  let unclaimedCharacters = @json($unclaimedCharacters ?? []);
 
   function getCharacterLevel(name) {
     if (!name) return 1;
@@ -796,12 +798,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const newcomers = new Map();
 
     const nameKey = name => name.trim().toLowerCase();
+    const isUnclaimed = name => unclaimedCharacters.some(known => nameKey(known) === nameKey(name));
     const isRegistered = name => Object.keys(characterLevelsMap).some(known => nameKey(known) === nameKey(name));
     const levelOf = name => newcomers.get(nameKey(name))?.plan?.level ?? getCharacterLevel(name);
 
-    // Party members without a record get a card for their player and rank.
+    // Party members without a record, or without a known player, get a card for their player and rank.
     function syncNewcomers() {
-      const names = [committedReporter, ...otherPlayers].filter(name => name && !isRegistered(name));
+      const names = [committedReporter, ...otherPlayers].filter(name => name && (!isRegistered(name) || isUnclaimed(name)));
       const keys = names.map(nameKey);
       newcomers.forEach((entry, key) => {
         if (!keys.includes(key)) {
@@ -818,7 +821,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function createNewcomer(name) {
       const card = byId('questNewcomerTemplate').content.firstElementChild.cloneNode(true);
       const part = key => card.querySelector(`[data-part="${key}"]`);
-      const entry = { name, card, plan: null, request: 0, fates: {} };
+      const unclaimed = isUnclaimed(name);
+      const entry = { name, card, unclaimed, plan: null, request: 0, fates: {} };
       const uid = `${mode}Newcomer${Math.random().toString(36).slice(2, 8)}`;
       ['player', 'rank'].forEach(key => {
         part(key).id = `${uid}-${key}`;
@@ -836,6 +840,13 @@ document.addEventListener('DOMContentLoaded', function () {
       async function refresh() {
         const request = ++entry.request;
         const { player, rank, fates } = entry.payload();
+        if (unclaimed) {
+          part('result').className = `small mb-0 mt-3 ${rank && !player ? 'text-danger' : 'text-body-secondary'}`;
+          part('result').textContent = player
+            ? @json(__('The existing record is given to this player when the report is saved. Its XP is kept.'))
+            : @json(__('This character is registered but its player is unknown. Enter the player and rank to complete it.'));
+          return;
+        }
         const query = new URLSearchParams();
         if (player) query.set('player', player);
         if (rank) query.set('rank', rank);
@@ -846,8 +857,7 @@ document.addEventListener('DOMContentLoaded', function () {
           data = await response.json();
         } catch (error) { /* reported below */ }
         if (request !== entry.request || !card.isConnected) return;
-        const undecided = data?.plan?.living.some(character => character.must_end && !fates[character.id]);
-        entry.plan = data?.success && player && !undecided ? data.plan : null;
+        entry.plan = data?.success && player ? data.plan : null;
         showPlan(data, player, rank);
         render();
       }
@@ -863,19 +873,22 @@ document.addEventListener('DOMContentLoaded', function () {
           return;
         }
         if (!player) {
-          result.textContent = rank ? @json(__('Enter the player to use this rank.')) : '';
+          result.classList.replace('text-body-secondary', rank ? 'text-danger' : 'text-warning');
+          result.textContent = rank
+            ? @json(__('Enter the player to use this rank.'))
+            : @json(__('Without a player this character is saved with an unknown player.'));
           return;
         }
 
         const plan = data.plan;
-        plan.living.filter(character => character.must_end || entry.fates[character.id]).forEach(character => {
+        plan.living.filter(character => character.same_slot || entry.fates[character.id]).forEach(character => {
           const row = document.createElement('div');
           row.className = 'mt-3';
           const selectId = `${uid}-fate-${character.id}`;
           row.innerHTML = `
             <label class="form-label" for="${selectId}">${escapeHtml(@json(__('What happened to :name?')).replace(':name', () => `${character.name} (${character.rank}, ${character.level})`))}</label>
-            <select class="form-select" id="${selectId}" required>
-              <option value="">{{ __('Choose') }}</option>
+            <select class="form-select" id="${selectId}">
+              <option value="">{{ __('Still alive, administrators will decide') }}</option>
               <option value="retired">{{ __('Retired, 90% of XP passes on') }}</option>
               <option value="mia">{{ __('MIA, 90% of XP passes on') }}</option>
               <option value="kia">{{ __('KIA, 50% of XP passes on') }}</option>
@@ -889,11 +902,6 @@ document.addEventListener('DOMContentLoaded', function () {
           });
           part('living').append(row);
         });
-        if (!entry.plan) {
-          result.textContent = @json(__('Choose what happened to the previous character to see the starting level.'));
-          return;
-        }
-
         const parts = [
           [plan.inherited_xp, @json(__('inherited'))],
           [plan.bailiff_xp, 'Bailiff'],
@@ -915,6 +923,7 @@ document.addEventListener('DOMContentLoaded', function () {
         refresh();
       });
       field('NewcomerList').append(card);
+      refresh();
       return entry;
     }
 
@@ -926,7 +935,7 @@ document.addEventListener('DOMContentLoaded', function () {
           </div>
           <div class="qr-roster-name">
             <span class="text-heading fw-medium text-truncate d-block">${escapeHtml(name)}</span>
-            <small class="text-body-secondary">{{ __('Level') }} ${levelOf(name)}${isReporter ? ' · {{ __('Reporter') }}' : ''}${newcomers.has(nameKey(name)) ? ' · {{ __('New character') }}' : ''}</small>
+            <small class="text-body-secondary">{{ __('Level') }} ${levelOf(name)}${isReporter ? ' · {{ __('Reporter') }}' : ''}${newcomers.has(nameKey(name)) ? (isUnclaimed(name) ? ' · {{ __('Unknown player') }}' : ' · {{ __('New character') }}') : ''}</small>
           </div>
           <div class="text-end">
             <span class="text-heading fw-medium d-block">+${formatXp(Math.floor(calc.avgReward))} XP</span>
@@ -1053,6 +1062,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     async function submit(url, method) {
       showError('');
+      const incomplete = [...newcomers.values()].map(entry => entry.payload()).find(entry => entry.rank && !entry.player);
+      if (incomplete) {
+        showError(@json(__('Enter the player of :name.')).replace(':name', () => incomplete.name));
+        return null;
+      }
       submitBtn.disabled = true;
       try {
         const response = await fetch(url, {
@@ -1086,6 +1100,7 @@ document.addEventListener('DOMContentLoaded', function () {
           showError(data.message || @json(__('Could not save quest report.')));
           return null;
         }
+        unclaimedCharacters = data.unclaimedCharacters ?? unclaimedCharacters;
         return data;
       } catch (error) {
         showError(@json(__('Server communication error occurred.')));

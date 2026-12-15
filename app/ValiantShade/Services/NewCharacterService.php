@@ -89,7 +89,7 @@ class NewCharacterService
                 'name' => $row->character_name,
                 'rank' => $row->rank,
                 'level' => $row->level,
-                'must_end' => $this->blocks($row, $clerk),
+                'same_slot' => CharacterAssignmentService::occupiesSlot($row) && ($row->rank === 'Clerk') === $clerk,
             ])->values()->all(),
         ];
     }
@@ -116,6 +116,15 @@ class NewCharacterService
                 throw ValidationException::withMessages(['new_characters' => __(':name is not in the party.', ['name' => $name])]);
             }
             $indexes = app(QuestReportXpLinkService::class)->indexes();
+            $unclaimed = $indexes['players']->get($key, collect());
+            if ($unclaimed->count() === 1 && app(CharacterAssignmentService::class)->unclaimedNames()
+                ->contains(fn (string $known) => ExcelXpCalculator::nameKey($known) === $key)) {
+                // Registered earlier without a known player: complete that record and keep its XP.
+                $player = $this->findPlayer($playerName) ?? $this->createPlayer($playerName);
+                app(CharacterAssignmentService::class)->assign($unclaimed->first()->id, $player, $rank);
+
+                continue;
+            }
             if ($indexes['characters']->has($key) || $indexes['players']->has($key)) {
                 throw ValidationException::withMessages(['new_characters' => __(':name is already registered.', ['name' => $name])]);
             }
@@ -127,14 +136,7 @@ class NewCharacterService
             $this->endCharacters($player, $fates, $party);
             $player?->refresh();
             $plan = $this->plan($player, $rank);
-            foreach ($plan['living'] as $living) {
-                if ($living['must_end']) {
-                    throw ValidationException::withMessages(['new_characters' => __(
-                        ':player still plays :character. Choose what happened to that character first.',
-                        ['player' => $playerName, 'character' => $living['name']]
-                    )]);
-                }
-            }
+            // A second living Main or Clerk is allowed here; the XP Tracker asks administrators to resolve it.
             $player ??= $this->createPlayer($playerName);
             if ($plan['bailiff_xp'] || $plan['wiki_xp']) {
                 $this->clearMovedBalance($player);
@@ -174,14 +176,6 @@ class NewCharacterService
         return [(int) $ended->sum('bailiff_xp'), (int) $ended->sum('bonus_xp')];
     }
 
-    /** One active main and one active Clerk per player, as in the character claim. */
-    private function blocks(PlayerXp $row, bool $clerk): bool
-    {
-        return $row->status === PlayerXp::STATUS_ACTIVE
-            && ! in_array($row->rank, ['Inaktif', 'Gezgin'], true)
-            && ($row->rank === 'Clerk') === $clerk;
-    }
-
     private function expertShare(ExpertPoolService $pool, Collection $ending): float
     {
         if (! $pool->enabled()) {
@@ -211,7 +205,7 @@ class NewCharacterService
         }
     }
 
-    private function createPlayer(string $name): User
+    public function createPlayer(string $name): User
     {
         $base = Str::slug($name, '_') ?: 'player';
         $username = $base;

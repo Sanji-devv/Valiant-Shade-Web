@@ -3,8 +3,10 @@
 namespace App\ValiantShade\Http\Controllers;
 
 use App\Models\PlayerXp;
+use App\Models\User;
 use App\ValiantShade\Exceptions\PlayerXpImportException;
 use App\ValiantShade\Http\Controllers\Controller;
+use App\ValiantShade\Services\CharacterAssignmentService;
 use App\ValiantShade\Services\PlayerXpService;
 use App\ValiantShade\Services\QuestReportService;
 use Illuminate\Http\JsonResponse;
@@ -94,6 +96,11 @@ class PlayerXpController extends Controller
         $fastThresholds = PlayerXp::getXpThresholds();
         $xpFailsafes = PlayerXp::getXpFailsafes();
         $isAdmin = auth()->user()?->hasPermission('xp.read') ?? false;
+        $slotConflicts = $isAdmin ? app(CharacterAssignmentService::class)->slotConflicts() : [];
+        $accountNames = $request->user()?->isAdmin()
+            ? User::get()->reject(fn (User $user) => CharacterAssignmentService::isPlaceholder($user))
+                ->map(fn (User $user) => $user->display_name)->filter()->unique()->sort()->values()
+            : collect();
 
         // Lightweight map for JS drawers (Profile & Edit) to eliminate megabytes of duplicated HTML attributes
         $adventurersData = [];
@@ -141,6 +148,8 @@ class PlayerXpController extends Controller
             'fastThresholds',
             'xpFailsafes',
             'isAdmin',
+            'slotConflicts',
+            'accountNames',
             'filters'
         ));
     }
@@ -185,6 +194,7 @@ class PlayerXpController extends Controller
         $validated = $request->validate([
             'character_name' => 'required|string|max:100',
             'player_name' => 'nullable|string|max:100',
+            'create_player' => 'nullable|boolean',
             'status' => 'nullable|string|in:active,inactive,traveler,kia,mia,retired',
             'rank' => 'nullable|string|in:Inaktif,Clerk,Aday,Üye,Uzman,Kıdemli,Gezgin,Margrave,Margrave (U),Temsilci',
             'level' => 'nullable|integer|min:1|max:20',

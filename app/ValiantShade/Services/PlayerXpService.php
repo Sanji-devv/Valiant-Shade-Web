@@ -50,6 +50,10 @@ class PlayerXpService
     {
         return app(ExpertPoolService::class)->transaction(function () use ($id, $data, $canEditBalance) {
             $service = app(ActiveCharacterXpService::class);
+            if ($canEditBalance && ($assigned = app(CharacterAssignmentService::class)->applyEdit($id, $data))) {
+                return $assigned;
+            }
+            unset($data['create_player']);
             // A status change (e.g. KIA) runs through the life-cycle sync first.
             if (in_array($data['status'] ?? null, CharacterLifecycleService::FALLEN_STATUSES, true)
                 && $data['status'] !== PlayerXp::findOrFail($id)->status) {

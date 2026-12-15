@@ -173,6 +173,29 @@
 @endsection
 
 @section('content')
+<!-- Players with more than one living Main or Clerk; resolved by hand -->
+<div id="xpSlotConflicts">
+  @if($slotConflicts)
+    <div class="alert alert-danger mb-4" role="alert">
+      <h5 class="alert-heading mb-1">{{ __('Some players have too many living characters') }}</h5>
+      <p class="mb-3">{{ __('A player can have one Main and one Clerk. Mark the characters that are no longer played as KIA or MIA.') }}</p>
+      @foreach($slotConflicts as $conflict)
+        <div class="{{ $loop->first ? '' : 'border-top border-danger pt-3 mt-3' }}">
+          <div class="fw-semibold mb-2">{{ __(':player has :count living :slot characters', ['player' => $conflict['player'], 'count' => count($conflict['characters']), 'slot' => $conflict['slot']]) }}</div>
+          @foreach($conflict['characters'] as $item)
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <span class="me-2">{{ $item['name'] }} ({{ __($item['rank']) }}, Lv {{ $item['level'] }})</span>
+              @foreach(['kia' => 'KIA', 'mia' => 'MIA'] as $statusValue => $statusLabel)
+                <button type="button" class="btn btn-xs btn-outline-danger btn-status-change" data-id="{{ $item['id'] }}" data-status="{{ $statusValue }}" data-name="{{ $item['name'] }}" aria-label="{{ $item['name'] }}: {{ $statusLabel }}">{{ $statusLabel }}</button>
+              @endforeach
+            </div>
+          @endforeach
+        </div>
+      @endforeach
+    </div>
+  @endif
+</div>
+
 <!-- Header & Action Toolbar (Vuexy Demo Style) -->
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
   <div>
@@ -224,7 +247,7 @@
 @php
   $fallenCount = $allAdventurers->filter(fn ($adv) => in_array($adv->status, ['kia', 'mia', 'retired'], true))->count();
 @endphp
-<div class="row g-4 mb-4">
+<div class="row g-4 mb-4" id="xpStatistics">
   <!-- Card 1: Character Roster -->
   <div class="col-12 col-sm-6 col-xl-3">
     <div class="card h-100 shadow-none border cursor-pointer filter-card" data-filter="roster" title="{{ __('Filter Character Roster') }}">
@@ -859,7 +882,19 @@
 
       <div class="mb-3">
         <label class="form-label fw-semibold" for="editPlayerName">{{ __('Player Name') }}</label>
-        <input type="text" class="form-control" id="editPlayerName" name="player_name">
+        <input type="text" class="form-control" id="editPlayerName" name="player_name" list="xpAccountNames" autocomplete="off">
+        @if(auth()->user()?->isAdmin())
+          <datalist id="xpAccountNames">
+            @foreach($accountNames as $accountName)
+              <option value="{{ $accountName }}"></option>
+            @endforeach
+          </datalist>
+          <small class="text-body-secondary d-block mt-1">{{ __('Changing the player moves the character to that account. Choosing Clerk or a Main rank also changes its slot.') }}</small>
+          <div class="form-check mt-2">
+            <input class="form-check-input" type="checkbox" id="editCreatePlayer" name="create_player" value="1">
+            <label class="form-check-label" for="editCreatePlayer">{{ __('Create an account if there is none') }}</label>
+          </div>
+        @endif
       </div>
 
       <div class="row g-2 mb-3">
@@ -1047,11 +1082,17 @@
 @endsection
 
 @section('page-script')
+<script type="application/json" id="xpTrackerData">@json($adventurersData)</script>
+<script type="application/json" id="xpTrackerOrder">@json(array_keys($adventurersData))</script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   const fastXpThresholds = @json($fastThresholds);
-  window.adventurersData = @json($adventurersData);
-  const adventurerOrder = @json(array_keys($adventurersData));
+  let adventurerOrder = [];
+  function loadAdventurersData(source) {
+    window.adventurersData = JSON.parse(source.getElementById('xpTrackerData').textContent);
+    adventurerOrder = JSON.parse(source.getElementById('xpTrackerOrder').textContent);
+  }
+  loadAdventurersData(document);
   window.isAdmin = {{ $isAdmin ? 'true' : 'false' }};
   let activeTabFilter = 'roster';
 
@@ -1435,6 +1476,44 @@ document.addEventListener('DOMContentLoaded', function() {
   updateStatusFilterVisibility();
   applyFilters();
 
+  // Refresh rows and counters in place, keeping the active tab, filters and scroll position
+  let refreshSequence = 0;
+  async function refreshTracker() {
+    const sequence = ++refreshSequence;
+    try {
+      const response = await fetch(window.location.href, {
+        headers: { 'Accept': 'text/html' },
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error(i18n.serverError);
+      const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (sequence !== refreshSequence) return;
+
+      loadAdventurersData(fresh);
+      const replaceContent = (current, updated) => { current.innerHTML = updated.innerHTML; };
+      replaceContent(
+        document.querySelector('#tableMainAdventurers tbody'),
+        fresh.querySelector('#tableMainAdventurers tbody')
+      );
+      const freshCards = fresh.querySelectorAll('#xpStatistics .card');
+      document.querySelectorAll('#xpStatistics .card').forEach((card, index) => replaceContent(card, freshCards[index]));
+      ['badgeGuildCount', 'badgeFallenCount', 'xpSlotConflicts'].forEach(id => {
+        replaceContent(document.getElementById(id), fresh.getElementById(id));
+      });
+      const playerSelect = document.getElementById('addExistingPlayerName');
+      const freshPlayerSelect = fresh.getElementById('addExistingPlayerName');
+      if (playerSelect && freshPlayerSelect) {
+        const selectedPlayer = playerSelect.value;
+        replaceContent(playerSelect, freshPlayerSelect);
+        playerSelect.value = selectedPlayer;
+      }
+      applyFilters();
+    } catch (error) {
+      // The change is already saved; fall back to a full load if the partial refresh fails
+      if (sequence === refreshSequence) window.location.reload();
+    }
+  }
+
   // Open Adventurer Profile & Edit Drawers via Event Delegation
   document.addEventListener('click', function(e) {
     const profileBtn = e.target.closest('.btn-open-profile');
@@ -1594,7 +1673,7 @@ document.addEventListener('DOMContentLoaded', function() {
       openEditDrawer(window.adventurersData[this.dataset.id]);
     });
 
-    const offcanvas = new bootstrap.Offcanvas(document.getElementById('offcanvasAdventurerProfile'));
+    const offcanvas = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('offcanvasAdventurerProfile'));
     offcanvas.show();
   }
 
@@ -1605,14 +1684,14 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('quickXpCurrentXp').textContent = parseInt(xp).toLocaleString() + ' XP';
     document.getElementById('quickXpAmount').value = '';
     document.getElementById('quickXpNote').value = '';
-    const modal = new bootstrap.Modal(document.getElementById('modalQuickXp'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQuickXp'));
     modal.show();
   }
 
-  document.querySelectorAll('.btn-quick-xp').forEach(btn => {
-    btn.addEventListener('click', function() {
-      openQuickXpModal(this.dataset.id, this.dataset.name, this.dataset.xp);
-    });
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.btn-quick-xp');
+    if (!btn) return;
+    openQuickXpModal(btn.dataset.id, btn.dataset.name, btn.dataset.xp);
   });
 
   document.querySelectorAll('.btn-xp-preset').forEach(btn => {
@@ -1637,6 +1716,8 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('editAdventurerId').value = adv.id;
     document.getElementById('editCharacterName').value = adv.character_name;
     document.getElementById('editPlayerName').value = adv.player_name || '';
+    const createPlayer = document.getElementById('editCreatePlayer');
+    if (createPlayer) createPlayer.checked = false;
     const editRank = document.getElementById('editRank');
     editRank.querySelectorAll('option[data-temporary-rank]').forEach(option => option.remove());
     if (![...editRank.options].some(option => option.value === adv.rank)) {
@@ -1659,7 +1740,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('editNotes').value = adv.notes || '';
 
     updateEditPreview();
-    const offcanvas = new bootstrap.Offcanvas(document.getElementById('offcanvasEditAdventurer'));
+    const offcanvas = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('offcanvasEditAdventurer'));
     offcanvas.show();
   }
 
@@ -1757,13 +1838,18 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(data => {
         btn.disabled = false;
         if (data.success) {
+          bootstrap.Offcanvas.getInstance(document.getElementById('offcanvasAddAdventurer'))?.hide();
+          formAdd.reset();
+          updateAddPlayerMode();
+          updateAddPreview();
+          refreshTracker();
           Swal.fire({
             icon: 'success',
             title: i18n.successTitle,
             text: data.message,
             timer: 1500,
             showConfirmButton: false
-          }).then(() => location.reload());
+          });
         } else {
           Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message || 'Error' });
         }
@@ -1797,13 +1883,15 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(data => {
         btn.disabled = false;
         if (data.success) {
+          bootstrap.Offcanvas.getInstance(document.getElementById('offcanvasEditAdventurer'))?.hide();
+          refreshTracker();
           Swal.fire({
             icon: 'success',
             title: i18n.updatedTitle,
             text: data.message,
             timer: 1500,
             showConfirmButton: false
-          }).then(() => location.reload());
+          });
         } else {
           Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message || 'Error' });
         }
@@ -1837,13 +1925,15 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(data => {
         btn.disabled = false;
         if (data.success) {
+          bootstrap.Modal.getInstance(document.getElementById('modalQuickXp'))?.hide();
+          refreshTracker();
           Swal.fire({
             icon: 'success',
             title: i18n.quickXpSuccessTitle,
             text: data.message,
             timer: 1800,
             showConfirmButton: false
-          }).then(() => location.reload());
+          });
         } else {
           Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message || 'Error' });
         }
@@ -1856,111 +1946,113 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // Status Change (KIA, MIA, Active)
-  document.querySelectorAll('.btn-status-change').forEach(btn => {
-    btn.addEventListener('click', function() {
-      const id = this.dataset.id;
-      const status = this.dataset.status;
-      const name = this.dataset.name;
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.btn-status-change');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const status = btn.dataset.status;
+    const name = btn.dataset.name;
 
-      let promptTitle = i18n.statusUpdateTitle;
-      let promptText = i18n.statusUpdateText.replace(':name', name);
+    let promptTitle = i18n.statusUpdateTitle;
+    let promptText = i18n.statusUpdateText.replace(':name', name);
 
-      if (status === 'kia') {
-        promptTitle = i18n.kiaTitle;
-        promptText = i18n.kiaText.replace(':name', name);
-      } else if (status === 'mia') {
-        promptTitle = i18n.miaTitle;
-        promptText = i18n.miaText.replace(':name', name);
-      } else if (status === 'active') {
-        promptTitle = i18n.reviveTitle;
-        promptText = i18n.reviveText.replace(':name', name);
+    if (status === 'kia') {
+      promptTitle = i18n.kiaTitle;
+      promptText = i18n.kiaText.replace(':name', name);
+    } else if (status === 'mia') {
+      promptTitle = i18n.miaTitle;
+      promptText = i18n.miaText.replace(':name', name);
+    } else if (status === 'active') {
+      promptTitle = i18n.reviveTitle;
+      promptText = i18n.reviveText.replace(':name', name);
+    }
+
+    Swal.fire({
+      title: promptTitle,
+      text: promptText,
+      icon: status === 'active' ? 'question' : 'warning',
+      showCancelButton: true,
+      confirmButtonText: i18n.confirm,
+      cancelButtonText: i18n.cancel,
+      customClass: {
+        confirmButton: 'btn btn-primary rounded-pill me-2',
+        cancelButton: 'btn btn-label-secondary rounded-pill'
+      },
+      buttonsStyling: false
+    }).then(result => {
+      if (result.isConfirmed) {
+        fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id + "/status", {
+          method: 'POST',
+          headers: {
+            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({ status: status, reason: status.toUpperCase() })
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data.success) {
+            refreshTracker();
+            Swal.fire({
+              icon: 'success',
+              title: i18n.updatedTitle,
+              text: data.message,
+              timer: 1500,
+              showConfirmButton: false
+            });
+          } else {
+            Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message });
+          }
+        });
       }
-
-      Swal.fire({
-        title: promptTitle,
-        text: promptText,
-        icon: status === 'active' ? 'question' : 'warning',
-        showCancelButton: true,
-        confirmButtonText: i18n.confirm,
-        cancelButtonText: i18n.cancel,
-        customClass: {
-          confirmButton: 'btn btn-primary rounded-pill me-2',
-          cancelButton: 'btn btn-label-secondary rounded-pill'
-        },
-        buttonsStyling: false
-      }).then(result => {
-        if (result.isConfirmed) {
-          fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id + "/status", {
-            method: 'POST',
-            headers: {
-              'X-CSRF-TOKEN': '{{ csrf_token() }}',
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            },
-            body: JSON.stringify({ status: status, reason: status.toUpperCase() })
-          })
-          .then(res => res.json())
-          .then(data => {
-            if (data.success) {
-              Swal.fire({
-                icon: 'success',
-                title: i18n.updatedTitle,
-                text: data.message,
-                timer: 1500,
-                showConfirmButton: false
-              }).then(() => location.reload());
-            } else {
-              Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message });
-            }
-          });
-        }
-      });
     });
   });
 
   // Delete Adventurer
-  document.querySelectorAll('.btn-delete-adv').forEach(btn => {
-    btn.addEventListener('click', function() {
-      const id = this.dataset.id;
-      const name = this.dataset.name;
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.btn-delete-adv');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const name = btn.dataset.name;
 
-      Swal.fire({
-        title: i18n.deleteTitle,
-        text: i18n.deleteText.replace(':name', name),
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: i18n.deleteConfirm,
-        cancelButtonText: i18n.cancel,
-        customClass: {
-          confirmButton: 'btn btn-danger rounded-pill me-2',
-          cancelButton: 'btn btn-label-secondary rounded-pill'
-        },
-        buttonsStyling: false
-      }).then(result => {
-        if (result.isConfirmed) {
-          fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id, {
-            method: 'DELETE',
-            headers: {
-              'X-CSRF-TOKEN': '{{ csrf_token() }}',
-              'Accept': 'application/json'
-            }
-          })
-          .then(res => res.json())
-          .then(data => {
-            if (data.success) {
-              Swal.fire({
-                icon: 'success',
-                title: i18n.deletedTitle,
-                text: data.message,
-                timer: 1500,
-                showConfirmButton: false
-              }).then(() => location.reload());
-            } else {
-              Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message });
-            }
-          });
-        }
-      });
+    Swal.fire({
+      title: i18n.deleteTitle,
+      text: i18n.deleteText.replace(':name', name),
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: i18n.deleteConfirm,
+      cancelButtonText: i18n.cancel,
+      customClass: {
+        confirmButton: 'btn btn-danger rounded-pill me-2',
+        cancelButton: 'btn btn-label-secondary rounded-pill'
+      },
+      buttonsStyling: false
+    }).then(result => {
+      if (result.isConfirmed) {
+        fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id, {
+          method: 'DELETE',
+          headers: {
+            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+            'Accept': 'application/json'
+          }
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data.success) {
+            refreshTracker();
+            Swal.fire({
+              icon: 'success',
+              title: i18n.deletedTitle,
+              text: data.message,
+              timer: 1500,
+              showConfirmButton: false
+            });
+          } else {
+            Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message });
+          }
+        });
+      }
     });
   });
 

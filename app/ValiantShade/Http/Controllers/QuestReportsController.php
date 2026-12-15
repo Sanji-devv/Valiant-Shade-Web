@@ -4,6 +4,8 @@ namespace App\ValiantShade\Http\Controllers;
 
 use App\Models\QuestNarrativeReport;
 use App\Models\User;
+use App\ValiantShade\Services\CharacterAssignmentService;
+use App\ValiantShade\Services\ExcelXpCalculator;
 use App\ValiantShade\Services\NewCharacterService;
 use App\ValiantShade\Services\QuestReportService;
 use App\ValiantShade\Services\ValiantShadeRouteAuthorization;
@@ -41,6 +43,7 @@ class QuestReportsController extends Controller
         $guildPoolData = $this->service->getGuildPoolData();
         $characterLevels = $this->service->getCharacterLevels();
         $archiveLinks = $this->buildArchiveLinks($reports);
+        $unclaimedCharacters = $this->unclaimedCharacters($request);
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -67,6 +70,7 @@ class QuestReportsController extends Controller
             'filters',
             'guildPoolData',
             'characterLevels',
+            'unclaimedCharacters',
             'archiveLinks'
         ));
     }
@@ -195,7 +199,7 @@ class QuestReportsController extends Controller
             'depo_cut_override' => 'nullable|numeric|min:0',
             'other_players.*' => 'required|string|max:100|distinct:ignore_case',
         ] + $this->newCharacterRules());
-        $this->authorizeEndingCharacters($request, $validated);
+        $this->authorizeCharacterChanges($request, $validated);
 
         $distributeResult = null;
         $newReport = $this->service->createReport($validated, $distributeResult);
@@ -206,6 +210,7 @@ class QuestReportsController extends Controller
             'report' => $newReport,
             'stats' => $this->service->getStatistics(),
             'gms' => $this->service->getDistinctGms(),
+            'unclaimedCharacters' => $this->unclaimedCharacters($request),
             'distribution' => $distributeResult,
             'characterLevels' => $this->service->getCharacterLevels(),
         ]);
@@ -243,9 +248,21 @@ class QuestReportsController extends Controller
         ];
     }
 
-    /** Ending a character needs the same permission here as on the XP Tracker. */
-    private function authorizeEndingCharacters(Request $request, array $validated): void
+    /** Characters whose player is still unknown; only administrators may complete them. */
+    private function unclaimedCharacters(Request $request): array
     {
+        return $request->user()?->isAdmin() ? app(CharacterAssignmentService::class)->unclaimedNames()->all() : [];
+    }
+
+    /** Changing an existing character needs the same permission here as on the XP Tracker. */
+    private function authorizeCharacterChanges(Request $request, array $validated): void
+    {
+        if (! empty($validated['new_characters']) && ! $request->user()?->isAdmin()) {
+            $names = array_map(fn (array $entry) => ExcelXpCalculator::nameKey($entry['name']), $validated['new_characters']);
+            abort_if(app(CharacterAssignmentService::class)->unclaimedNames()
+                ->contains(fn (string $name) => in_array(ExcelXpCalculator::nameKey($name), $names, true)),
+                403, __('Only an administrator can set the player of an existing character.'));
+        }
         if (! collect($validated['new_characters'] ?? [])->contains(fn (array $entry) => ! empty($entry['fates']))) {
             return;
         }
@@ -281,7 +298,7 @@ class QuestReportsController extends Controller
             'depo_cut_override' => 'nullable|numeric|min:0',
             'other_players.*' => 'required|string|max:100|distinct:ignore_case',
         ] + $this->newCharacterRules());
-        $this->authorizeEndingCharacters($request, $validated);
+        $this->authorizeCharacterChanges($request, $validated);
 
         $updated = $this->service->updateReport($id, $validated);
 
@@ -300,6 +317,7 @@ class QuestReportsController extends Controller
             'gms' => $this->service->getDistinctGms(),
             'xp_warning' => $updated['xp_warning'] ?? null,
             'xp_unlinked' => $updated['xp_unlinked'] ?? [],
+            'unclaimedCharacters' => $this->unclaimedCharacters($request),
             'characterLevels' => $this->service->getCharacterLevels(),
         ]);
     }

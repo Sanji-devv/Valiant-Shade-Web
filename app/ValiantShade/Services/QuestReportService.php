@@ -1572,8 +1572,9 @@ class QuestReportService
                 $character = new Character([
                     'user_id' => $owner->id,
                     'name' => $player?->character_name ?? $name,
-                    'character_type' => 'MAIN',
+                    'character_type' => $player?->rank === 'Clerk' ? 'CLERK' : 'MAIN',
                     'status' => 'PENDING',
+                    'rank_id' => $player?->rank === 'Clerk' ? Rank::where('name', 'Clerk')->value('id') : null,
                     'current_level' => $player?->level ?? 1,
                     'total_xp' => $player?->total_xp ?? 0,
                     'rank_floor_xp' => $player?->rank_xp ?? 0,
@@ -1590,8 +1591,10 @@ class QuestReportService
                     + (int) $character->xp_rounding_adjustment;
                 if (($components > 0 && abs($components - (float) $character->total_xp) > 0.001)
                     || ($character->total_xp > 0 && LevelThreshold::calculateLevelFromXp($character->total_xp) !== $character->current_level)) {
-                    $rank = Character::calculateRankFromLevelAndSessions($character->current_level, $player?->sessions_count ?? 0);
-                    $character->rank_id = Rank::where('name', $rank)->value('id');
+                    if ($character->character_type !== 'CLERK') {
+                        $rank = Character::calculateRankFromLevelAndSessions($character->current_level, $player?->sessions_count ?? 0);
+                        $character->rank_id = Rank::where('name', $rank)->value('id');
+                    }
                     $character->saveQuietly();
                 } else {
                     $character->save();
@@ -1603,6 +1606,7 @@ class QuestReportService
                     'user_id' => $character->user_id,
                     'character_name' => $character->name,
                     'player_name' => $character->user?->display_name,
+                    'rank' => strtoupper((string) $character->character_type) === 'CLERK' ? 'Clerk' : null,
                     'level' => $character->current_level,
                     'sessions_count' => 0,
                     'rank_xp' => (int) floor($character->rank_floor_xp ?? 0),
