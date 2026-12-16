@@ -109,7 +109,6 @@ class PlayerXpImportTest extends TestCase
         $row = ['İsim' => 'Hero', 'Oyuncu' => 'Unknown 9', 'Rütbe' => 'Aday', 'XP' => 213, 'İsim_2' => 'Lost', 'Oyuncu_2' => 'Unknown 10', 'Sebep' => 'MIA', 'XP_2' => 100];
         $json = json_encode([$row], JSON_THROW_ON_ERROR);
 
-        $this->actingAs($admin)->get('/valiant-shade/pages/xp-tracker')->assertSee('id="btnImportXp"', false);
         foreach (range(1, 2) as $attempt) {
             $this->actingAs($admin)->postJson('/valiant-shade/pages/xp-tracker/import', [
                 'file' => UploadedFile::fake()->createWithContent('tracker.json', $json),
@@ -126,7 +125,6 @@ class PlayerXpImportTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'User']);
         $admin = User::factory()->create(['role' => 'ADMIN']);
-        $this->actingAs($user)->get('/valiant-shade/pages/xp-tracker')->assertDontSee('id="btnImportXp"', false);
         $this->actingAs($user)->postJson('/valiant-shade/pages/xp-tracker/import', [
             'file' => UploadedFile::fake()->createWithContent('tracker.json', '{}'),
         ])->assertForbidden();

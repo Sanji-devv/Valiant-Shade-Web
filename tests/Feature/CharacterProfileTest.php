@@ -259,7 +259,7 @@ class CharacterProfileTest extends TestCase
         $this->assertEquals(2, CharacterProfile::where('user_id', $user->id)->count());
     }
 
-    public function test_race_and_rank_are_immutable_on_character_sheet_save(): void
+    public function test_sheet_save_changes_race_but_not_rank(): void
     {
         $user = $this->createTestUser();
 
@@ -277,7 +277,7 @@ class CharacterProfileTest extends TestCase
             'sheet_data' => ['name' => 'Permanent Hero', 'race' => 'Human', 'rank' => 'Main'],
         ]);
 
-        // Attempt to maliciously modify race to "Dragonborn" and rank to "Clerk" via sheet save
+        // The player may change the race; the Main/Clerk rank must not follow the request
         $response = $this->actingAs($user)->postJson('/valiant-shade/character/sheet/save', [
             'id' => $char->character_id,
             'name' => 'Permanent Hero',
@@ -297,8 +297,7 @@ class CharacterProfileTest extends TestCase
         $response->assertStatus(200);
 
         $char->refresh();
-        // Race and Rank must remain strictly unchanged
-        $this->assertEquals('Human', $char->race);
+        $this->assertEquals('Dragonborn', $char->race);
         $this->assertEquals('Main', $char->rank);
         $this->assertEquals('Main', $char->character_type);
         // But level was allowed to update
@@ -349,11 +348,12 @@ class CharacterProfileTest extends TestCase
             'sheet_data' => ['name' => 'Temporary Hero'],
         ]);
 
-        $response = $this->actingAs($user)->deleteJson('/valiant-shade/character/' . $char->character_id);
+        // character_id tam sayıya çevrildiği için eski metin kimlikli profiller kayıt id'siyle silinir
+        $response = $this->actingAs($user)->deleteJson('/valiant-shade/character/' . $char->id);
 
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
-        $this->assertDatabaseMissing('character_profiles', ['character_id' => 'char_to_delete']);
+        $this->assertSoftDeleted('character_profiles', ['character_id' => 'char_to_delete']);
     }
 
     public function test_alchemist_character_creation_adds_only_bomb_weapon(): void
@@ -468,7 +468,7 @@ class CharacterProfileTest extends TestCase
                 'sheet_data' => ['name' => 'Alchemist Lvl ' . $level],
             ]);
 
-            $response = $this->actingAs($user)->get('/valiant-shade/character/sheet?id=' . $char->character_id);
+            $response = $this->actingAs($user)->get('/valiant-shade/character/sheet?id=' . $char->id);
             $response->assertStatus(200);
             $response->assertSee('value="Bomb"', false);
             $response->assertSee('value="' . $expectedDie . '"', false);
@@ -1041,8 +1041,8 @@ class CharacterProfileTest extends TestCase
         ]);
 
         $saveData = [
-            'id' => $hero->character_id,
-            'character_id' => $hero->character_id,
+            'id' => 'char_' . $hero->id,
+            'name' => $hero->character_name,
             'sheetData' => [
                 'acItems' => [
                     [

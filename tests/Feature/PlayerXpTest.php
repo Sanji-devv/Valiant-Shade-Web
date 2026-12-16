@@ -289,7 +289,7 @@ class PlayerXpTest extends TestCase
         $questId = DB::table('quests')->insertGetId(['title' => 'Preserved quest']);
 
         $this->actingAs($admin)->get('/valiant-shade/pages/xp-tracker?search=Saved')
-            ->assertOk()->assertSee('id="btnClearXp"', false);
+            ->assertOk()->assertSee('Saved Hero')->assertDontSee('id="btnClearXp"', false)->assertDontSee('id="btnImportXp"', false);
         $this->actingAs($admin)->deleteJson('/valiant-shade/pages/xp-tracker')
             ->assertOk()->assertJsonPath('success', true);
 
@@ -313,7 +313,6 @@ class PlayerXpTest extends TestCase
             'awards' => json_encode([['player_xp_id' => $xp->id]], JSON_THROW_ON_ERROR),
         ]);
 
-        $this->actingAs($user)->get('/valiant-shade/pages/xp-tracker')->assertDontSee('id="btnClearXp"', false);
         $this->actingAs($user)->deleteJson('/valiant-shade/pages/xp-tracker')->assertForbidden();
         $this->actingAs($admin)->deleteJson('/valiant-shade/pages/xp-tracker')->assertUnprocessable();
         $this->assertSame(2, PlayerXp::count());
@@ -321,7 +320,7 @@ class PlayerXpTest extends TestCase
         $this->assertDatabaseHas('player_xps', ['id' => $other->id, 'deleted_at' => null]);
     }
 
-    public function test_clear_button_and_distribution_error_follow_the_selected_locale(): void
+    public function test_clear_distribution_error_follows_the_selected_locale(): void
     {
         $admin = User::factory()->create(['role' => 'Admin']);
         $xp = PlayerXp::create(['character_name' => 'Hero']);
@@ -331,12 +330,8 @@ class PlayerXpTest extends TestCase
             'awards' => json_encode([['player_xp_id' => $xp->id]], JSON_THROW_ON_ERROR),
         ]);
 
-        $this->actingAs($admin)->withSession(['locale' => 'en'])->get('/valiant-shade/pages/xp-tracker')
-            ->assertSee('Delete All XP Records');
         $this->actingAs($admin)->withSession(['locale' => 'en'])->deleteJson('/valiant-shade/pages/xp-tracker')
             ->assertUnprocessable()->assertJsonPath('message', 'XP records linked to distributed quest reports cannot be deleted.');
-        $this->actingAs($admin)->withSession(['locale' => 'tr'])->get('/valiant-shade/pages/xp-tracker')
-            ->assertSee('Tüm XP Kayıtlarını Sil');
         $this->actingAs($admin)->withSession(['locale' => 'tr'])->deleteJson('/valiant-shade/pages/xp-tracker')
             ->assertUnprocessable()->assertJsonPath('message', 'XP dağıtımı yapılmış görev raporlarına bağlı XP kayıtları silinemez.');
     }
@@ -599,8 +594,19 @@ class PlayerXpTest extends TestCase
         preg_match('/<select[^>]*id="addExistingPlayerName"[^>]*>[\s\S]*?<\/select>/', $content, $playerSelect);
         $this->assertNotEmpty($playerSelect);
         $this->assertSame(1, substr_count($playerSelect[0], 'value="Shared Player"'));
-        $this->assertStringContainsString('min-width: 160px', $content);
-        $this->assertStringContainsString('min-width: 150px; width: 165px', $content);
+    }
+
+    public function test_page_search_keeps_every_record_so_it_can_be_cleared_without_a_reload(): void
+    {
+        $user = User::factory()->create(['role' => 'User']);
+        PlayerXp::create(['character_name' => 'First Hero', 'total_xp' => 1300]);
+        PlayerXp::create(['character_name' => 'Second Hero']);
+        $url = '/valiant-shade/pages/xp-tracker?search=First';
+
+        $response = $this->actingAs($user)->get($url)->assertOk()->assertSee('value="First"', false);
+        $this->assertCount(2, $response->viewData('adventurersData'));
+        $this->assertSame(3300, collect($response->viewData('adventurersData'))->firstWhere('character_name', 'First Hero')['next_level_xp']);
+        $this->actingAs($user)->getJson($url)->assertOk()->assertJsonCount(1, 'all_adventurers');
     }
 
     public function test_admin_can_add_a_character_to_an_existing_xp_player(): void
@@ -640,7 +646,7 @@ class PlayerXpTest extends TestCase
         $this->assertStringContainsString('Üye', $content);
 
         // Ensure rank cells in table rows do not have <i> or icon tags
-        preg_match_all('/<td class="text-center">\s*<span class="badge [^>]+ font-monospace">\s*(.*?)\s*<\/span>\s*<\/td>/s', $content, $matches);
+        preg_match_all('/<td class="xp-rank[^"]*">\s*<span class="badge [^>]+">\s*(.*?)\s*<\/span>\s*<\/td>/s', $content, $matches);
         $this->assertNotEmpty($matches[1]);
         foreach ($matches[1] as $badgeHtml) {
             $this->assertStringNotContainsString('<i', $badgeHtml);

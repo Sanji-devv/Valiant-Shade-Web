@@ -29,10 +29,10 @@ class GazetteShareMetaTest extends TestCase
 
         $gazetteHost = config('gazette.domain');
         $this->assertStringContainsString($gazetteHost, $meta['image']);
-        $this->assertStringContainsString('guild_dragon_quest.jpg', $meta['image']);
+        $this->assertStringContainsString('/gazete/title/dragon_quest.webp', $meta['image']);
         $this->assertStringContainsString('Lağımdan Sesler', $meta['title']);
         $this->assertStringContainsString('Liman iskelesinde', $meta['description']);
-        $this->assertStringContainsString("haber={$news->id}", $meta['url']);
+        $this->assertStringEndsWith('/haber/'.$news->fresh()->slug, $meta['url']);
         $this->assertSame('article', $meta['type']);
     }
 }

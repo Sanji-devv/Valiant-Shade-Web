@@ -39,7 +39,7 @@ return [
             'label' => 'Sefer ve görevler',
             'picker_label' => 'Sefer ve görevler',
             'badge_color' => 'success',
-            'category_icon' => 'icon-base ti tabler-scroll',
+            'category_icon' => 'icon-base ti tabler-map-2',
             'filter_class' => 'filter-expedition',
         ],
         'death_memorial' => [

@@ -383,12 +383,14 @@
           @php
             $charRank = $dbCharacter->rank ?? $dbCharacter->character_type ?? 'Main';
             $isMain = strtolower($charRank) === 'main';
+            $nameLocked = $dbCharacter && ctype_digit((string) $dbCharacter->getRawOriginal('character_id'))
+              && \App\Models\Character::whereKey((int) $dbCharacter->getRawOriginal('character_id'))->exists();
           @endphp
           <span class="badge {{ $isMain ? 'bg-primary' : 'bg-info' }} px-2 py-0_5 font-monospace" style="font-size: 0.7rem;">
             <i class="icon-base ti {{ $isMain ? 'tabler-crown' : 'tabler-feather' }} me-1"></i>{{ $charRank }}
           </span>
         </div>
-        <input type="text" id="sheetCharName" class="form-control form-control-sm fw-bold text-heading pf-box-input text-start px-2_5" placeholder="{{ __('Character Name') }}" style="font-size: 1.05rem;" />
+        <input type="text" id="sheetCharName" class="form-control form-control-sm fw-bold text-heading pf-box-input text-start px-2_5" placeholder="{{ __('Character Name') }}" style="font-size: 1.05rem;" @if ($nameLocked) readonly title="{{ __('The XP Tracker and quest reports use this name, so it cannot be changed here.') }}" @endif />
       </div>
 
       <!-- Alignment -->
@@ -455,15 +457,20 @@
         <input type="hidden" id="sheetHitDie" value="d10" />
       </div>
 
-      <!-- Race (Permanent & Locked) -->
+      <!-- Archetype -->
+      <div class="col-12 col-md-3 mt-2">
+        <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1" for="sheetArchetypeInput">{{ __('Archetype') }}</label>
+        <input type="text" id="sheetArchetypeInput" class="form-control form-control-sm pf-box-input text-start px-2" maxlength="50" placeholder="{{ __('Archetype') }}" />
+      </div>
+
+      <!-- Race -->
       <div class="col-6 col-md-2 mt-2">
-        <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1 d-flex justify-content-between align-items-center">
-          <span>{{ __('Race') }}</span>
-          <span class="badge bg-label-secondary py-0 px-1 font-monospace" style="font-size: 0.65rem;" title="{{ __('Permanent: Cannot be modified after creation') }}">
-            <i class="icon-base ti tabler-lock icon-xs me-0_5"></i>{{ __('Locked') }}
-          </span>
-        </label>
-        <input type="text" id="sheetRaceInput" class="form-control form-control-sm pf-box-input text-start px-2 bg-label-secondary bg-opacity-10 text-heading fw-semibold" readonly title="{{ __('Race is locked and cannot be changed after character creation.') }}" value="{{ $dbCharacter->race ?? 'Human' }}" />
+        <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1" for="sheetRaceInput">{{ __('Race') }}</label>
+        <select id="sheetRaceInput" class="form-select form-select-sm pf-box-input text-start px-2 fw-semibold">
+          @foreach ($pfRaces as $key => $race)
+            <option value="{{ $race['name'] ?? ucfirst($key) }}">{{ $race['name'] ?? ucfirst($key) }}</option>
+          @endforeach
+        </select>
       </div>
 
       <!-- Homeland -->
@@ -473,7 +480,7 @@
       </div>
 
       <!-- Size -->
-      <div class="col-4 col-md-1 mt-2">
+      <div class="col-6 col-md-2 mt-2">
         <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1">{{ __('Size') }}</label>
         <select id="sheetSizeSelect" class="form-select form-select-sm pf-box-input px-1 text-center font-monospace">
           <option value="Colossal">Colossal (-8)</option>
@@ -489,23 +496,27 @@
       </div>
 
       <!-- Gender -->
-      <div class="col-4 col-md-1 mt-2">
-        <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1">{{ __('Gender') }}</label>
-        <input type="text" id="sheetGenderInput" class="form-control form-control-sm pf-box-input text-center px-1" placeholder="Gender" />
+      <div class="col-6 col-md-2 mt-2">
+        <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1" for="sheetGenderInput">{{ __('Gender') }}</label>
+        <select id="sheetGenderInput" class="form-select form-select-sm pf-box-input text-start px-2">
+          <option value="Male">{{ __('Male') }}</option>
+          <option value="Female">{{ __('Female') }}</option>
+          <option value="Other">{{ __('Other') }}</option>
+        </select>
       </div>
 
       <!-- Age -->
-      <div class="col-4 col-md-1 mt-2">
+      <div class="col-6 col-md-2 mt-2">
         <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1">{{ __('Age') }}</label>
         <input type="text" id="sheetAgeInput" class="form-control form-control-sm pf-box-input text-center px-1" placeholder="25" />
       </div>
 
       <!-- Height & Weight -->
-      <div class="col-6 col-md-1 mt-2">
+      <div class="col-6 col-md-4 mt-2">
         <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1">{{ __('Height / Weight') }}</label>
         <input type="text" id="sheetHeightInput" class="form-control form-control-sm pf-box-input text-center px-1" placeholder="6' 1\"" />
       </div>
-      <div class="col-6 col-md-1 mt-2">
+      <div class="col-6 col-md-4 mt-2">
         <label class="form-label text-uppercase text-body-secondary fw-semibold small mb-1">{{ __('Hair / Eyes') }}</label>
         <input type="text" id="sheetEyesHairInput" class="form-control form-control-sm pf-box-input text-center px-1" placeholder="Brown" />
       </div>
@@ -1777,6 +1788,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // -------------------------------------------------------------
   const pfData = {
     classes: @json($pfClasses ?? []),
+    raceTraits: @json($pfRaceTraits ?? []),
     classSkills: @json($classSkills ?? []),
     bab: @json($bab ?? []),
     saves: @json($saves ?? []),
@@ -2197,16 +2209,26 @@ document.addEventListener('DOMContentLoaded', function () {
   // -------------------------------------------------------------
   // Populate Initial Header & Identity
   // -------------------------------------------------------------
+  // Selects a value; a custom one that is not in the list is added so that saving never loses it.
+  function setSelectValue(id, value, label) {
+    const select = document.getElementById(id);
+    const wanted = String(value || '').toLowerCase();
+    const known = Array.from(select.options).find(o => o.value.toLowerCase() === wanted);
+    if (!known && wanted) select.add(new Option(label || value, value));
+    select.value = known ? known.value : value;
+  }
+
   document.getElementById('sheetCharName').value = currentChar.name || '';
   document.getElementById('sheetLevelInput').value = currentChar.level || 1;
-  document.getElementById('sheetClassSelect').value = currentChar.classKey || 'paladin';
+  setSelectValue('sheetClassSelect', currentChar.classKey || 'paladin', currentChar.class);
+  document.getElementById('sheetArchetypeInput').value = sData.archetype || '';
   document.getElementById('sheetAlignmentSelect').value = sData.alignment || 'Lawful Good (LG)';
   document.getElementById('sheetPlayerName').value = sData.player || @json(Auth::user()->display_name ?: (Auth::user()->username ?: 'Adventurer'));
-  document.getElementById('sheetRaceInput').value = cleanText(currentChar.race) || 'Human';
+  setSelectValue('sheetRaceInput', cleanText(currentChar.race) || 'Human');
   document.getElementById('sheetDeityInput').value = sData.deity || 'Iomedae';
   document.getElementById('sheetHomelandInput').value = sData.homeland || 'Korvosa';
   document.getElementById('sheetSizeSelect').value = sData.size || 'Medium';
-  document.getElementById('sheetGenderInput').value = sData.gender || 'Male';
+  setSelectValue('sheetGenderInput', sData.gender || 'Male');
   document.getElementById('sheetAgeInput').value = sData.age || '25';
   document.getElementById('sheetHeightInput').value = sData.height || '6 ft. 1 in.';
   document.getElementById('sheetEyesHairInput').value = sData.eyesHair || 'Brown / Hazel';
@@ -4706,7 +4728,20 @@ document.addEventListener('DOMContentLoaded', function () {
   // -------------------------------------------------------------
   document.getElementById('sheetClassSelect').addEventListener('change', onClassOrLevelChange);
   document.getElementById('sheetLevelInput').addEventListener('input', onClassOrLevelChange);
-  document.getElementById('sheetRaceInput').addEventListener('change', onClassOrLevelChange);
+  document.getElementById('sheetRaceInput').addEventListener('change', function () {
+    const traits = pfData.raceTraits[this.value];
+    if (traits) {
+      document.getElementById('sheetSizeSelect').value = traits.size;
+      document.getElementById('sheetSpeedBase').value = traits.speed;
+    }
+    onClassOrLevelChange();
+  });
+
+  // Remaining identity fields only need saving.
+  ['sheetCharName', 'sheetAlignmentSelect', 'sheetPlayerName', 'sheetDeityInput', 'sheetArchetypeInput', 'sheetHomelandInput',
+    'sheetGenderInput', 'sheetAgeInput', 'sheetHeightInput', 'sheetEyesHairInput'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', triggerAutoSave);
+  });
 
   document.getElementById('btnLvlUp').addEventListener('click', () => {
     const el = document.getElementById('sheetLevelInput');
@@ -4885,6 +4920,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function saveAllData() {
     const sheetData = {
       alignment: document.getElementById('sheetAlignmentSelect').value,
+      archetype: document.getElementById('sheetArchetypeInput').value.trim(),
       player: document.getElementById('sheetPlayerName').value,
       deity: document.getElementById('sheetDeityInput').value,
       homeland: document.getElementById('sheetHomelandInput').value,
@@ -5088,7 +5124,7 @@ document.addEventListener('DOMContentLoaded', function () {
     currentChar.classKey = document.getElementById('sheetClassSelect').value;
     const classSel = document.getElementById('sheetClassSelect');
     currentChar.class = classSel.options[classSel.selectedIndex]?.text || currentChar.classKey;
-    currentChar.className = currentChar.class.split('(')[0].trim();
+    currentChar.className = (pfData.classes[currentChar.classKey] || {}).name || currentChar.class;
     currentChar.race = cleanText(document.getElementById('sheetRaceInput').value) || 'Human';
     currentChar.hp = sheetData.currentHp;
     currentChar.maxHp = sheetData.maxHp;

@@ -202,7 +202,7 @@
                             <div class="row g-4 mt-2">
                                 <div class="col-12 col-md-4">
                                     @if (! empty($selectedGod['profile_image']))
-                                        <img class="gods-page__portrait rounded" src="{{ asset('storage/'.$selectedGod['profile_image']) }}" alt="{{ $selectedGod['name'] }} görseli">
+                                        <img class="gods-page__portrait rounded" src="{{ \App\ValiantShade\Support\WebpImage::asset('storage/'.$selectedGod['profile_image']) }}" alt="{{ $selectedGod['name'] }} görseli">
                                     @else
                                         <div class="gods-page__portrait rounded bg-label-secondary d-flex align-items-center justify-content-center text-center p-3">Henüz görsel eklenmedi.</div>
                                     @endif

@@ -3422,7 +3422,7 @@ function updateSubmissionImagePreview(fileInput, presetInput, previewWrap, previ
   }
 
   if (preset && preset !== '__gazette_auto__') {
-    previewImage.src = flashPresetAssetUrl(preset);
+    previewImage.src = presetInput?.selectedOptions?.[0]?.dataset.imageUrl || flashPresetAssetUrl(preset);
     previewWrap.hidden = false;
     if (previewHint) {
       const label = presetInput?.selectedOptions?.[0]?.textContent?.trim() || '';

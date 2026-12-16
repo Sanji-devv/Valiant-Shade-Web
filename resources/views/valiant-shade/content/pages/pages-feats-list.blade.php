@@ -10,587 +10,203 @@
 
 @section('page-style')
 <style>
-  /* ----------------------------------------------------
-     Vuexy Demo Theme - Pathfinder 1E Feats & Progression
-     ---------------------------------------------------- */
-  :root {
-    --pf-primary: #7367f0;
-    --pf-primary-rgb: 115, 103, 240;
-    --pf-warning: #ff9f43;
-    --pf-warning-rgb: 255, 159, 67;
-    --pf-card-bg: #2f3349;
-    --pf-body-dark: #25293c;
-    --pf-border-color: rgba(255, 255, 255, 0.12);
-  }
+  /* Colors come from the Vuexy theme classes (bg-label-*, btn-*); this block is layout only. */
 
-  /* Hero Banner matching Vuexy Demo */
-  .feats-hero-banner {
-    background: radial-gradient(circle at 10% 50%, rgba(var(--pf-primary-rgb), 0.16) 0%, transparent 60%),
-                radial-gradient(circle at 90% 20%, rgba(var(--pf-warning-rgb), 0.12) 0%, transparent 50%),
-                linear-gradient(135deg, rgba(47, 51, 73, 0.95) 0%, rgba(37, 41, 60, 0.98) 100%);
-    border: 1px solid var(--pf-border-color);
-    border-radius: 14px;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
-    position: relative;
+  /* Character list beside the selected character */
+  .ft-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .ft-main { min-width: 0; }
+  .ft-side-panel {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
+    background: var(--bs-paper-bg);
+  }
+  .ft-side-list { flex: 1; min-height: 0; padding: 0.5rem; overflow-y: auto; }
+  .ft-char {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--bs-border-radius);
+    color: var(--bs-body-color);
+  }
+  .ft-char[hidden], .ft-side-group[hidden], .feat-slot[hidden], .prog-row[hidden] { display: none; }
+  .ft-char:hover { background: var(--bs-body-bg); color: var(--bs-body-color); }
+  .ft-char:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: -2px; }
+  .ft-char[aria-current] { background: var(--bs-primary-bg-subtle); }
+  .ft-char-text { flex: 1; min-width: 0; line-height: 1.35; }
+
+  @media (min-width: 992px) {
+    .ft-layout { grid-template-columns: 18.5rem minmax(0, 1fr); align-items: start; }
+    .ft-side { position: sticky; top: 6rem; height: calc(100vh - 7.5rem); }
+    .ft-side-panel {
+      border: 1px solid var(--bs-border-color);
+      border-radius: var(--bs-border-radius);
+    }
   }
 
-  /* Metric KPI Stat Cards matching Vuexy */
-  .feat-stat-card {
-    background: rgba(37, 41, 60, 0.85);
-    border: 1px solid var(--pf-border-color);
-    border-radius: 12px;
-    padding: 0.9rem 1.15rem;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .feat-stat-card:hover {
-    transform: translateY(-2px);
-    border-color: rgba(var(--pf-primary-rgb), 0.5);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-  }
-
-  /* View switcher pill buttons */
-  .view-pill-btn {
-    background: transparent;
-    color: #a3a9cb;
-    border: none;
-    border-radius: 8px;
-    padding: 0.48rem 1.05rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-    transition: all 0.18s ease;
-    cursor: pointer;
-  }
-  .view-pill-btn:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.08);
-  }
-  .view-pill-btn.active {
-    background: linear-gradient(135deg, #7367f0 0%, #5e50ee 100%) !important;
-    color: #ffffff !important;
-    box-shadow: 0 2px 14px rgba(115, 103, 240, 0.45);
-  }
-
-  /* Filter pill inside progression */
-  .prog-filter-pill {
-    background: transparent;
-    color: #a3a9cb;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 20px;
-    padding: 0.3rem 0.8rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    transition: all 0.15s ease;
-    cursor: pointer;
-  }
-  .prog-filter-pill:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.2);
-  }
-  .prog-filter-pill.active {
-    background: rgba(115, 103, 240, 0.2) !important;
-    color: #7367f0 !important;
-    border-color: #7367f0 !important;
-  }
-
-  /* Character Dossier Card */
-  .char-dossier-card {
-    background: #2f3349;
-    border: 1px solid var(--pf-border-color);
-    border-radius: 14px;
-    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
-    overflow: hidden;
-  }
-  .char-dossier-header {
-    background: linear-gradient(135deg, rgba(115, 103, 240, 0.18) 0%, rgba(255, 159, 67, 0.14) 100%);
-    border-bottom: 1px solid var(--pf-border-color);
-    padding: 1.15rem 1.45rem;
-  }
-
-  /* Attribute Stat Boxes */
-  .stat-pill-box {
-    background: rgba(37, 41, 60, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
-    padding: 0.6rem 0.8rem;
+  /* Ability scores and combat values */
+  .ft-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; }
+  .ft-stat {
+    padding: 0.6rem 0.25rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
     text-align: center;
-    transition: all 0.2s ease;
   }
-  .stat-pill-box:hover {
-    border-color: rgba(var(--pf-primary-rgb), 0.4);
-    background: rgba(var(--pf-primary-rgb), 0.06);
-  }
-
-  /* Progression Table (Vuexy Demo Style) */
-  .table-progression {
-    --bs-table-bg: transparent;
-    --bs-table-color: #cbd0ec;
-    border-collapse: separate;
-    border-spacing: 0;
-    margin-bottom: 0;
-  }
-  .table-progression thead th {
-    background: rgba(37, 41, 60, 0.98) !important;
-    color: #e2e5f5 !important;
-    font-size: 0.82rem;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
-    border-top: none !important;
-  }
-  .table-progression tbody tr {
-    transition: background-color 0.15s ease;
-  }
-  .table-progression tbody tr:hover {
-    background: rgba(115, 103, 240, 0.06) !important;
-  }
-  .table-progression tbody td {
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
-    border-top: none !important;
-    vertical-align: middle;
+  .ft-stat-wide { grid-column: span 2; }
+  @media (min-width: 1400px) {
+    .ft-stats { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   }
 
-  /* Level indicator cell */
-  .level-cell {
-    font-weight: 700;
-    font-size: 1rem;
-    color: #7367f0;
-    font-family: monospace;
-    text-align: center;
-    width: 130px;
-  }
-
-  /* Active Levels (Level 1 up to Character's Current Level - Radiant Extra Brightness) */
-  .table-progression tbody tr.row-active-level {
-    background: linear-gradient(90deg, rgba(115, 103, 240, 0.18) 0%, rgba(47, 51, 73, 0.97) 18%, rgba(37, 41, 60, 0.95) 100%) !important;
-    border-left: 4px solid #7367f0 !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  }
-  .table-progression tbody tr.row-active-level:hover {
-    background: linear-gradient(90deg, rgba(115, 103, 240, 0.28) 0%, rgba(47, 51, 73, 0.99) 25%, rgba(47, 51, 73, 0.97) 100%) !important;
-    box-shadow: inset 0 0 20px rgba(115, 103, 240, 0.22);
-  }
-  .table-progression tbody tr.row-active-level td {
-    color: #ffffff !important;
-  }
-  .table-progression tbody tr.row-active-level .lvl-badge {
-    background: linear-gradient(135deg, #7367f0 0%, #5e50ee 100%) !important;
-    color: #ffffff !important;
-    font-weight: 700;
-    box-shadow: 0 0 14px rgba(115, 103, 240, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.3) !important;
-  }
-
-  /* Dimmed Future Levels (Above Character's Current Level) */
-  .table-progression tbody tr.row-future-level {
-    opacity: 0.32;
-    background: rgba(25, 28, 42, 0.25) !important;
-    border-left: 4px solid transparent !important;
-    transition: opacity 0.2s ease, background 0.2s ease;
-  }
-  .table-progression tbody tr.row-future-level:hover {
-    opacity: 0.85;
-    background: rgba(37, 41, 60, 0.6) !important;
-  }
-  .table-progression tbody tr.row-future-level .lvl-badge {
-    background: rgba(255, 255, 255, 0.05) !important;
-    color: #7b809e !important;
-    border: 1px dashed rgba(255, 255, 255, 0.15) !important;
-    box-shadow: none !important;
-  }
-
-  /* Action button in row */
-  .btn-row-action {
-    opacity: 0.35;
-    transition: opacity 0.15s ease, transform 0.15s ease;
-  }
-  tr:hover .btn-row-action {
-    opacity: 1;
-  }
-  .btn-row-action:hover {
-    transform: scale(1.15);
-  }
-
-  /* Sortable column header */
-  .th-sortable {
-    cursor: pointer;
-    user-select: none;
-    transition: color 0.15s ease;
-  }
-  .th-sortable:hover {
-    color: #7367f0 !important;
-  }
-
-  /* Master Sheet Table Container */
-  .card-master-table-container {
-    background: #2f3349;
-    border: 1px solid var(--pf-border-color);
-    border-radius: 14px;
+  #traitsTable td:first-child { min-width: 11.5rem; }
+  .ft-trait-desc {
+    display: -webkit-box;
     overflow: hidden;
+    max-width: 34rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
 
-  /* ====================================================
-     TRAIT CATALOG MODAL - ULTRA HIGH-CONTRAST THEME
-     (No muddy purple, clean obsidian dark with pure white text)
-     ==================================================== */
-  #modalTraitCatalog .modal-content {
-    background-color: #0d1117 !important;
-    border: 1px solid #30363d !important;
-    border-radius: 12px !important;
-    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85) !important;
-    color: #f0f6fc !important;
+  /* Progression */
+  .table-progression { margin-bottom: 0; }
+  .table-progression th:first-child { width: 11rem; }
+  .table-progression th:last-child { width: 5rem; }
+  .table-progression tbody td { vertical-align: top; white-space: normal; }
+  .table-progression tbody tr:last-child td { border-bottom: 0; }
+  .row-current-level > td { background: var(--bs-primary-bg-subtle); }
+  .ft-level-tags { display: grid; justify-items: start; gap: 0.25rem; }
+  .ft-slots { display: grid; gap: 0.5rem; }
+  .feat-slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3.125rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-paper-bg);
   }
-  #modalTraitCatalog .modal-header {
-    background-color: #161b22 !important;
-    border-bottom: 1px solid #30363d !important;
-  }
-  #modalTraitCatalog .modal-title {
-    color: #ffffff !important;
-    font-size: 1.15rem !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.2px !important;
-  }
-  #modalTraitCatalog .modal-body {
-    background-color: #0d1117 !important;
-  }
-  #modalTraitCatalog .modal-footer {
-    background-color: #161b22 !important;
-    border-top: 1px solid #30363d !important;
-  }
+  .feat-slot[data-type="empty"], .feat-slot[data-type="upcoming"] { border-style: dashed; }
+  .ft-slot-main { min-width: 0; overflow-wrap: anywhere; }
+  .ft-slot-actions { display: flex; flex: none; }
+  .ft-quick { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .ft-quick .form-control { flex: 1 1 12rem; width: auto; min-width: 0; }
 
-  /* Search input group */
-  #modalTraitCatalog .trait-search-wrapper {
-    background-color: #161b22 !important;
-    border: 1px solid #30363d !important;
-    border-radius: 8px !important;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-  }
-  #modalTraitCatalog .trait-search-wrapper:focus-within {
-    border-color: #f59e0b !important;
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25) !important;
-  }
-  #modalTraitCatalog .trait-search-addon {
-    background: transparent !important;
-    border: none !important;
-    color: #f59e0b !important;
-    font-size: 1.1rem !important;
-  }
-  #modalTraitCatalog #traitCatalogSearchInput {
-    background: transparent !important;
-    border: none !important;
-    color: #ffffff !important;
-    font-size: 0.95rem !important;
-    font-weight: 500 !important;
-  }
-  #modalTraitCatalog #traitCatalogSearchInput::placeholder {
-    color: #8b949e !important;
-    opacity: 1 !important;
-  }
-  #modalTraitCatalog .trait-search-btn {
-    background: #f59e0b !important;
-    color: #000000 !important;
-    font-weight: 700 !important;
-    border: none !important;
-    padding: 0.5rem 1.25rem !important;
-    border-radius: 6px !important;
-    transition: background 0.15s ease !important;
-  }
-  #modalTraitCatalog .trait-search-btn:hover {
-    background: #d97706 !important;
-    color: #000000 !important;
-  }
+  /* The theme turns every icon button inside a table grey */
+  .ft-stack .btn-text-danger { color: var(--bs-danger); }
+  .ft-stack .btn-label-primary:not(:hover) { color: var(--bs-primary); }
 
-  /* Category Filter Pills */
-  #modalTraitCatalog .btn-trait-cat-filter {
-    background-color: #161b22 !important;
-    color: #c9d1d9 !important;
-    border: 1px solid #30363d !important;
-    font-size: 0.8rem !important;
-    font-weight: 600 !important;
-    padding: 0.3rem 0.8rem !important;
-    border-radius: 6px !important;
-    transition: all 0.15s ease !important;
-  }
-  #modalTraitCatalog .btn-trait-cat-filter:hover {
-    background-color: #21262d !important;
-    color: #ffffff !important;
-    border-color: #8b949e !important;
-  }
-  #modalTraitCatalog .btn-trait-cat-filter.active {
-    background: #6366f1 !important;
-    color: #ffffff !important;
-    border-color: #818cf8 !important;
-    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4) !important;
-  }
+  .th-sortable { cursor: pointer; user-select: none; }
+  .th-sortable:hover { color: var(--bs-primary); }
 
-  /* Trait Result Cards */
-  .trait-card-item {
-    background-color: #161b22 !important;
-    border: 1px solid #30363d !important;
-    transition: all 0.15s ease !important;
-  }
-  .trait-card-item:hover {
-    background-color: #1f242c !important;
-    border-color: #6366f1 !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
-    transform: translateY(-1px);
-  }
-  .trait-card-title {
-    color: #ffffff !important;
-    font-size: 1.05rem !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.2px !important;
-  }
-  .trait-card-desc {
-    color: #e6edf3 !important; /* Pure legible high-contrast light silver */
-    font-size: 0.88rem !important;
-    line-height: 1.5 !important;
-    margin-top: 0.25rem !important;
-  }
-  .trait-card-urllink {
-    display: inline-block;
-    color: #58a6ff !important;
-    font-size: 0.82rem !important;
-    font-weight: 500 !important;
-    text-decoration: none !important;
-    margin-top: 0.25rem !important;
-    transition: color 0.15s ease !important;
-  }
-  .trait-card-urllink:hover {
-    color: #79c0ff !important;
-    text-decoration: underline !important;
-  }
-  .trait-card-extlink {
-    color: #58a6ff !important;
-    font-size: 0.85rem !important;
-    padding: 2px 6px !important;
-    border-radius: 4px !important;
-    background: rgba(88, 166, 255, 0.12) !important;
-    border: 1px solid rgba(88, 166, 255, 0.25) !important;
-    transition: all 0.15s ease !important;
-  }
-  .trait-card-extlink:hover {
-    color: #ffffff !important;
-    background: #58a6ff !important;
-  }
-  .trait-btn-select {
-    background: #238636 !important;
-    color: #ffffff !important;
-    border: 1px solid rgba(240, 246, 252, 0.1) !important;
-    font-weight: 700 !important;
-    font-size: 0.85rem !important;
-    padding: 0.45rem 1.15rem !important;
-    border-radius: 6px !important;
-    box-shadow: 0 2px 6px rgba(35, 134, 54, 0.35) !important;
-    transition: all 0.15s ease !important;
-  }
-  .trait-btn-select:hover {
-    background: #2ea043 !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(46, 160, 67, 0.45) !important;
-    transform: translateY(-1px);
-  }
-  .trait-footer-note {
-    color: #8b949e !important;
-    font-size: 0.8rem !important;
-  }
-  .trait-btn-close {
-    background: #21262d !important;
-    color: #c9d1d9 !important;
-    border: 1px solid #30363d !important;
-    font-weight: 600 !important;
-    padding: 0.4rem 1.1rem !important;
-    border-radius: 6px !important;
-    transition: all 0.15s ease !important;
-  }
-  .trait-btn-close:hover {
-    background: #30363d !important;
-    color: #ffffff !important;
-  }
-
-  /* Match the theme-aware Vuexy surfaces used by Quest Reports. */
-  .feats-hero-banner,
-  .char-dossier-card,
-  .card-master-table-container {
-    background: var(--bs-card-bg);
-    border-color: var(--bs-border-color);
-    box-shadow: none;
-  }
-  .feat-stat-card,
-  .stat-pill-box {
-    background: linear-gradient(135deg, rgba(115, 103, 240, 0.12), var(--bs-card-bg) 85%);
-    border-color: var(--bs-border-color);
-    box-shadow: none;
-  }
-  .char-dossier-header {
-    background: rgba(115, 103, 240, 0.08);
-    border-color: var(--bs-border-color);
-  }
-  .view-pill-btn,
-  .prog-filter-pill { color: var(--bs-body-color); }
-  .view-pill-btn:hover,
-  .prog-filter-pill:hover {
-    color: var(--bs-heading-color);
-    background: var(--bs-body-bg);
-    border-color: var(--bs-border-color);
-  }
-  .prog-filter-pill { border-color: var(--bs-border-color); }
-  .table-progression { --bs-table-color: var(--bs-body-color); }
-  .table-progression thead th {
-    background: var(--bs-body-bg) !important;
-    color: var(--bs-heading-color) !important;
-    border-color: var(--bs-border-color) !important;
-  }
-  .table-progression tbody td { border-color: var(--bs-border-color) !important; }
-  .table-progression tbody tr.row-active-level,
-  .table-progression tbody tr.row-active-level:hover {
-    background: rgba(115, 103, 240, 0.08) !important;
-    box-shadow: none;
-  }
-  .table-progression tbody tr.row-active-level td { color: var(--bs-body-color) !important; }
-  .table-progression tbody tr.row-future-level,
-  .table-progression tbody tr.row-future-level:hover {
-    opacity: 1;
-    background: transparent !important;
-  }
-  .table-progression tbody tr.row-future-level .lvl-badge {
-    background: var(--bs-body-bg) !important;
-    color: var(--bs-body-color) !important;
-    border-color: var(--bs-border-color) !important;
-  }
-  .feat-slot { background: var(--bs-body-bg); }
-  #modalTraitCatalog .modal-content,
-  #modalTraitCatalog .modal-body {
-    background: var(--bs-modal-bg, var(--bs-card-bg)) !important;
-    color: var(--bs-body-color) !important;
-  }
-  #modalTraitCatalog .modal-header,
-  #modalTraitCatalog .modal-footer,
-  #modalTraitCatalog .trait-search-wrapper,
-  #modalTraitCatalog .btn-trait-cat-filter,
-  #modalTraitCatalog .trait-card-item,
-  #modalTraitCatalog .trait-btn-close {
-    background: var(--bs-body-bg) !important;
-    border-color: var(--bs-border-color) !important;
-    color: var(--bs-body-color) !important;
-  }
-  #modalTraitCatalog .modal-title,
-  #modalTraitCatalog #traitCatalogSearchInput,
-  #modalTraitCatalog .trait-card-title,
-  #modalTraitCatalog .trait-card-desc { color: var(--bs-heading-color) !important; }
-  #modalTraitCatalog .btn-trait-cat-filter.active {
-    background: var(--bs-primary) !important;
-    color: #fff !important;
+  @media (max-width: 767.98px) {
+    .ft-stack,
+    .ft-stack tbody { display: block; }
+    .ft-stack thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .ft-stack tbody tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.75rem;
+      padding: 1rem;
+      border-bottom: 1px solid var(--bs-border-color);
+    }
+    .ft-stack tbody tr[hidden] { display: none; }
+    .ft-stack tbody td { padding: 0; border: 0; background: none; }
+    .row-current-level { background: var(--bs-primary-bg-subtle); }
+    .ft-stack .ft-stack-wide { grid-column: 1 / -1; grid-row: 2; }
   }
 </style>
 @endsection
 
 @section('content')
+@php
+  $featTypes = [
+    'standard' => __('Standard Feat'),
+    'racial_bonus' => __('Racial Bonus'),
+    'class_bonus' => __('Class Bonus'),
+    'class_talent' => __('Class Talent'),
+    'trait' => 'Trait',
+    'reserve' => __('Planned'),
+  ];
+  $typeColors = [
+    'standard' => 'primary',
+    'racial_bonus' => 'info',
+    'class_bonus' => 'warning',
+    'class_talent' => 'success',
+    'trait' => 'secondary',
+    'reserve' => 'secondary',
+  ];
+  // Guild ranks use the same colors as the XP tracker
+  $rankColor = fn (?string $rank) => match (mb_strtolower(trim((string) $rank))) {
+    'üye', 'uye' => 'primary',
+    'kıdemli', 'kidemli' => 'warning',
+    'uzman' => 'success',
+    default => 'secondary',
+  };
+
+  // Imported feats carry their sheet column as a note. Hide it when the level and
+  // type tag already say the same thing, otherwise show it in the active language.
+  $featNote = function ($feat): ?string {
+    if (! preg_match('/^(?:Seviye Edinimi|Imported from column):\s*(.+)$/u', (string) $feat->notes, $match)) {
+      return $feat->notes ?: null;
+    }
+    $source = trim($match[1]);
+    $repeatsTag = match ($feat->slot_type) {
+      'standard' => '/^\d+\.\s*Level$/',
+      'class_bonus' => '/^\d+\.\s*Level (Class )?Bonus Feat(\/Ability)?$/',
+      'racial_bonus' => '/^\d+\.\s*Level Racial Bonus Feat$/',
+      default => null,
+    };
+    if ($repeatsTag && preg_match($repeatsTag, $source)) {
+      return null;
+    }
+
+    return __('Source').': '.match (true) {
+      $source === 'Seçilebilen Feat Listesi' => __('Selectable feat list'),
+      $source === 'Ortak Feat Listesi' => __('Common feat list'),
+      $source === 'Duplicate Feats' => __('Duplicate feats'),
+      str_ends_with($source, 'Racial Bonus Feat') => __('Racial Bonus'),
+      default => $source,
+    };
+  };
+@endphp
 <div class="container-xxl flex-grow-1 container-p-y">
 
   @if(!$featsInitialized)
     <div class="alert alert-warning" role="alert">
-      Feat başlangıç dosyası bulunamadı. Mevcut karakter verileri içe aktarılmadı; yönetici başlangıç dosyasını sunucuya yüklemelidir.
-    </div>
-  @endif
-  @if($isAdmin && $invalidRankCharacters->isNotEmpty())
-    <div class="alert alert-warning" role="alert">
-      Üye, Kıdemli veya Uzman olmayan karakterler:
-      @foreach($invalidRankCharacters as $character)
-        {{ $character->character_name }} ({{ $character->rank ?: 'Rütbe yok' }}){{ !$loop->last ? ', ' : '' }}
-      @endforeach
+      {{ __('The initial feat file was not found. Existing character data was not imported; an administrator must upload the file to the server.') }}
     </div>
   @endif
 
-  <!-- ====================================================
-       1. HERO KPI BANNER & METRICS (VUEXY DEMO STYLE)
-       ==================================================== -->
-  <div class="card feats-hero-banner p-3 p-md-4 mb-4">
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
-      <div>
-        <div class="d-flex align-items-center gap-2 mb-1">
-          <div class="avatar avatar-sm bg-label-primary rounded-circle d-flex align-items-center justify-content-center shadow-xs">
-            <i class="icon-base ti tabler-swords fs-4"></i>
-          </div>
-          <h3 class="mb-0 fw-bold text-heading" style="font-size: 1.45rem; letter-spacing: 0.3px;">
-            {{ __('Feat and Traits') }}
-          </h3>
-          <span class="badge bg-label-warning fw-bold font-monospace px-3 py-1 shadow-xs">
-            {{ __('Feats List') }} &bull; Pathfinder 1E
-          </span>
-        </div>
-        <p class="text-body-secondary small mb-0">
-          {{ __('Pathfinder 1E Character Feats & Abilities') }} &bull; {{ __('Level 1–20 general feats, racial bonus feats, Rogue talents, Magus arcana, and class combat feats.') }}
-        </p>
-      </div>
+  @php
+    [$myCharacters, $otherCharacters] = $characters->partition(fn ($c) => (int) $c->user_id === (int) auth()->id());
+    $characterGroups = array_filter([
+      __('My Characters') => $myCharacters,
+      __('Other Characters') => $otherCharacters,
+    ], fn ($group) => $group->isNotEmpty());
+  @endphp
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
-        @if($isAdmin)
-        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalCreateFeatCharacter">Karakter Ekle</button>
-        @endif
-        <!-- Add Feat Button -->
-        @if($canCreateFeat)
-        <button type="button" class="btn btn-primary fw-bold d-flex align-items-center gap-1 shadow-xs" id="btnOpenAddFeatModal">
-          <i class="icon-base ti tabler-plus fs-5"></i>
-          <span>{{ __('Add Feat') }}</span>
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4">
+    <h4 class="mb-0">{{ __('Feat and Traits') }}</h4>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-label-primary d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#ftCharacters" aria-controls="ftCharacters">
+        <i class="icon-base ti tabler-users icon-sm me-2"></i>{{ __('Switch Character') }}
+      </button>
+      @if($isAdmin)
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalCreateFeatCharacter">
+          <i class="icon-base ti tabler-user-plus icon-sm me-2"></i>{{ __('Add Character') }}
         </button>
-        @endif
-      </div>
-    </div>
-
-    <!-- 4 KPI Metrics matching Vuexy Demo -->
-    <div class="row g-3">
-      <div class="col-6 col-md-3">
-        <div class="feat-stat-card d-flex align-items-center gap-3">
-          <div class="avatar avatar-md bg-label-primary rounded-3 d-flex align-items-center justify-content-center">
-            <i class="icon-base ti tabler-users fs-4"></i>
-          </div>
-          <div>
-            <div class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.7rem;">Toplam Karakter</div>
-            <div class="fw-bolder fs-5 text-heading font-monospace">{{ $characters->count() }}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-6 col-md-3">
-        <div class="feat-stat-card d-flex align-items-center gap-3">
-          <div class="avatar avatar-md bg-label-info rounded-3 d-flex align-items-center justify-content-center">
-            <i class="icon-base ti tabler-award fs-4"></i>
-          </div>
-          <div>
-            <div class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.7rem;">{{ __('Registered Feats') }}</div>
-            <div class="fw-bolder fs-5 text-info font-monospace">{{ $dossier['total_feats_count'] ?? 0 }} ({{ __('This Character') }})</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-6 col-md-3">
-        <div class="feat-stat-card d-flex align-items-center gap-3">
-          <div class="avatar avatar-md bg-label-success rounded-3 d-flex align-items-center justify-content-center">
-            <i class="icon-base ti tabler-sparkles fs-4"></i>
-          </div>
-          <div>
-            <div class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.7rem;">{{ __('Class Talents / Abilities') }}</div>
-            <div class="fw-bolder fs-5 text-success font-monospace">{{ $dossier['class_count'] ?? 0 }}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-6 col-md-3">
-        <div class="feat-stat-card d-flex align-items-center gap-3">
-          <div class="avatar avatar-md bg-label-warning rounded-3 d-flex align-items-center justify-content-center">
-            <i class="icon-base ti tabler-dna fs-4"></i>
-          </div>
-          <div>
-            <div class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.7rem;">{{ __('Racial & Standard Feats') }}</div>
-            <div class="fw-bolder fs-5 text-warning font-monospace">{{ ($dossier['standard_count'] ?? 0) + ($dossier['racial_count'] ?? 0) }}</div>
-          </div>
-        </div>
-      </div>
+      @endif
     </div>
   </div>
 
@@ -599,45 +215,45 @@
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title" id="createFeatCharacterTitle">Karakter Ekle</h5>
+          <h5 class="modal-title" id="createFeatCharacterTitle">{{ __('Add Character') }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
         </div>
         <form id="formCreateFeatCharacter">
           <div class="modal-body">
             <div class="row g-3">
               <div class="col-md-6">
-                <label class="form-label" for="newFeatCharacterOwner">Oyuncu</label>
+                <label class="form-label" for="newFeatCharacterOwner">{{ __('Player') }}</label>
                 <select class="form-select" id="newFeatCharacterOwner" name="owner_id" required>
-                  <option value="">Oyuncu seçin</option>
+                  <option value="">{{ __('Select a player') }}</option>
                   @foreach($owners as $owner)
                     <option value="{{ $owner->id }}">{{ $owner->name }}</option>
                   @endforeach
                 </select>
               </div>
               <div class="col-md-6">
-                <label class="form-label" for="newFeatCharacterName">Karakter Adı</label>
+                <label class="form-label" for="newFeatCharacterName">{{ __('Character Name') }}</label>
                 <input class="form-control" id="newFeatCharacterName" name="character_name" minlength="2" maxlength="50" required>
               </div>
               <div class="col-md-4">
-                <label class="form-label" for="newFeatCharacterRace">Irk</label>
+                <label class="form-label" for="newFeatCharacterRace">{{ __('Race') }}</label>
                 <select class="form-select" id="newFeatCharacterRace" name="race" required>
-                  <option value="">Irk seçin</option>
+                  <option value="">{{ __('Select a race') }}</option>
                   @foreach($races as $race)
-                    <option value="{{ $race['name'] }}">{{ $race['name'] }} ({{ $race['race_points'] }} RP)</option>
+                    <option value="{{ $race['name'] }}">{{ $race['name'] }}</option>
                   @endforeach
                 </select>
               </div>
               <div class="col-md-4">
-                <label class="form-label" for="newFeatCharacterClass">Sınıf</label>
+                <label class="form-label" for="newFeatCharacterClass">{{ __('Class') }}</label>
                 <select class="form-select" id="newFeatCharacterClass" name="class_name" required>
-                  <option value="">Sınıf seçin</option>
+                  <option value="">{{ __('Select a class') }}</option>
                   @foreach($classes as $class)
                     <option value="{{ $class['name'] }}">{{ $class['name'] }}</option>
                   @endforeach
                 </select>
               </div>
               <div class="col-md-4">
-                <label class="form-label" for="newFeatCharacterType">Karakter Türü</label>
+                <label class="form-label" for="newFeatCharacterType">{{ __('Character Type') }}</label>
                 <select class="form-select" id="newFeatCharacterType" name="rank">
                   <option value="Main">Main</option>
                   <option value="Clerk">Clerk</option>
@@ -645,15 +261,15 @@
               </div>
               @foreach(['str', 'dex', 'con', 'int', 'wis', 'cha'] as $ability)
                 <div class="col-4 col-md-2">
-                  <label class="form-label text-uppercase" for="newFeatCharacter{{ $ability }}">{{ $ability }}</label>
+                  <label class="form-label" for="newFeatCharacter{{ $ability }}">{{ strtoupper($ability) }}</label>
                   <input type="number" class="form-control" id="newFeatCharacter{{ $ability }}" name="{{ $ability }}" value="10" min="1" max="30" required>
                 </div>
               @endforeach
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
-            <button type="submit" class="btn btn-primary">Karakter Ekle</button>
+            <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
+            <button type="submit" class="btn btn-primary">{{ __('Add Character') }}</button>
           </div>
         </form>
       </div>
@@ -661,235 +277,222 @@
   </div>
   @endif
 
-  <!-- ====================================================
-       2. TOOLBAR: CHARACTER SELECTOR, SORTING & VIEW TOGGLE
-       ==================================================== -->
-  <div class="card mb-4 border-secondary border-opacity-25 shadow-sm">
-    <div class="card-body p-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
-      
-      <!-- Character Selection Form & Quick Search -->
-      <div class="d-flex align-items-center gap-2 flex-grow-1 flex-wrap" style="min-width: 280px; max-width: 520px;">
-        <label for="charSelectDropdown" class="text-body-secondary small fw-bold text-nowrap">
-          <i class="icon-base ti tabler-user me-1 text-primary"></i> {{ __("Character:") }}
-        </label>
-        <select class="form-select text-heading border-secondary border-opacity-50" id="charSelectDropdown" onchange="switchCharacter(this.value)">
-          @foreach($characters as $c)
-            <option value="{{ $c->character_name }}" {{ $c->character_name === $selectedChar ? 'selected' : '' }}>
-              {{ $c->character_name }} ({{ $c->class_name }} Lvl {{ $c->level }} &bull; {{ $c->feats_count ?? 0 }} Feat)
-            </option>
+  <div id="viewDossierContainer" class="ft-layout">
+
+    <!-- Character list: a side panel on small screens -->
+    <aside class="offcanvas-lg offcanvas-start ft-side" id="ftCharacters" tabindex="-1" aria-labelledby="ftCharactersTitle">
+      <div class="ft-side-panel">
+        <div class="p-4 border-bottom">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="mb-0" id="ftCharactersTitle">{{ __('Characters') }} <span class="badge bg-primary ms-1">{{ $characters->count() }}</span></h5>
+            <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#ftCharacters" aria-label="{{ __('Close') }}"></button>
+          </div>
+          <div class="input-group input-group-merge mb-3">
+            <span class="input-group-text"><i class="icon-base ti tabler-search icon-sm"></i></span>
+            <input type="search" class="form-control" id="ftCharacterSearch" placeholder="{{ __('Name, player, class...') }}" aria-label="{{ __('Search character...') }}" autocomplete="off">
+          </div>
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="ftOnlyOpen">
+            <label class="form-check-label" for="ftOnlyOpen">{{ __('Only with empty slots') }}</label>
+          </div>
+        </div>
+        <nav class="ft-side-list" id="ftCharacterList" aria-label="{{ __('Characters') }}">
+          @foreach($characterGroups as $groupLabel => $group)
+            <div class="ft-side-group">
+              <small class="d-block px-3 pt-3 pb-1 text-body-secondary">{{ $groupLabel }}</small>
+              @foreach($group as $c)
+                @php $open = $openSlotCounts[$c->character_name] ?? 0; @endphp
+                <a href="{{ route('valiant-shade.pages-featntrait', ['character' => $c->character_name]) }}"
+                   class="ft-char" data-open="{{ $open }}"
+                   data-search="{{ mb_strtolower($c->character_name.' '.$c->player_name.' '.$c->class_name.' '.$c->race) }}"
+                   @if($c->character_name === $selectedChar) aria-current="page" @endif>
+                  <span class="avatar avatar-sm flex-shrink-0" title="{{ __($c->rank ?: 'Üye') }}">
+                    <span class="avatar-initial rounded-circle bg-label-{{ $rankColor($c->rank) }}">{{ mb_strtoupper(mb_substr($c->character_name, 0, 1)) }}</span>
+                  </span>
+                  <span class="ft-char-text">
+                    <span class="d-block text-truncate text-heading fw-medium">{{ $c->character_name }}</span>
+                    <small class="d-block text-truncate">{{ $c->class_name }} {{ $c->level }}</small>
+                  </span>
+                  @if($open)
+                    <span class="badge rounded-pill bg-danger" title="{{ __('Empty slot') }}: {{ $open }}">{{ $open }}</span>
+                  @else
+                    <i class="icon-base ti tabler-check icon-sm text-success" title="{{ __('No empty slots') }}"></i>
+                  @endif
+                </a>
+              @endforeach
+            </div>
           @endforeach
-        </select>
+          <p class="text-center p-4 mb-0" id="ftCharacterNone" hidden>{{ __('No characters found.') }}</p>
+        </nav>
       </div>
+    </aside>
 
-    </div>
-  </div>
-
-  <!-- ====================================================
-       3. VIEW 1: CHARACTER DOSSIER (VUEXY DEMO THEMED)
-       ==================================================== -->
-  <div id="viewDossierContainer">
+    <div class="ft-main">
     @if($dossier && $dossier['profile'])
       @php
         $prof = $dossier['profile'];
+        $profRank = $prof->rank ?: 'Üye';
+
+        $reachedSlots = collect($dossier['progression'])
+          ->filter(fn ($slot, $lvl) => $lvl <= $prof->level)
+          ->flatMap(fn ($slot) => $slot['slots']);
+        $emptyCount = $reachedSlots->where('is_empty', true)->count();
+        $filledCount = $reachedSlots->count() - $emptyCount;
+        $typeCounts = collect($dossier['progression'])
+          ->flatMap(fn ($slot) => $slot['all_feats'])
+          ->countBy(fn ($feat) => isset($featTypes[$feat->slot_type]) ? $feat->slot_type : 'standard');
       @endphp
 
-      <!-- Character Info Card (Top Dossier Banner) -->
-      <div class="card mb-4 border-secondary border-opacity-25 shadow-sm">
-        <div class="card-body p-3 p-md-4">
-          <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
-            <div class="d-flex align-items-center gap-3">
-              <div class="avatar avatar-xl bg-label-primary rounded-circle d-flex align-items-center justify-content-center fs-3 shadow-xs">
-                <i class="icon-base ti tabler-shield-half"></i>
+      <!-- Character -->
+      <div class="card shadow-none border mb-4">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-4">
+            <div class="d-flex align-items-center gap-4">
+              <div class="avatar avatar-lg flex-shrink-0" aria-hidden="true">
+                <span class="avatar-initial rounded-circle bg-label-{{ $rankColor($profRank) }}">{{ mb_strtoupper(mb_substr($prof->character_name, 0, 1)) }}</span>
               </div>
               <div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                  <h3 class="mb-0 fw-bold text-heading font-monospace">{{ $prof->character_name }}</h3>
-                  <span class="badge bg-label-primary fw-bold">{{ __('Level') }} {{ $prof->level }}</span>
-                  <span class="badge bg-label-warning">{{ __($prof->rank ?? 'Member') }}</span>
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                  <h4 class="mb-0 me-1">{{ $prof->character_name }}</h4>
+                  <span class="badge bg-label-primary">{{ __('Level') }} {{ $prof->level }}</span>
+                  <span class="badge bg-label-{{ $rankColor($profRank) }}">{{ __($profRank) }}</span>
                 </div>
-                <div class="text-body-secondary small mt-1">
-                  <span class="text-heading fw-semibold">{{ $prof->race }}</span> &bull; 
-                  <span class="text-primary fw-semibold">{{ $prof->class_name }}</span> 
+                <div>
+                  <span class="text-heading">{{ $prof->race }}</span>
+                  <span class="text-primary fw-medium">{{ $prof->class_name }}</span>
                   @if($prof->archetype)
                     <span class="text-info">({{ $prof->archetype }})</span>
                   @endif
-                  &bull; Oyuncu: <span class="text-heading">{{ $prof->player_name ?? 'Bilinmiyor' }}</span>
                 </div>
+                <div>{{ __('Player') }}: {{ $prof->player_name ?: __('Unknown') }}</div>
               </div>
             </div>
 
-            <!-- Action Buttons: Edit Stats & Delete Character -->
-            <div class="d-flex align-items-center gap-2">
-              @if($canUpdateFeat)
-              <button type="button" class="btn btn-sm btn-outline-primary" id="btnOpenEditStatsModal">
-                <i class="icon-base ti tabler-edit me-1"></i> Karakter Değiştir / Irk Ekle
-              </button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              @if($canEditStats)
+                <button type="button" class="btn btn-outline-primary" id="btnOpenEditStatsModal">
+                  <i class="icon-base ti tabler-edit icon-sm me-2"></i>{{ __('Edit') }}
+                </button>
+              @endif
+              @if($canCreateFeat)
+                <button type="button" class="btn btn-primary" id="btnOpenAddFeatModal">
+                  <i class="icon-base ti tabler-plus icon-sm me-2"></i>{{ __('Add Feat') }}
+                </button>
               @endif
             </div>
           </div>
 
-          <!-- Attributes Grid (STR, DEX, CON, INT, WIS, CHA) + Combat Core -->
-          <div class="row g-2 text-center pt-2 border-top border-secondary border-opacity-20">
-            <div class="col-4 col-sm-2 col-md-1">
-              <div class="stat-pill-box">
-                <div class="text-muted text-uppercase small fw-bold" style="font-size: 0.65rem;">STR</div>
-                <div class="fw-bolder fs-5 text-heading">{{ $prof->str }}</div>
-                <div class="badge bg-label-primary small px-1 py-0">{{ $prof->getModStr('str') }}</div>
+          <div class="ft-stats">
+            @foreach(['str', 'dex', 'con', 'int', 'wis', 'cha'] as $ability)
+              <div class="ft-stat">
+                <small class="d-block">{{ strtoupper($ability) }}</small>
+                <span class="h5 d-block mb-1">{{ $prof->$ability }}</span>
+                <span class="badge bg-label-primary">{{ $prof->getModStr($ability) }}</span>
               </div>
+            @endforeach
+            <div class="ft-stat">
+              <small class="d-block">BAB</small>
+              <span class="h5 d-block mb-0 text-primary">{{ $dossier['calculated_bab'] }}</span>
             </div>
-            <div class="col-4 col-sm-2 col-md-1">
-              <div class="stat-pill-box">
-                <div class="text-muted text-uppercase small fw-bold" style="font-size: 0.65rem;">DEX</div>
-                <div class="fw-bolder fs-5 text-heading">{{ $prof->dex }}</div>
-                <div class="badge bg-label-primary small px-1 py-0">{{ $prof->getModStr('dex') }}</div>
-              </div>
+            <div class="ft-stat ft-stat-wide">
+              <small class="d-block">Fort / Ref / Will</small>
+              <span class="h5 d-block mb-0 text-success">{{ $dossier['calculated_fort'] }} / {{ $dossier['calculated_ref'] }} / {{ $dossier['calculated_will'] }}</span>
             </div>
-            <div class="col-4 col-sm-2 col-md-1">
-              <div class="stat-pill-box">
-                <div class="text-muted text-uppercase small fw-bold" style="font-size: 0.65rem;">CON</div>
-                <div class="fw-bolder fs-5 text-heading">{{ $prof->con }}</div>
-                <div class="badge bg-label-primary small px-1 py-0">{{ $prof->getModStr('con') }}</div>
-              </div>
-            </div>
-            <div class="col-4 col-sm-2 col-md-1">
-              <div class="stat-pill-box">
-                <div class="text-muted text-uppercase small fw-bold" style="font-size: 0.65rem;">INT</div>
-                <div class="fw-bolder fs-5 text-heading">{{ $prof->int }}</div>
-                <div class="badge bg-label-primary small px-1 py-0">{{ $prof->getModStr('int') }}</div>
-              </div>
-            </div>
-            <div class="col-4 col-sm-2 col-md-1">
-              <div class="stat-pill-box">
-                <div class="text-muted text-uppercase small fw-bold" style="font-size: 0.65rem;">WIS</div>
-                <div class="fw-bolder fs-5 text-heading">{{ $prof->wis }}</div>
-                <div class="badge bg-label-primary small px-1 py-0">{{ $prof->getModStr('wis') }}</div>
-              </div>
-            </div>
-            <div class="col-4 col-sm-2 col-md-1">
-              <div class="stat-pill-box">
-                <div class="text-muted text-uppercase small fw-bold" style="font-size: 0.65rem;">CHA</div>
-                <div class="fw-bolder fs-5 text-heading">{{ $prof->cha }}</div>
-                <div class="badge bg-label-primary small px-1 py-0">{{ $prof->getModStr('cha') }}</div>
-              </div>
-            </div>
-
-            <!-- Combat Stats: BAB, FORT, REF, WILL, HP -->
-            <div class="col-6 col-sm-4 col-md-2">
-              <div class="stat-pill-box border-primary border-opacity-35">
-                <div class="text-primary text-uppercase small fw-bold" style="font-size: 0.65rem;">BAB</div>
-                <div class="fw-bolder fs-5 text-primary font-monospace">{{ $dossier['calculated_bab'] }}</div>
-                <small class="text-muted" style="font-size: 0.7rem;">Base Attack</small>
-              </div>
-            </div>
-            <div class="col-6 col-sm-4 col-md-2">
-              <div class="stat-pill-box border-success border-opacity-35">
-                <div class="text-success text-uppercase small fw-bold" style="font-size: 0.65rem;">SAVES (F / R / W)</div>
-                <div class="fw-bolder fs-6 text-success font-monospace">
-                  {{ $dossier['calculated_fort'] }} / {{ $dossier['calculated_ref'] }} / {{ $dossier['calculated_will'] }}
-                </div>
-                <small class="text-muted" style="font-size: 0.7rem;">Fort &bull; Ref &bull; Will</small>
-              </div>
-            </div>
-            <div class="col-12 col-sm-4 col-md-2">
-              <div class="stat-pill-box border-danger border-opacity-35">
-                <div class="text-danger text-uppercase small fw-bold" style="font-size: 0.65rem;">HP / CAN ({{ $dossier['hit_die'] }})</div>
-                <div class="fw-bolder fs-5 text-danger font-monospace">{{ $prof->hp ?? 60 }} HP</div>
-                <small class="text-muted" style="font-size: 0.7rem;">Hit Die: {{ $dossier['hit_die'] }}</small>
-              </div>
+            <div class="ft-stat">
+              <small class="d-block">HP</small>
+              <span class="h5 d-block mb-1 text-danger">{{ $prof->hp ?? '—' }}</span>
+              <span class="badge bg-label-danger">{{ $dossier['hit_die'] }}</span>
             </div>
           </div>
         </div>
+        @unless($canCreateFeat)
+          <div class="card-footer border-top py-3">
+            <i class="icon-base ti tabler-eye icon-sm text-info me-1"></i>{{ __('You can view this character. Only its player and authorized members can change it.') }}
+          </div>
+        @endunless
       </div>
 
-      <!-- ====================================================
-           TRAITS MINI TABLE (GUILD RANK PROGRESSION: MEMBER, SENIOR, EXPERT)
-           ==================================================== -->
-      <div class="card mb-4 shadow-sm border border-warning border-opacity-25" id="cardGuildTraits">
-        <div class="card-header d-flex align-items-center justify-content-between p-3 border-bottom border-secondary border-opacity-20 flex-wrap gap-2">
-          <div class="d-flex align-items-center gap-2">
-            <span class="avatar avatar-sm bg-label-warning rounded-circle d-flex align-items-center justify-content-center">
-              <i class="icon-base ti tabler-sparkles fs-4"></i>
-            </span>
-            <div>
-              <h5 class="mb-0 fw-bold text-heading font-monospace">Karakter Traitleri (Lonca Rütbe Gelişimi)</h5>
-              <small class="text-body-secondary font-monospace">
-                {{ __('Special character traits unlocked according to guild hierarchy (Member • Senior • Expert)') }}
-              </small>
-            </div>
-          </div>
-          <span class="badge bg-label-warning font-monospace py-1 px-3">
-            {{ __($prof->rank ?? 'Member') }} &bull; {{ __('Rank Traits') }}
-          </span>
+      <!-- Rank traits: Member, Senior, Expert -->
+      <div class="card shadow-none border mb-4" id="cardGuildTraits">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">{{ __('Character Rank Traits') }}</h5>
         </div>
-
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0" id="traitsTable" style="font-size: 0.84rem;">
+          <table class="table ft-stack mb-0" id="traitsTable">
             <thead>
-              <tr class="font-monospace text-uppercase" style="font-size: 0.72rem;">
-                <th style="width: 190px;">{{ __('Slot / Rank') }}</th>
-                <th style="width: 110px;">{{ __('Status') }}</th>
+              <tr>
+                <th>{{ __('Slot / Rank') }}</th>
                 <th>{{ __('Trait Name') }}</th>
-                <th style="width: 120px;">{{ __('Category') }}</th>
-                <th>{{ __('Description / Bonus') }}</th>
-                <th style="width: 140px;" class="text-end">{{ __('Actions') }}</th>
+                <th class="d-none d-md-table-cell">{{ __('Category') }}</th>
+                <th class="d-none d-md-table-cell">{{ __('Status') }}</th>
+                @if($canEditTraits)
+                  <th class="text-end">{{ __('Actions') }}</th>
+                @endif
               </tr>
             </thead>
             <tbody>
-              @foreach(['uye', 'kidemli', 'uzman'] as $sKey)
+              @foreach([
+                'uye' => [__('Member Trait (Slot 1)'), 2],
+                'kidemli' => [__('Senior Trait (Slot 2)'), 6],
+                'uzman' => [__('Expert Trait (Slot 3)'), 11],
+              ] as $sKey => [$slotLabel, $requiredLevel])
                 @php
                   $sData = $traitsProgression[$sKey] ?? [];
                   $isUnlocked = $sData['is_unlocked'] ?? false;
-                  $tObj = $sData['trait'] ?? null;
-                  $tName = is_object($tObj) ? ($tObj->trait_name ?? '') : ($tObj['trait_name'] ?? '');
-                  $tCat = is_object($tObj) ? ($tObj->category ?? '') : ($tObj['category'] ?? '');
-                  $tDesc = is_object($tObj) ? ($tObj->description ?? '') : ($tObj['description'] ?? '');
-                  $tUrl = is_object($tObj) ? ($tObj->source_url ?? '') : ($tObj['source_url'] ?? '');
+                  $requiredRank = __($sData['required_rank'] ?? $sKey);
+                  $tName = data_get($sData, 'trait.trait_name') ?: '';
+                  $tCategory = data_get($sData, 'trait.category');
+                  $tDescription = data_get($sData, 'trait.description');
+                  $tUrl = data_get($sData, 'trait.source_url') ?: 'https://www.d20pfsrd.com/?s='.urlencode($tName);
                 @endphp
-                <tr class="{{ $isUnlocked ? '' : 'opacity-50 bg-light-subtle' }}">
+                <tr>
                   <td>
-                    <div class="fw-bold font-monospace text-heading">{{ $sData['slot_label'] ?? $sKey }}</div>
-                    <small class="text-body-secondary">{{ __('Requires:') }} <span class="badge bg-label-secondary py-0 px-1">{{ __($sData['required_rank'] ?? $sKey) }}</span></small>
+                    <span class="d-block text-heading fw-medium">{{ $slotLabel }}</span>
+                    <small>{{ __('Requires:') }} {{ $requiredRank }}, {{ __('Level') }} {{ $requiredLevel }}</small>
                   </td>
-                  <td>
-                    @if($isUnlocked)
-                      <span class="badge bg-label-success font-monospace py-1 px-2 d-inline-flex align-items-center gap-1">
-                        <i class="icon-base ti tabler-lock-open fs-6"></i> {{ __('Unlocked') }}
-                      </span>
-                    @else
-                      <span class="badge bg-label-secondary font-monospace py-1 px-2 d-inline-flex align-items-center gap-1">
-                        <i class="icon-base ti tabler-lock fs-6"></i> {{ __('Locked') }}
-                      </span>
-                    @endif
-                  </td>
-                  <td>
-                    @if(!empty($tName))
-                      <span class="fw-bold text-primary font-monospace">{{ $tName }}</span>
-                      @if(!empty($tUrl))
-                        <a href="{{ $tUrl }}" target="_blank" class="ms-1 text-muted small" title="{{ __('d20pfsrd source') }}"><i class="icon-base ti tabler-external-link"></i></a>
+                  <td class="ft-stack-wide">
+                    @if($tName !== '')
+                      <a href="{{ $tUrl }}" target="_blank" rel="noopener noreferrer" class="fw-medium" title="{{ __('d20pfsrd source') }}">{{ $tName }} <i class="icon-base ti tabler-external-link icon-xs"></i></a>
+                      @if($tDescription)
+                        <small class="ft-trait-desc" title="{{ $tDescription }}">{{ $tDescription }}</small>
                       @endif
                     @elseif($isUnlocked)
-                      <span class="text-body-secondary fst-italic">{{ __('No trait assigned yet') }}</span>
+                      {{ __('No trait assigned yet') }}
                     @else
-                      <span class="text-muted fst-italic">{{ __('Unlocks upon reaching :rank rank', ['rank' => __($sData['required_rank'])]) }}</span>
+                      <span class="text-body-secondary">{{ __('Unlocks upon reaching :rank rank', ['rank' => $requiredRank]) }}</span>
                     @endif
                   </td>
-                  <td>
-                    @if(!empty($tCat))
-                      <span class="badge bg-label-info font-monospace py-0 px-2">{{ $tCat }}</span>
-                    @else
-                      <span class="text-muted">—</span>
+                  <td class="d-none d-md-table-cell">
+                    @if($tCategory)
+                      <span class="badge bg-label-info">{{ $tCategory }}</span>
                     @endif
                   </td>
-                  <td>
-                    <div class="text-body-secondary small" style="max-width: 420px; white-space: normal; line-height: 1.4;">
-                      {{ !empty($tDesc) ? $tDesc : '—' }}
-                    </div>
+                  <td class="d-none d-md-table-cell">
+                    <span class="badge bg-label-{{ $isUnlocked ? 'success' : 'secondary' }}">
+                      <i class="icon-base ti {{ $isUnlocked ? 'tabler-lock-open' : 'tabler-lock' }} icon-xs me-1"></i>{{ $isUnlocked ? __('Unlocked') : __('Locked') }}
+                    </span>
                   </td>
-                  <td class="text-end">
-                    @if(!$isUnlocked)
-                      <span class="text-muted small font-monospace"><i class="icon-base ti tabler-lock fs-6 me-1"></i>Kilitli</span>
-                    @endif
-                  </td>
+                  @if($canEditTraits)
+                    <td class="text-end text-nowrap">
+                      @if($isUnlocked && $tName === '')
+                        <button type="button" class="btn btn-sm btn-primary btn-open-trait-modal"
+                                data-slot="{{ $sKey }}" data-slot-label="{{ $slotLabel }}" data-char="{{ $prof->character_name }}">
+                          <i class="icon-base ti tabler-plus icon-xs me-1"></i>{{ __('Select Trait') }}
+                        </button>
+                      @elseif($isUnlocked)
+                        <button type="button" class="btn btn-icon btn-text-secondary rounded-pill btn-open-trait-modal"
+                                data-slot="{{ $sKey }}" data-slot-label="{{ $slotLabel }}" data-char="{{ $prof->character_name }}"
+                                title="{{ __('Change Trait') }}" aria-label="{{ __('Change Trait') }}: {{ $tName }}">
+                          <i class="icon-base ti tabler-edit icon-22px"></i>
+                        </button>
+                        <button type="button" class="btn btn-icon btn-text-danger rounded-pill btn-clear-trait"
+                                data-slot="{{ $sKey }}" data-char="{{ $prof->character_name }}"
+                                title="{{ __('Remove Trait') }}" aria-label="{{ __('Remove Trait') }}: {{ $tName }}">
+                          <i class="icon-base ti tabler-trash icon-22px"></i>
+                        </button>
+                      @endif
+                    </td>
+                  @endif
                 </tr>
               @endforeach
             </tbody>
@@ -897,169 +500,163 @@
         </div>
       </div>
 
-      <!-- Progression Table Card with Sorting & Filters -->
-      <div class="card char-dossier-card mb-4">
-        <div class="char-dossier-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-          <div class="d-flex align-items-center gap-2">
-            <i class="icon-base ti tabler-file-text fs-3 text-primary"></i>
-            <h4 class="mb-0 fw-bold text-heading font-monospace" style="letter-spacing: 0.3px;">
-              {{ $prof->character_name }} &mdash; Feats & Class Progression
-            </h4>
+      <!-- Feat progression -->
+      <div class="card shadow-none border mb-4">
+        <div class="card-header border-bottom">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
+            <div>
+              <h5 class="card-title mb-0">{{ __('Feats and Class Progression') }}</h5>
+              <span>{{ __(':filled of :total slots filled', ['filled' => $filledCount, 'total' => $reachedSlots->count()]) }}</span>
+            </div>
+            @if($emptyCount && $canCreateFeat)
+              <button type="button" class="btn btn-label-primary" id="ftNextEmpty">
+                <i class="icon-base ti tabler-arrow-down icon-sm me-2"></i>{{ __('Go to next empty slot') }}
+              </button>
+            @endif
           </div>
-          
+          <div class="progress mb-4" aria-hidden="true">
+            <div class="progress-bar" style="width: {{ $reachedSlots->count() ? round($filledCount / $reachedSlots->count() * 100) : 0 }}%"></div>
+          </div>
+          <div class="nav nav-pills flex-row flex-wrap gap-1" role="group" aria-label="{{ __('Filter') }}">
+            <button type="button" class="nav-link w-auto me-0 active ft-chip" data-filter="all" aria-pressed="true">{{ __('All Levels') }}</button>
+            @foreach($featTypes as $type => $label)
+              @if($typeCounts->get($type))
+                <button type="button" class="nav-link w-auto me-0 ft-chip" data-filter="{{ $type }}" aria-pressed="false">{{ $label }} <span class="badge bg-label-{{ $typeColors[$type] }} ms-2">{{ $typeCounts[$type] }}</span></button>
+              @endif
+            @endforeach
+            @if($emptyCount)
+              <button type="button" class="nav-link w-auto me-0 ft-chip" data-filter="empty" aria-pressed="false">{{ __('Empty slot') }} <span class="badge bg-danger ms-2">{{ $emptyCount }}</span></button>
+            @endif
+          </div>
         </div>
 
-        <div class="table-responsive">
-          <table class="table table-progression" id="progressionTable">
-            <thead>
-              <tr>
-                <th style="width: 140px;">{{ __('FEAT SEVİYESİ') }}</th>
-                <th>FEAT ADI</th>
-                <th class="text-end" style="width: 120px;">EKLE</th>
-              </tr>
-            </thead>
-            <tbody id="progressionTableBody">
-              @foreach($dossier['progression'] as $lvl => $slot)
-                @php
-                  $hasAnyFeat = $slot['all_feats']->isNotEmpty();
-                  $hasClassFeat = $slot['class_feats']->isNotEmpty() || $slot['has_class_talent_slot'] || $slot['has_class_bonus_slot'];
-                  $isCurrentLevelOrPast = ($lvl <= $prof->level);
-                @endphp
-                <tr class="prog-row {{ $isCurrentLevelOrPast ? 'row-active-level' : 'row-future-level' }}" 
-                    data-level="{{ $lvl }}" 
-                    data-has-feats="{{ $hasAnyFeat ? '1' : '0' }}"
-                    data-has-class="{{ $hasClassFeat ? '1' : '0' }}">
-                  
-                  <!-- FEAT LEVEL Column (No emojis, clean level badges, Level 1 guidance) -->
-                  <td class="level-cell">
-                    <div class="d-flex flex-column align-items-center justify-content-center">
-                      <span class="badge lvl-badge font-monospace px-2 py-1">
-                        Lvl {{ $lvl }}
-                      </span>
-                      @if(($lvl === 1 && ($slot['is_racial_slot'] ?? false)) || ($lvl === 1 && str_contains(strtolower($prof->race ?? ''), 'human')))
-                        <div class="mt-1">
-                          <span class="badge bg-label-info fw-bold" style="font-size: 0.65rem; padding: 2px 6px;">+Human</span>
-                        </div>
+        <table class="table table-progression ft-stack" id="progressionTable">
+          <thead>
+            <tr>
+              <th>{{ __('FEAT SEVİYESİ') }}</th>
+              <th>{{ __('FEAT ADI') }}</th>
+              <th class="text-end">{{ $canCreateFeat ? __('EKLE') : '' }}</th>
+            </tr>
+          </thead>
+          <tbody id="progressionTableBody">
+            @php $foldedLevels = 0; @endphp
+            @foreach($dossier['progression'] as $lvl => $slot)
+              @php
+                $isReached = $lvl <= $prof->level;
+                $isCurrent = $lvl === (int) $prof->level;
+                // Later levels stay folded unless a feat is already planned there.
+                $isFolded = ! $isReached && $slot['all_feats']->isEmpty();
+                $foldedLevels += $isFolded ? 1 : 0;
+                // Slots first, then every feat that does not belong to a slot.
+                $entries = collect($slot['slots'])->concat(
+                  $slot['extra_feats']->map(fn ($feat) => ['feat' => $feat, 'type' => $feat->slot_type, 'name' => null])
+                );
+              @endphp
+              <tr class="prog-row {{ $isReached ? 'row-active-level' : 'row-future-level' }} {{ $isCurrent ? 'row-current-level' : '' }}" @if($isFolded) data-folded hidden @endif>
+                <td>
+                  <div class="d-flex align-items-center gap-3">
+                    <span class="avatar flex-shrink-0">
+                      <span class="avatar-initial rounded {{ $isCurrent ? 'bg-primary' : ($isReached ? 'bg-label-primary' : 'bg-label-secondary') }}"><span class="visually-hidden">{{ __('Level') }} </span>{{ $lvl }}</span>
+                    </span>
+                    <div class="ft-level-tags">
+                      @if($slot['is_racial_slot'])
+                        <span class="badge bg-label-info">+Human</span>
                       @endif
-                      @if(!empty($slot['has_class_bonus_slot']))
-                        <div class="mt-1">
-                          <span class="badge bg-label-warning fw-bold" style="font-size: 0.65rem; padding: 2px 6px;">+Bonus Feat</span>
-                        </div>
+                      @if($slot['has_class_bonus_slot'])
+                        <span class="badge bg-label-warning">+Bonus Feat</span>
+                      @endif
+                      @if($isCurrent)
+                        <small class="text-heading">{{ __('Current level') }}</small>
                       @endif
                     </div>
-                  </td>
+                  </div>
+                </td>
 
-                  <!-- FEAT ADI Column (Standard, Class Talents, Bonus Feats, Traits, Reserve) -->
-                  <td>
-                    @if(!empty($slot['slots']) || $slot['extra_feats']->isNotEmpty())
-                      <div class="d-flex flex-column gap-1">
-                        @foreach($slot['slots'] as $progressionSlot)
-                          <div class="feat-slot d-flex align-items-center justify-content-between gap-2 p-2 rounded border border-secondary border-opacity-25">
-                            <div class="min-w-0">
-                              <span class="badge {{ $progressionSlot['badge'] }} me-1">{{ $progressionSlot['name'] }}</span>
-                              @if($progressionSlot['feat'])
-                                @php($feat = $progressionSlot['feat'])
-                                <span class="fw-bold {{ in_array($feat->slot_type, ['class_talent', 'class_bonus']) || $feat->is_class_feat ? 'text-success' : 'text-heading' }}" style="font-size: 0.94rem;">{{ $feat->feat_name }}</span>
-                                @if($feat->slot_type === 'class_talent')
-                                  <span class="badge bg-label-success ms-1">Sınıf Yeteneği ({{ $feat->category ?: 'Talent' }})</span>
-                                @elseif($feat->slot_type === 'class_bonus')
-                                  <span class="badge bg-label-warning ms-1">Sınıf Bonusu</span>
-                                @elseif($feat->slot_type === 'racial_bonus')
-                                  <span class="badge bg-label-info ms-1">Irk Bonusu</span>
-                                @elseif($feat->slot_type === 'trait')
-                                  <span class="badge bg-label-secondary ms-1">Trait</span>
-                                @else
-                                  <span class="badge bg-label-primary ms-1">Normal Feat</span>
-                                @endif
-                                @if($feat->prerequisites)
-                                  <small class="text-body-secondary d-block mt-1">
-                                    {{ __("Prerequisite:") }} {{ $feat->prerequisites }}
-                                  </small>
-                                @endif
-                                @if($feat->notes)
-                                  <small class="text-body-secondary d-block fst-italic">{{ $feat->notes }}</small>
-                                @endif
-                              @else
-                                <span class="text-body-secondary fst-italic">Boş slot</span>
+                <td class="ft-stack-wide">
+                  <div class="ft-slots">
+                    @forelse($entries as $entry)
+                      @php
+                        $feat = $entry['feat'];
+                        $type = isset($featTypes[$entry['type']]) ? $entry['type'] : 'standard';
+                        $note = $feat ? $featNote($feat) : null;
+                      @endphp
+                      <div class="feat-slot" data-type="{{ $feat ? $type : ($isReached ? 'empty' : 'upcoming') }}" data-slot="{{ $entry['name'] }}">
+                        @if(!$feat && $isReached && $canCreateFeat)
+                          <!-- Type a feat and press Enter -->
+                          <form class="ft-quick" data-level="{{ $lvl }}" data-slot-type="{{ $entry['type'] }}" data-slot-name="{{ $entry['name'] }}">
+                            <span class="badge bg-label-{{ $typeColors[$type] }}">{{ $featTypes[$type] }}</span>
+                            <input type="text" class="form-control" name="feat_name" list="commonFeatsList" maxlength="255" required autocomplete="off"
+                                   placeholder="{{ __('Type or pick a feat...') }}" aria-label="{{ __('Level') }} {{ $lvl }}, {{ $featTypes[$type] }}: {{ __('Feat Name') }}">
+                            <button type="submit" class="btn btn-outline-primary">
+                              <i class="icon-base ti tabler-plus icon-xs me-1"></i>{{ __('Fill Slot') }}
+                            </button>
+                            <button type="button" class="btn btn-icon btn-text-secondary rounded-pill" title="{{ __('Add with details') }}" aria-label="{{ __('Add with details') }}" onclick='quickAddFeatToSlot({{ $lvl }}, @json($entry['type']), @json($entry['name']))'>
+                              <i class="icon-base ti tabler-adjustments-horizontal icon-sm"></i>
+                            </button>
+                          </form>
+                        @else
+                          <div class="ft-slot-main">
+                            <span class="badge bg-label-{{ $typeColors[$type] }} me-2">{{ $featTypes[$type] }}</span>
+                            @if($feat)
+                              <span class="text-heading fw-medium">{{ $feat->feat_name }}</span>
+                              @if($type === 'class_talent' && $feat->category)
+                                <small class="ms-1">{{ $feat->category }}</small>
                               @endif
-                            </div>
-                            @if($progressionSlot['feat'])
-                              <div class="d-flex align-items-center gap-1">
-                                @if($canUpdateFeat)
-                                <button type="button" class="btn btn-xs btn-icon btn-text-secondary btn-row-action" title="{{ __("Edit") }}" onclick="openEditFeatModal({{ $feat->id }}, '{{ addslashes($feat->feat_name) }}', {{ $feat->level }}, '{{ $feat->slot_type }}', '{{ addslashes($feat->category ?? '') }}', '{{ addslashes($feat->prerequisites ?? '') }}', '{{ addslashes($feat->notes ?? '') }}', {{ $feat->is_class_feat ? 1 : 0 }})">
-                                  <i class="icon-base ti tabler-edit {{ in_array($feat->slot_type, ['class_talent', 'class_bonus']) || $feat->is_class_feat ? 'text-success' : 'text-primary' }}"></i>
-                                </button>
-                                @endif
-                                @if($canDeleteFeat)
-                                <button type="button" class="btn btn-xs btn-icon btn-text-danger btn-row-action" title="Sil" onclick="deleteFeatConfirm({{ $feat->id }}, '{{ addslashes($feat->feat_name) }}')">
-                                  <i class="icon-base ti tabler-trash"></i>
-                                </button>
-                                @endif
-                              </div>
-                            @elseif($canCreateFeat)
-                              <button type="button" class="btn btn-xs btn-outline-primary flex-shrink-0" onclick='quickAddFeatToSlot({{ $lvl }}, @json($progressionSlot['type']), @json($progressionSlot['name']))'>
-                                <i class="icon-base ti tabler-plus me-1"></i> Doldur
-                              </button>
+                              @if($feat->prerequisites)
+                                <small class="d-block mt-1">{{ __('Prerequisite:') }} {{ $feat->prerequisites }}</small>
+                              @endif
+                              @if($note)
+                                <small class="d-block mt-1">{{ $note }}</small>
+                              @endif
+                            @else
+                              <span class="text-body-secondary">{{ $isReached ? __('Empty slot') : __('Not unlocked yet') }}</span>
                             @endif
                           </div>
-                        @endforeach
-
-                        @foreach($slot['extra_feats'] as $feat)
-                          <div class="feat-slot d-flex align-items-center justify-content-between gap-2 p-2 rounded border border-secondary border-opacity-25">
-                            <div>
-                              <span class="{{ $feat->slot_type === 'reserve' ? 'text-warning fst-italic' : 'fw-bold text-heading' }}" style="font-size: 0.88rem;">{{ $feat->feat_name }}</span>
-                              @if($feat->slot_type === 'reserve')
-                                <span class="badge bg-label-secondary ms-1">{{ __('Planned / Prerequisite') }}</span>
-                              @elseif($feat->slot_type === 'class_talent')
-                                <span class="badge bg-label-success ms-1">Sınıf Yeteneği ({{ $feat->category ?: 'Talent' }})</span>
-                              @elseif($feat->slot_type === 'class_bonus')
-                                <span class="badge bg-label-warning ms-1">Sınıf Bonusu</span>
-                              @elseif($feat->slot_type === 'racial_bonus')
-                                <span class="badge bg-label-info ms-1">Irk Bonusu</span>
-                              @elseif($feat->slot_type === 'trait')
-                                <span class="badge bg-label-secondary ms-1">Trait</span>
-                              @else
-                                <span class="badge bg-label-primary ms-1">Normal Feat</span>
-                              @endif
-                              @if($feat->notes)
-                                <small class="text-muted d-block" style="font-size: 0.73rem;">{{ $feat->notes }}</small>
-                              @endif
-                            </div>
-                            <div class="d-flex align-items-center gap-1">
+                          @if($feat && ($canUpdateFeat || $canDeleteFeat))
+                            <div class="ft-slot-actions">
                               @if($canUpdateFeat)
-                              <button type="button" class="btn btn-xs btn-icon btn-text-secondary btn-row-action" title="{{ __("Edit") }}" onclick="openEditFeatModal({{ $feat->id }}, '{{ addslashes($feat->feat_name) }}', {{ $feat->level }}, '{{ $feat->slot_type }}', '{{ addslashes($feat->category ?? '') }}', '{{ addslashes($feat->prerequisites ?? '') }}', '{{ addslashes($feat->notes ?? '') }}', {{ $feat->is_class_feat ? 1 : 0 }})">
-                                <i class="icon-base ti tabler-edit {{ $feat->slot_type === 'reserve' ? 'text-warning' : 'text-primary' }}"></i>
-                              </button>
+                                <button type="button" class="btn btn-sm btn-icon btn-text-secondary rounded-pill" title="{{ __('Edit') }}" aria-label="{{ __('Edit') }}: {{ $feat->feat_name }}" onclick="openEditFeatModal({{ $feat->id }}, {{ Js::from($feat->feat_name) }}, {{ $feat->level }}, {{ Js::from($feat->slot_type) }}, {{ Js::from($feat->category ?? '') }}, {{ Js::from($feat->prerequisites ?? '') }}, {{ Js::from($feat->notes ?? '') }})">
+                                  <i class="icon-base ti tabler-edit icon-sm"></i>
+                                </button>
                               @endif
                               @if($canDeleteFeat)
-                              <button type="button" class="btn btn-xs btn-icon btn-text-danger btn-row-action" title="Sil" onclick="deleteFeatConfirm({{ $feat->id }}, '{{ addslashes($feat->feat_name) }}')">
-                                <i class="icon-base ti tabler-trash"></i>
-                              </button>
+                                <button type="button" class="btn btn-sm btn-icon btn-text-danger rounded-pill" title="{{ __('Delete') }}" aria-label="{{ __('Delete') }}: {{ $feat->feat_name }}" onclick="deleteFeatConfirm({{ $feat->id }}, {{ Js::from($feat->feat_name) }})">
+                                  <i class="icon-base ti tabler-trash icon-sm"></i>
+                                </button>
                               @endif
                             </div>
-                          </div>
-                        @endforeach
+                          @endif
+                        @endif
                       </div>
-                    @else
-                      <span class="text-body-secondary opacity-40">&mdash;</span>
-                    @endif
-                  </td>
+                    @empty
+                      <span class="text-body-secondary py-2">{{ __('No feat slot at this level') }}</span>
+                    @endforelse
+                  </div>
+                </td>
 
-                  <!-- EKLE Column -->
-                  <td class="text-end">
-                    @if($canCreateFeat)
-                    <button type="button" class="btn btn-sm btn-outline-primary px-3" title="Feat Ekle (Seviye {{ $lvl }})" onclick="quickAddFeatToLevel({{ $lvl }})">
-                      <i class="icon-base ti tabler-plus me-1"></i> Ekle
+                <td class="text-end">
+                  @if($canCreateFeat)
+                    <button type="button" class="btn btn-icon btn-label-{{ $isReached ? 'primary' : 'secondary' }}" title="{{ __('Add Feat') }} ({{ __('Level') }} {{ $lvl }})" aria-label="{{ __('Add Feat') }} ({{ __('Level') }} {{ $lvl }})" onclick="quickAddFeatToLevel({{ $lvl }})">
+                      <i class="icon-base ti tabler-plus icon-sm"></i>
                     </button>
-                    @endif
-                  </td>
-                </tr>
-              @endforeach
-            </tbody>
-          </table>
-        </div>
+                  @endif
+                </td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+        @if($foldedLevels)
+          <div class="card-footer border-top text-center py-3">
+            <button type="button" class="btn btn-label-secondary" id="ftShowFuture" aria-expanded="false">
+              <span>{{ __('Show locked levels') }}</span> <span class="badge bg-secondary ms-2">{{ $foldedLevels }}</span>
+            </button>
+          </div>
+        @endif
       </div>
+    @else
+      <div class="card shadow-none border"><div class="card-body text-center py-6">{{ __('No characters found.') }}</div></div>
     @endif
+    </div>
   </div>
 
   <!-- ====================================================
@@ -1079,10 +676,10 @@
           <!-- Quick Filter in Master Table -->
           <div class="input-group input-group-merge input-group-sm" style="width: 240px;">
             <span class="input-group-text"><i class="icon-base ti tabler-search text-muted"></i></span>
-            <input type="text" class="form-control" id="masterTableSearchInput" placeholder="Tabloda ara..." onkeyup="filterMasterTable(this.value)" />
+            <input type="text" class="form-control" id="masterTableSearchInput" placeholder="{{ __('Search in table...') }}" onkeyup="filterMasterTable(this.value)" />
           </div>
 
-          <span class="badge bg-label-primary font-monospace">{{ count($masterTable) }} Kahraman</span>
+          <span class="badge bg-label-primary font-monospace">{{ count($masterTable) }} {{ __('heroes') }}</span>
         </div>
       </div>
 
@@ -1092,15 +689,15 @@
             <tr>
               <th class="th-sortable" onclick="sortMasterTableByColumn(0)">{{ __("Rank") }} <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
               <th class="th-sortable" onclick="sortMasterTableByColumn(1)">{{ __("Character Name") }} <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
-              <th class="th-sortable" onclick="sortMasterTableByColumn(2)">Oyuncu <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
-              <th class="th-sortable" onclick="sortMasterTableByColumn(3)">Irk <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
+              <th class="th-sortable" onclick="sortMasterTableByColumn(2)">{{ __("Player") }} <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
+              <th class="th-sortable" onclick="sortMasterTableByColumn(3)">{{ __("Race") }} <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
               <th class="th-sortable" onclick="sortMasterTableByColumn(4)">{{ __("Class & Archetype") }} <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
-              <th class="th-sortable" onclick="sortMasterTableByColumn(5)">Seviye <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
-              <th>1. Level</th>
-              <th>1. Level Class Bonus</th>
-              <th>1. Level Racial Bonus</th>
-              <th>2. Level Class Bonus / Ability</th>
-              <th>3. Level</th>
+              <th class="th-sortable" onclick="sortMasterTableByColumn(5)">{{ __("Level") }} <i class="icon-base ti tabler-arrows-sort small text-muted"></i></th>
+              <th>{{ __("Level") }} 1</th>
+              <th>{{ __("Level") }} 1, {{ __("Class Bonus") }}</th>
+              <th>{{ __("Level") }} 1, {{ __("Racial Bonus") }}</th>
+              <th>{{ __("Level") }} 2, {{ __("Class Bonus") }}</th>
+              <th>{{ __("Level") }} 3</th>
               <th class="text-end">{{ __("Actions") }}</th>
             </tr>
           </thead>
@@ -1109,7 +706,7 @@
               <tr class="master-row" style="cursor: pointer;" onclick="switchCharacter('{{ addslashes($row['character_name']) }}')">
                 <td>
                   <span class="badge {{ $row['rank'] === 'Uzman' ? 'bg-label-warning' : ($row['rank'] === 'Kıdemli' ? 'bg-label-primary' : 'bg-label-secondary') }}">
-                    {{ $row['rank'] }}
+                    {{ __($row['rank']) }}
                   </span>
                 </td>
                 <td class="fw-bold text-primary">{{ $row['character_name'] }}</td>
@@ -1127,7 +724,7 @@
                     <button type="button" class="btn btn-xs btn-outline-primary" onclick="switchCharacter('{{ addslashes($row['character_name']) }}');" title="{{ __("View") }}">
                       <i class="icon-base ti tabler-eye"></i>
                     </button>
-                    <button type="button" class="btn btn-xs btn-outline-danger btn-icon" title="Karakteri Sil" onclick="deleteCharacterConfirm('{{ addslashes($row['character_name']) }}')">
+                    <button type="button" class="btn btn-xs btn-outline-danger btn-icon" title="{{ __("Delete Character") }}" onclick="deleteCharacterConfirm('{{ addslashes($row['character_name']) }}')">
                       <i class="icon-base ti tabler-trash"></i>
                     </button>
                   </div>
@@ -1147,23 +744,23 @@
      ==================================================== -->
 <div class="modal fade" id="modalFeatAction" tabindex="-1" aria-labelledby="modalFeatActionTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border border-secondary border-opacity-50 shadow-lg">
-      <div class="modal-header border-bottom border-secondary border-opacity-25">
-        <h5 class="modal-title text-heading fw-bold" id="modalFeatActionTitle">
-          <i class="icon-base ti tabler-award me-1 text-primary"></i> <span id="featModalModeText">{{ __('Add Feat') }}</span>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="modalFeatActionTitle">
+          <span id="featModalModeText">{{ __('Add Feat') }}</span>
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
       </div>
       <form id="formFeatAction">
         <input type="hidden" id="editFeatId" value="" />
         <input type="hidden" id="featInputClassSlot" value="" />
-        <div class="modal-body p-3 p-md-4">
+        <div class="modal-body">
 
           <!-- Character Name -->
           <div class="mb-3">
-            <label class="form-label fw-semibold" for="featInputCharName">Karakter <span class="text-danger">*</span></label>
+            <label class="form-label fw-semibold" for="featInputCharName">{{ __('Character') }} <span class="text-danger">*</span></label>
             <select class="form-select" id="featInputCharName" required>
-              @foreach($characters as $character)
+              @foreach($characters->filter(fn ($character) => $canManageAll || (int) $character->user_id === (int) auth()->id()) as $character)
                 <option value="{{ $character->character_name }}" {{ $character->character_name === $selectedChar ? 'selected' : '' }}>{{ $character->character_name }}</option>
               @endforeach
             </select>
@@ -1173,17 +770,17 @@
           <div class="row g-2 mb-3">
             <div class="col-4">
               <label class="form-label fw-semibold" for="featInputLevel">{{ __('Feat Level') }} <span class="text-danger">*</span></label>
-              <select class="form-select font-monospace" id="featInputLevel" required>
+              <select class="form-select" id="featInputLevel" required>
                 @for($l = 1; $l <= 20; $l++)
-                  <option value="{{ $l }}">Seviye {{ $l }}</option>
+                  <option value="{{ $l }}">{{ __('Level') }} {{ $l }}</option>
                 @endfor
               </select>
             </div>
             <div class="col-8">
               <label class="form-label fw-semibold" for="featInputSlotType">{{ __('Slot / Rule Type') }} <span class="text-danger">*</span></label>
               <select class="form-select" id="featInputSlotType" required>
-                <option value="standard">{{ __('Standard Feat') }} (Normal Feat: 1, 3, 5..)</option>
-                <option value="racial_bonus">{{ __('Racial Bonus Feat') }} ({{ __('Human Bonus') }} vb.)</option>
+                <option value="standard">{{ __('Standard Feat') }} (1, 3, 5...)</option>
+                <option value="racial_bonus">{{ __('Racial Bonus Feat') }} ({{ __('Human Bonus') }})</option>
                 <option value="class_bonus">{{ __('Class Bonus Feat') }} (Fighter, Wizard, Monk, Warpriest)</option>
                 <option value="class_talent">{{ __('Class Feats & Talents') }} (Rogue Talent, Magus Arcana, Discovery, Hex)</option>
                 <option value="trait">Trait ({{ __('Character Trait - Additional Traits') }})</option>
@@ -1192,19 +789,15 @@
             </div>
           </div>
 
-          <!-- Level 1 Special Slot Selector (Normal Feat + {{ __('Human Bonus') }} + Fighter/{{ __('Class Bonus') }}) -->
-          <div id="modalLevel1Helper" class="mb-3 p-2 rounded bg-body-tertiary border border-primary border-opacity-35" style="display: none;">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-              <span class="text-primary small fw-bold text-uppercase" style="font-size: 0.75rem;">{{ __('Level 1 Slot Type:') }}</span>
-              <span class="text-body-secondary small" style="font-size: 0.72rem;">Normal Feat + {{ __('Human Bonus') }} + {{ __('Class Bonus') }}</span>
-            </div>
+          <div id="modalLevel1Helper" class="alert alert-primary py-2 mb-3" style="display: none;">
+            {{ __('Level 1 can hold a standard feat, a Human bonus and a class bonus.') }}
           </div>
 
           <!-- Feat Name -->
           <div class="mb-3">
             <label class="form-label fw-semibold" for="featInputName">{{ __('Feat Name') }} <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="featInputName" placeholder="{{ __("e.g., Power Attack, Weapon Focus (Rapier)...") }}" list="commonFeatsList" maxlength="255" required />
-            <small class="form-text text-body-secondary">Katalog önerileri isteğe bağlıdır; özel feat adını doğrudan yazabilirsiniz.</small>
+            <small class="form-text text-body-secondary">{{ __('Catalog suggestions are optional; you can type a custom feat name directly.') }}</small>
             <datalist id="commonFeatsList">
               @foreach($library as $lf)
                 <option value="{{ $lf['name'] }}">{{ $lf['category'] }} &bull; {{ $lf['preq'] }}</option>
@@ -1214,10 +807,10 @@
 
           <!-- Category -->
           <div class="mb-3">
-            <label class="form-label fw-semibold" for="featInputCategory">Kategori</label>
+            <label class="form-label fw-semibold" for="featInputCategory">{{ __('Category') }}</label>
             <select class="form-select" id="featInputCategory">
               <option value="Combat">Combat</option>
-              <option value="General">General (Genel)</option>
+              <option value="General">{{ __('General') }}</option>
               <option value="Magic">Magic</option>
               <option value="Metamagic">Metamagic</option>
               <option value="Rogue Talent">Rogue Talent</option>
@@ -1244,8 +837,8 @@
           </div>
         </div>
 
-        <div class="modal-footer border-top border-secondary border-opacity-25">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
           <button type="submit" class="btn btn-primary fw-bold" id="btnSaveFeatSubmit">
             <i class="icon-base ti tabler-check me-1"></i> {{ __('Save') }}
           </button>
@@ -1258,30 +851,30 @@
 <!-- ====================================================
      6. MODAL: EDIT CHARACTER STATS
      ==================================================== -->
-<div class="modal fade" id="modalEditStats" tabindex="-1" aria-labelledby="modalEditStatsTitle" aria-hidden="true">
+<div class="modal fade" id="modalEditStats" tabindex="-1" aria-labelledby="modalEditStatsTitle" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
   <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content border border-secondary border-opacity-50 shadow-lg">
-      <div class="modal-header border-bottom border-secondary border-opacity-25">
+    <div class="modal-content">
+      <div class="modal-header">
         <h5 class="modal-title text-heading fw-bold" id="modalEditStatsTitle">
-          <i class="icon-base ti tabler-user-cog me-1 text-primary"></i> {{ __('Edit Character Stats') }}
+          <i class="icon-base ti tabler-user-cog me-1 text-primary"></i> {{ __('Character Edit Window') }}
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
       </div>
       <form id="formEditStats" onsubmit="return false;">
-        <div class="modal-body p-3 p-md-4">
+        <div class="modal-body">
           @if($dossier && $dossier['profile'])
             <input type="hidden" id="statsCharName" value="{{ $dossier['profile']->character_name }}" />
 
             <!-- Row 1: Race, Class, Archetype, Level, Rank -->
             <div class="row g-3 mb-3">
               <div class="col-md-3">
-                <label class="form-label fw-semibold" for="statsRace">Irk</label>
+                <label class="form-label fw-semibold" for="statsRace">{{ __("Race") }}</label>
                 <select class="form-select" id="statsRace" required>
                   @if(!$races->contains('name', $dossier['profile']->race))
-                    <option value="{{ $dossier['profile']->race }}" selected>{{ $dossier['profile']->race }} (mevcut)</option>
+                    <option value="{{ $dossier['profile']->race }}" selected>{{ $dossier['profile']->race }} ({{ __('current') }})</option>
                   @endif
                   @foreach($races as $race)
-                    <option value="{{ $race['name'] }}" {{ $race['name'] === $dossier['profile']->race ? 'selected' : '' }}>{{ $race['name'] }} ({{ $race['race_points'] }} RP)</option>
+                    <option value="{{ $race['name'] }}" {{ $race['name'] === $dossier['profile']->race ? 'selected' : '' }}>{{ $race['name'] }}</option>
                   @endforeach
                 </select>
               </div>
@@ -1289,7 +882,7 @@
                 <label class="form-label fw-semibold" for="statsClass">{{ __("Class") }}</label>
                 <select class="form-select" id="statsClass" required>
                   @if(!$classes->contains('name', $dossier['profile']->class_name))
-                    <option value="{{ $dossier['profile']->class_name }}" selected>{{ $dossier['profile']->class_name }} (mevcut)</option>
+                    <option value="{{ $dossier['profile']->class_name }}" selected>{{ $dossier['profile']->class_name }} ({{ __('current') }})</option>
                   @endif
                   @foreach($classes as $class)
                     <option value="{{ $class['name'] }}" {{ $class['name'] === $dossier['profile']->class_name ? 'selected' : '' }}>{{ $class['name'] }}</option>
@@ -1297,17 +890,17 @@
                 </select>
               </div>
               <div class="col-md-3">
-                <label class="form-label fw-semibold" for="statsArchetype">Archetype</label>
+                <label class="form-label fw-semibold" for="statsArchetype">{{ __("Archetype") }}</label>
                 <input type="text" class="form-control" id="statsArchetype" value="{{ $dossier['profile']->archetype }}" />
               </div>
               <div class="col-md-3">
-                <label class="form-label fw-semibold" for="statsLevel">Seviye (1-20)</label>
+                <label class="form-label fw-semibold" for="statsLevel">{{ __("Level") }} (1-20)</label>
                 <input type="number" class="form-control" id="statsLevel" min="1" max="20" value="{{ $dossier['profile']->level }}" required />
               </div>
             </div>
 
             <!-- Row 2: Ability Scores -->
-            <h6 class="text-primary fw-bold mb-2 border-bottom border-secondary border-opacity-25 pb-1">Temel Nitelikler (Ability Scores)</h6>
+            <h6 class="text-primary fw-bold mb-2 border-bottom border-secondary border-opacity-25 pb-1">{{ __('Ability Scores') }}</h6>
             <div class="row g-2 mb-3">
               <div class="col-4 col-md-2">
                 <label class="form-label small fw-semibold" for="statsStr">STR</label>
@@ -1342,17 +935,17 @@
                 <input type="number" class="form-control font-monospace" id="statsHp" min="1" max="1000" value="{{ $dossier['profile']->hp ?? 60 }}" />
               </div>
               <div class="col-md-6">
-                <label class="form-label fw-semibold" for="statsNotes">Karakter Notu</label>
+                <label class="form-label fw-semibold" for="statsNotes">{{ __("Character Notes") }}</label>
                 <input type="text" class="form-control" id="statsNotes" value="{{ $dossier['profile']->notes }}" />
               </div>
             </div>
           @endif
         </div>
 
-        <div class="modal-footer border-top border-secondary border-opacity-25">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
           <button type="button" class="btn btn-primary fw-bold" id="btnSaveStatsSubmit">
-            <i class="icon-base ti tabler-check me-1"></i> Nitelikleri Kaydet
+            <i class="icon-base ti tabler-check me-1"></i> {{ __('Save') }}
           </button>
         </div>
       </form>
@@ -1365,63 +958,42 @@
      ==================================================== -->
 <div class="modal fade" id="modalTraitCatalog" tabindex="-1" aria-labelledby="modalTraitCatalogTitle" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0 shadow-lg">
-      <div class="modal-header d-flex align-items-center justify-content-between p-3">
-        <div class="d-flex align-items-center gap-2">
-          <span class="avatar avatar-sm rounded-circle d-flex align-items-center justify-content-center" style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4);">
-            <i class="icon-base ti tabler-sparkles fs-4" style="color: #f59e0b;"></i>
-          </span>
-          <div>
-            <h5 class="modal-title mb-0" id="modalTraitCatalogTitle">
-              {{ __('Search from Pathfinder Trait Catalog (1,346 Traits)') }}
-            </h5>
-            <div class="d-flex align-items-center gap-2 mt-1" id="traitModalSlotInfo">
-              <span class="small" style="color: #8b949e;">Hedef Yuva:</span>
-              <span class="badge font-monospace px-2 py-0" id="traitModalSlotBadge" style="background: #f59e0b; color: #000; font-weight: 700; font-size: 0.72rem;">{{ __("Member Trait") }}</span>
-            </div>
-          </div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-1" id="modalTraitCatalogTitle">{{ __('Search from Pathfinder Trait Catalog (1,346 Traits)') }}</h5>
+          <span>{{ __('Target Slot:') }} <span class="badge bg-label-primary" id="traitModalSlotBadge">{{ __('Member Trait') }}</span></span>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
       </div>
 
-      <div class="modal-body p-3 p-md-4">
-        <!-- Live Search Input -->
-        <div class="input-group input-group-merge mb-3 shadow-sm trait-search-wrapper">
-          <span class="input-group-text trait-search-addon"><i class="icon-base ti tabler-search"></i></span>
-          <input type="text" class="form-control font-monospace"
-                 id="traitCatalogSearchInput"
-                 placeholder="{{ __("Search by trait name, category or description (e.g. Reactionary, Anatomist, Magical Lineage...)") }}"
-                 autocomplete="off" />
-          <button type="button" class="btn trait-search-btn" id="btnTriggerTraitSearch">
-            <i class="icon-base ti tabler-search me-1"></i> Ara
-          </button>
+      <div class="modal-body">
+        <div class="d-flex gap-2 mb-3">
+          <div class="input-group input-group-merge">
+            <span class="input-group-text"><i class="icon-base ti tabler-search icon-sm"></i></span>
+            <input type="text" class="form-control" id="traitCatalogSearchInput"
+                   placeholder="{{ __("Search by trait name, category or description (e.g. Reactionary, Anatomist, Magical Lineage...)") }}" autocomplete="off" />
+          </div>
+          <button type="button" class="btn btn-primary" id="btnTriggerTraitSearch">{{ __('Search') }}</button>
         </div>
 
-        <!-- Category Filter Pills -->
-        <div class="d-flex align-items-center gap-1 flex-wrap mb-3" id="traitCategoryPills">
-          <button type="button" class="btn btn-xs btn-trait-cat-filter active" data-cat="all">Hepsi</button>
-          <button type="button" class="btn btn-xs btn-trait-cat-filter" data-cat="Combat">Combat</button>
-          <button type="button" class="btn btn-xs btn-trait-cat-filter" data-cat="Magic">Magic</button>
-          <button type="button" class="btn btn-xs btn-trait-cat-filter" data-cat="Faith">Faith</button>
-          <button type="button" class="btn btn-xs btn-trait-cat-filter" data-cat="Social">Social</button>
-          <button type="button" class="btn btn-xs btn-trait-cat-filter" data-cat="Regional">Regional</button>
-          <button type="button" class="btn btn-xs btn-trait-cat-filter" data-cat="Race">Race</button>
-          <button type="button" class="btn btn-xs btn-trait-cat-filter" data-cat="Equipment">Equipment</button>
+        <div class="nav nav-pills flex-row flex-wrap gap-1 mb-4" id="traitCategoryPills">
+          <button type="button" class="nav-link w-auto me-0 btn-trait-cat-filter active" data-cat="all">{{ __('All') }}</button>
+          @foreach(['Combat', 'Magic', 'Faith', 'Social', 'Regional', 'Race', 'Equipment'] as $traitCategory)
+            <button type="button" class="nav-link w-auto me-0 btn-trait-cat-filter" data-cat="{{ $traitCategory }}">{{ $traitCategory }}</button>
+          @endforeach
         </div>
 
-        <!-- Search Results List -->
-        <div class="pf-scroll" style="max-height: 520px; overflow-y: auto; padding-right: 4px;" id="traitSearchResultsContainer">
-          <div class="text-center py-4 font-monospace" style="color: #8b949e;">
-            <span class="spinner-border spinner-border-sm me-2" style="color: #f59e0b;"></span>{{ __('Loading catalog...') }}
+        <div id="traitSearchResultsContainer">
+          <div class="text-center py-4">
+            <span class="spinner-border spinner-border-sm text-primary me-2"></span>{{ __('Loading catalog...') }}
           </div>
         </div>
       </div>
 
-      <div class="modal-footer d-flex align-items-center justify-content-between p-3">
-        <span class="trait-footer-note font-monospace">
-          {{ __('* Traits are subject to Pathfinder 1E d20pfsrd rules.') }}
-        </span>
-        <button type="button" class="btn btn-sm trait-btn-close" data-bs-dismiss="modal">{{ __('Kapat') }}</button>
+      <div class="modal-footer justify-content-between">
+        <small>{{ __('* Traits are subject to Pathfinder 1E d20pfsrd rules.') }}</small>
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">{{ __('Close') }}</button>
       </div>
     </div>
   </div>
@@ -1438,6 +1010,15 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+  const i18n = {{ Js::from([
+    'addFeat' => __('Add Feat'),
+    'level' => __('Level'),
+    'types' => [
+      'standard' => __('Standard Feat'),
+      'racial_bonus' => __('Racial Bonus'),
+      'class_bonus' => __('Class Bonus'),
+    ],
+  ]) }};
 
   const createCharacterForm = document.getElementById('formCreateFeatCharacter');
   if (createCharacterForm) {
@@ -1454,12 +1035,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const data = await response.json();
         if (!response.ok || !data.success) {
           const errors = data.errors ? Object.values(data.errors).flat().join('\n') : '';
-          Swal.fire({ icon: 'error', title: '{{ __("Error") }}', text: errors || data.message });
+          Swal.fire({ icon: 'error', title: {{ Js::from(__("Error")) }}, text: errors || data.message });
           return;
         }
         switchCharacter(data.character.character_name);
       } catch (error) {
-        Swal.fire({ icon: 'error', title: '{{ __("Error") }}', text: '{{ __("Could not reach the server.") }}' });
+        Swal.fire({ icon: 'error', title: {{ Js::from(__("Error")) }}, text: {{ Js::from(__("Could not reach the server.")) }} });
       } finally {
         submit.disabled = false;
       }
@@ -1499,48 +1080,125 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   };
 
-  // Filter Level Progression in Dossier Table
-  // Filter Level Progression in Dossier Table
-  window.filterProgression = function(type, pillEl) {
-    document.querySelectorAll('.prog-filter-pill').forEach(p => p.classList.remove('active'));
-    pillEl.classList.add('active');
+  /* ---------- Character list ---------- */
+  const characterLinks = Array.from(document.querySelectorAll('.ft-char'));
+  const characterSearch = document.getElementById('ftCharacterSearch');
+  const onlyOpen = document.getElementById('ftOnlyOpen');
 
-    const rows = document.querySelectorAll('.prog-row');
-    rows.forEach(row => {
-      const hasFeats = row.dataset.hasFeats === '1';
-      const isActiveLvl = row.classList.contains('row-active-level');
+  function filterCharacters() {
+    const term = characterSearch.value.trim().toLocaleLowerCase(document.documentElement.lang || 'tr');
+    characterLinks.forEach(link => {
+      link.hidden = !link.dataset.search.includes(term) || (onlyOpen.checked && link.dataset.open === '0');
+    });
+    document.querySelectorAll('.ft-side-group').forEach(group => {
+      group.hidden = !group.querySelector('.ft-char:not([hidden])');
+    });
+    document.getElementById('ftCharacterNone').hidden = characterLinks.some(link => !link.hidden);
+    sessionStorage.setItem('ftCharacterFilter', JSON.stringify([characterSearch.value, onlyOpen.checked]));
+  }
 
-      if (type === 'all') {
-        row.style.display = '';
-      } else if (type === 'populated') {
-        row.style.display = hasFeats ? '' : 'none';
-      } else if (type === 'current') {
-        row.style.display = isActiveLvl ? '' : 'none';
+  // The list keeps its filter while moving between characters
+  try {
+    const [term, open] = JSON.parse(sessionStorage.getItem('ftCharacterFilter')) || ['', false];
+    characterSearch.value = term;
+    onlyOpen.checked = open;
+  } catch (e) {}
+  filterCharacters();
+  characterSearch.addEventListener('input', filterCharacters);
+  onlyOpen.addEventListener('change', filterCharacters);
+  characterSearch.addEventListener('keydown', event => {
+    if (event.key === 'Enter') characterLinks.find(link => !link.hidden)?.click();
+  });
+  const currentLink = document.querySelector('.ft-char[aria-current]');
+  const characterList = document.getElementById('ftCharacterList');
+  if (currentLink) {
+    characterList.scrollTop += currentLink.getBoundingClientRect().top - characterList.getBoundingClientRect().top - characterList.clientHeight / 2;
+  }
+
+  /* ---------- Fill slots in place ---------- */
+  const feedback = JSON.parse(sessionStorage.getItem('ftAfterSave') || 'null');
+  sessionStorage.removeItem('ftAfterSave');
+  const featLibrary = new Map({{ Js::from(collect($library)->map(fn ($feat) => [mb_strtolower($feat['name']), $feat])->values()) }});
+
+  function goToNextEmpty(level = 0) {
+    const forms = Array.from(document.querySelectorAll('.ft-quick')).filter(form => !form.closest('[hidden]'));
+    const next = forms.find(form => Number(form.dataset.level) >= level) || forms[0];
+    if (!next) return;
+    next.scrollIntoView({ block: 'center' });
+    next.elements.feat_name.focus({ preventScroll: true });
+  }
+
+  document.getElementById('ftNextEmpty')?.addEventListener('click', () => goToNextEmpty());
+
+  document.querySelectorAll('.ft-quick').forEach(form => {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const featName = form.elements.feat_name.value.trim();
+      if (!featName) return;
+      const known = featLibrary.get(featName.toLowerCase());
+      const submit = form.querySelector('[type="submit"]');
+      submit.disabled = true;
+      try {
+        const response = await fetch('{{ route('valiant-shade.pages-featntrait.store') }}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+          body: JSON.stringify({
+            character_name: @json($selectedChar),
+            level: Number(form.dataset.level),
+            slot_type: form.dataset.slotType,
+            class_feat_name: form.dataset.slotName,
+            feat_name: featName,
+            category: (known?.category || '').slice(0, 100) || null,
+            prerequisites: (known?.preq || '').slice(0, 255) || null
+          })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          throw new Error(data.errors ? Object.values(data.errors).flat().join('\n') : data.message);
+        }
+        sessionStorage.setItem('ftAfterSave', JSON.stringify({ message: data.message, level: Number(form.dataset.level) }));
+        location.reload();
+      } catch (error) {
+        submit.disabled = false;
+        Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: error.message || {{ Js::from(__('An error occurred during save.')) }} });
       }
     });
-  };
+  });
 
-  // Toggle Level Progression Sort Order (1->20 vs 20->1)
-  let levelAsc = true;
-  window.toggleProgressionSort = function() {
-    levelAsc = !levelAsc;
-    const label = document.getElementById('sortDirectionLabel');
-    if (label) {
-      label.textContent = levelAsc ? '1 → 20' : '20 → 1';
-    }
+  // After a save, continue with the next empty slot
+  if (feedback) {
+    history.scrollRestoration = 'manual';
+    goToNextEmpty(feedback.level);
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: feedback.message, timer: 2000, showConfirmButton: false, returnFocus: false });
+  }
 
-    const tbody = document.getElementById('progressionTableBody');
-    if (!tbody) return;
+  const showFuture = document.getElementById('ftShowFuture');
+  showFuture?.addEventListener('click', () => {
+    const open = showFuture.getAttribute('aria-expanded') !== 'true';
+    showFuture.setAttribute('aria-expanded', String(open));
+    showFuture.firstElementChild.textContent = open ? {{ Js::from(__('Hide locked levels')) }} : {{ Js::from(__('Show locked levels')) }};
+    document.querySelector('.ft-chip[data-filter="all"]').click();
+  });
 
-    const rows = Array.from(tbody.querySelectorAll('.prog-row'));
-    rows.sort((a, b) => {
-      const lvlA = parseInt(a.dataset.level);
-      const lvlB = parseInt(b.dataset.level);
-      return levelAsc ? (lvlA - lvlB) : (lvlB - lvlA);
+  // Filter the progression by feat type or empty slots
+  const progressionFilters = document.querySelectorAll('.ft-chip');
+  progressionFilters.forEach(chip => {
+    chip.addEventListener('click', function () {
+      const filter = this.dataset.filter;
+      const futureOpen = showFuture?.getAttribute('aria-expanded') === 'true';
+      progressionFilters.forEach(other => {
+        other.classList.toggle('active', other === this);
+        other.setAttribute('aria-pressed', String(other === this));
+      });
+      document.querySelectorAll('.prog-row').forEach(row => {
+        const slots = Array.from(row.querySelectorAll('.feat-slot'));
+        slots.forEach(slot => { slot.hidden = filter !== 'all' && slot.dataset.type !== filter; });
+        row.hidden = filter === 'all'
+          ? 'folded' in row.dataset && !futureOpen
+          : slots.every(slot => slot.hidden);
+      });
     });
-
-    rows.forEach(r => tbody.appendChild(r));
-  };
+  });
 
   // Live Filter for Master Table
   window.filterMasterTable = function(query) {
@@ -1587,12 +1245,12 @@ document.addEventListener('DOMContentLoaded', function () {
   // Delete Character Confirm
   window.deleteCharacterConfirm = function(charName) {
     Swal.fire({
-      title: 'Karakteri Sil?',
-      text: `"${charName}" {{ __("and all registered feats for this character will be permanently deleted!") }}`,
+      title: {{ Js::from(__('Delete this character?')) }},
+      text: `"${charName}" ` + {{ Js::from(__('and all registered feats for this character will be permanently deleted!')) }},
       icon: 'warning',
       showCancelButton: true,
-      confirmButtonText: 'Evet, Karakteri Sil',
-      cancelButtonText: '{{ __('Cancel') }}',
+      confirmButtonText: {{ Js::from(__('Yes, Delete')) }},
+      cancelButtonText: {{ Js::from(__('Cancel')) }},
       customClass: {
         confirmButton: 'btn btn-danger me-2',
         cancelButton: 'btn btn-label-secondary'
@@ -1614,7 +1272,7 @@ document.addEventListener('DOMContentLoaded', function () {
           if (data.success) {
             Swal.fire({
               icon: 'success',
-              title: 'Silindi!',
+              title: {{ Js::from(__('Deleted!')) }},
               text: data.message,
               timer: 1400,
               showConfirmButton: false
@@ -1626,11 +1284,11 @@ document.addEventListener('DOMContentLoaded', function () {
               }
             });
           } else {
-            Swal.fire({ icon: 'error', title: 'Hata', text: data.message });
+            Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: data.message });
           }
         })
         .catch(() => {
-          Swal.fire({ icon: 'error', title: '{{ __('Error') }}', text: '{{ __('A network error occurred.') }}' });
+          Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: {{ Js::from(__('A network error occurred.')) }} });
         });
       }
     });
@@ -1642,7 +1300,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const featForm = document.getElementById('formFeatAction');
 
   const statsModalEl = document.getElementById('modalEditStats');
-  const statsModal = statsModalEl ? new bootstrap.Modal(statsModalEl) : null;
+  const statsModal = statsModalEl ? new bootstrap.Modal(statsModalEl, { backdrop: 'static', keyboard: false }) : null;
 
   function updateLevel1Helper(lvl) {
     const helper = document.getElementById('modalLevel1Helper');
@@ -1651,10 +1309,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  window.setModalSlotType = function(slot) {
-    const slotEl = document.getElementById('featInputSlotType');
-    if (slotEl) slotEl.value = slot;
-  };
+  function setModalSlotType(slot) {
+    document.getElementById('featInputSlotType').value = slot;
+  }
 
   const featInputLevelEl = document.getElementById('featInputLevel');
   if (featInputLevelEl) {
@@ -1672,11 +1329,11 @@ document.addEventListener('DOMContentLoaded', function () {
       document.getElementById('editFeatId').value = '';
       document.getElementById('featInputCharName').disabled = false;
       document.getElementById('featInputClassSlot').value = '';
-      document.getElementById('featModalModeText').textContent = "{{ __('Add Feat') }}";
+      document.getElementById('featModalModeText').textContent = {{ Js::from(__('Add Feat')) }};
       document.getElementById('featInputName').value = '';
       document.getElementById('featInputPreq').value = '';
       document.getElementById('featInputNotes').value = '';
-      document.getElementById('featInputSlotType').value = 'standard';
+      setModalSlotType('standard');
       document.getElementById('featInputCategory').value = 'Combat';
       updateLevel1Helper(document.getElementById('featInputLevel').value);
       featModal.show();
@@ -1690,33 +1347,33 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('editFeatId').value = '';
     document.getElementById('featInputCharName').disabled = false;
     document.getElementById('featInputClassSlot').value = '';
-    document.getElementById('featModalModeText').textContent = `{{ __("Add Feat for Level") }} ${level}`;
+    document.getElementById('featModalModeText').textContent = `${i18n.addFeat} (${i18n.level} ${level})`;
     document.getElementById('featInputLevel').value = level;
     document.getElementById('featInputName').value = '';
     document.getElementById('featInputPreq').value = '';
     document.getElementById('featInputNotes').value = '';
-    document.getElementById('featInputSlotType').value = 'standard';
+    setModalSlotType('standard');
     updateLevel1Helper(level);
     featModal.show();
   };
 
   window.quickAddFeatToSlot = function(level, slotType, slotName) {
     quickAddFeatToLevel(level);
-    document.getElementById('featInputSlotType').value = slotType;
+    setModalSlotType(slotType);
     document.getElementById('featInputClassSlot').value = slotName;
-    document.getElementById('featModalModeText').textContent = `${slotName} — {{ __('Add Feat') }}`;
+    document.getElementById('featModalModeText').textContent = `${i18n.addFeat} (${i18n.level} ${level}, ${i18n.types[slotType] || slotType})`;
   };
 
   // Open Edit Feat Modal
-  window.openEditFeatModal = function(id, name, level, slotType, category, preq, notes, isClassFeat) {
+  window.openEditFeatModal = function(id, name, level, slotType, category, preq, notes) {
     featForm.reset();
     document.getElementById('featInputCharName').value = @json($selectedChar);
     document.getElementById('editFeatId').value = id;
     document.getElementById('featInputCharName').disabled = true;
     document.getElementById('featInputClassSlot').value = '';
-    document.getElementById('featModalModeText').textContent = "{{ __('Edit Feat') }}";
+    document.getElementById('featModalModeText').textContent = {{ Js::from(__('Edit Feat')) }};
     document.getElementById('featInputLevel').value = level;
-    document.getElementById('featInputSlotType').value = slotType;
+    setModalSlotType(slotType);
     document.getElementById('featInputName').value = name;
     document.getElementById('featInputCategory').value = category || 'General';
     document.getElementById('featInputPreq').value = preq || '';
@@ -1740,12 +1397,12 @@ document.addEventListener('DOMContentLoaded', function () {
       const notes = document.getElementById('featInputNotes').value.trim();
 
       if (!charName.trim()) {
-        Swal.fire({ icon: 'warning', title: '{{ __('Warning') }}', text: 'Lütfen karakter adını girin.' });
+        Swal.fire({ icon: 'warning', title: {{ Js::from(__('Warning')) }}, text: {{ Js::from(__('Please enter a character name.')) }} });
         return;
       }
 
       if (!featName) {
-        Swal.fire({ icon: 'warning', title: '{{ __('Warning') }}', text: '{{ __('Please enter a Feat name.') }}' });
+        Swal.fire({ icon: 'warning', title: {{ Js::from(__('Warning')) }}, text: {{ Js::from(__('Please enter a Feat name.')) }} });
         return;
       }
 
@@ -1784,19 +1441,19 @@ document.addEventListener('DOMContentLoaded', function () {
           featModal.hide();
           Swal.fire({
             icon: 'success',
-            title: '{{ __('Success!') }}',
+            title: {{ Js::from(__('Success!')) }},
             text: data.message,
             timer: 1200,
             showConfirmButton: false
           }).then(() => switchCharacter(data.feat.character_name));
         } else {
           const validationMessage = data.errors ? Object.values(data.errors).flat().join('\n') : '';
-          Swal.fire({ icon: 'error', title: '{{ __('Error') }}', text: validationMessage || data.message || '{{ __('An error occurred during save.') }}' });
+          Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: validationMessage || data.message || {{ Js::from(__('An error occurred during save.')) }} });
         }
       })
       .catch(err => {
         btnSaveFeat.disabled = false;
-        Swal.fire({ icon: 'error', title: '{{ __('Connection Error') }}', text: '{{ __('Could not reach the server.') }}' });
+        Swal.fire({ icon: 'error', title: {{ Js::from(__('Connection Error')) }}, text: {{ Js::from(__('Could not reach the server.')) }} });
       });
     });
   }
@@ -1804,12 +1461,12 @@ document.addEventListener('DOMContentLoaded', function () {
   // Delete Feat Confirm
   window.deleteFeatConfirm = function(id, name) {
     Swal.fire({
-      title: 'Feat Silinsin mi?',
-      text: `"${name}" {{ __("will be removed from this character's progression!") }}`,
+      title: {{ Js::from(__('Delete this feat?')) }},
+      text: `"${name}" ` + {{ Js::from(__("will be removed from this character's progression!")) }},
       icon: 'warning',
       showCancelButton: true,
-      confirmButtonText: 'Evet, Sil',
-      cancelButtonText: '{{ __('Cancel') }}',
+      confirmButtonText: {{ Js::from(__('Yes, Delete')) }},
+      cancelButtonText: {{ Js::from(__('Cancel')) }},
       customClass: {
         confirmButton: 'btn btn-danger me-2',
         cancelButton: 'btn btn-label-secondary'
@@ -1829,26 +1486,126 @@ document.addEventListener('DOMContentLoaded', function () {
           if (data.success) {
             Swal.fire({
               icon: 'success',
-              title: 'Silindi!',
+              title: {{ Js::from(__('Deleted!')) }},
               text: data.message,
               timer: 1200,
               showConfirmButton: false
             }).then(() => location.reload());
           } else {
-            Swal.fire({ icon: 'error', title: 'Hata', text: data.message });
+            Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: data.message });
           }
         })
         .catch(() => {
-          Swal.fire({ icon: 'error', title: '{{ __('Error') }}', text: '{{ __('A network error occurred.') }}' });
+          Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: {{ Js::from(__('A network error occurred.')) }} });
         });
       }
     });
   };
 
-  // Open Edit Stats Modal
+  // Open Edit Stats Modal & Draft / Close Protection
+  const formEditStats = document.getElementById('formEditStats');
+  const statsFieldIds = [
+    'statsRace', 'statsClass', 'statsArchetype', 'statsLevel',
+    'statsStr', 'statsDex', 'statsCon', 'statsInt', 'statsWis', 'statsCha',
+    'statsHp', 'statsNotes'
+  ];
+  const statsCharNameInput = document.getElementById('statsCharName');
+  const statsDraftKey = statsCharNameInput ? `vs_edit_character_draft_${statsCharNameInput.value}` : null;
+
+  function readStatsFormValues() {
+    const data = {};
+    statsFieldIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) data[id] = el.value;
+    });
+    return data;
+  }
+
+  function applyStatsFormValues(data) {
+    if (!data || typeof data !== 'object') return;
+    statsFieldIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && Object.prototype.hasOwnProperty.call(data, id)) {
+        el.value = data[id];
+      }
+    });
+  }
+
+  const initialStatsValues = readStatsFormValues();
+  let allowStatsModalClose = false;
+
+  function isStatsFormDirty() {
+    const current = readStatsFormValues();
+    return statsFieldIds.some(id => (current[id] ?? '') !== (initialStatsValues[id] ?? ''));
+  }
+
+  function saveStatsDraft() {
+    if (!statsDraftKey) return;
+    try {
+      if (isStatsFormDirty()) {
+        localStorage.setItem(statsDraftKey, JSON.stringify(readStatsFormValues()));
+      } else {
+        localStorage.removeItem(statsDraftKey);
+      }
+    } catch (e) {}
+  }
+
+  function clearStatsDraft() {
+    if (!statsDraftKey) return;
+    try {
+      localStorage.removeItem(statsDraftKey);
+    } catch (e) {}
+  }
+
+  if (formEditStats) {
+    formEditStats.addEventListener('input', saveStatsDraft);
+    formEditStats.addEventListener('change', saveStatsDraft);
+  }
+
+  if (statsModalEl) {
+    statsModalEl.addEventListener('hide.bs.modal', function (e) {
+      if (allowStatsModalClose) {
+        allowStatsModalClose = false;
+        return;
+      }
+      if (!isStatsFormDirty()) {
+        clearStatsDraft();
+        return;
+      }
+      e.preventDefault();
+      Swal.fire({
+        title: {{ Js::from(__('Unsaved changes will be lost. Close anyway?')) }},
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: {{ Js::from(__('Yes, Close')) }},
+        cancelButtonText: {{ Js::from(__('Keep Editing')) }},
+        customClass: {
+          confirmButton: 'btn btn-danger me-2',
+          cancelButton: 'btn btn-label-secondary'
+        },
+        buttonsStyling: false
+      }).then(result => {
+        if (result.isConfirmed) {
+          clearStatsDraft();
+          applyStatsFormValues(initialStatsValues);
+          allowStatsModalClose = true;
+          statsModal.hide();
+        }
+      });
+    });
+  }
+
   const btnOpenEditStats = document.getElementById('btnOpenEditStatsModal');
   if (btnOpenEditStats && statsModal) {
     btnOpenEditStats.addEventListener('click', function () {
+      if (statsDraftKey) {
+        try {
+          const savedDraft = localStorage.getItem(statsDraftKey);
+          if (savedDraft) {
+            applyStatsFormValues(JSON.parse(savedDraft));
+          }
+        } catch (e) {}
+      }
       statsModal.show();
     });
   }
@@ -1902,21 +1659,23 @@ document.addEventListener('DOMContentLoaded', function () {
       .then(data => {
         btnSaveStats.disabled = false;
         if (data.success) {
+          clearStatsDraft();
+          allowStatsModalClose = true;
           statsModal.hide();
           Swal.fire({
             icon: 'success',
-            title: '{{ __('Attributes Updated!') }}',
+            title: {{ Js::from(__('Attributes Updated!')) }},
             text: data.message,
             timer: 1200,
             showConfirmButton: false
           }).then(() => location.reload());
         } else {
-          Swal.fire({ icon: 'error', title: 'Hata', text: data.message });
+          Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: data.message });
         }
       })
       .catch(() => {
         btnSaveStats.disabled = false;
-        Swal.fire({ icon: 'error', title: '{{ __('Error') }}', text: '{{ __('Could not reach the server.') }}' });
+        Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: {{ Js::from(__('Could not reach the server.')) }} });
       });
     });
   }
@@ -1926,12 +1685,12 @@ document.addEventListener('DOMContentLoaded', function () {
   if (btnResetFeats) {
     btnResetFeats.addEventListener('click', function () {
       Swal.fire({
-        title: '{{ __('Reset to Master Sheet Data?') }}',
-        text: '{{ __('All character feats and "Magus Buckler" will be restored to original template data!') }}',
+        title: {{ Js::from(__('Reset to Master Sheet Data?')) }},
+        text: {{ Js::from(__('All character feats and "Magus Buckler" will be restored to original template data!')) }},
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonText: '{{ __('Yes, Reset') }}',
-        cancelButtonText: '{{ __('Cancel') }}',
+        confirmButtonText: {{ Js::from(__('Yes, Reset')) }},
+        cancelButtonText: {{ Js::from(__('Cancel')) }},
         customClass: {
           confirmButton: 'btn btn-primary me-2',
           cancelButton: 'btn btn-label-secondary'
@@ -1951,17 +1710,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (data.success) {
               Swal.fire({
                 icon: 'success',
-                title: '{{ __('Reset Complete!') }}',
+                title: {{ Js::from(__('Reset Complete!')) }},
                 text: data.message,
                 timer: 1500,
                 showConfirmButton: false
               }).then(() => location.reload());
             } else {
-              Swal.fire({ icon: 'error', title: 'Hata', text: data.message });
+              Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: data.message });
             }
           })
           .catch(() => {
-            Swal.fire({ icon: 'error', title: '{{ __('Error') }}', text: '{{ __('A network error occurred.') }}' });
+            Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: {{ Js::from(__('A network error occurred.')) }} });
           });
         }
       });
@@ -2002,6 +1761,7 @@ document.addEventListener('DOMContentLoaded', function () {
       document.querySelectorAll('.btn-trait-cat-filter').forEach(b => b.classList.toggle('active', b.dataset.cat === 'all'));
       fetchTraits('');
       if (traitModal) traitModal.show();
+      traitModalEl.addEventListener('shown.bs.modal', () => traitSearchInput?.focus(), { once: true });
     });
   });
 
@@ -2011,12 +1771,12 @@ document.addEventListener('DOMContentLoaded', function () {
       const slot = this.dataset.slot;
       const charName = this.dataset.char;
       Swal.fire({
-        title: '{{ __('Remove Trait?') }}',
-        text: 'Bu slottaki trait temizlenecektir.',
+        title: {{ Js::from(__('Remove Trait?')) }},
+        text: {{ Js::from(__('The trait in this slot will be removed.')) }},
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonText: '{{ __('Yes, Remove') }}',
-        cancelButtonText: '{{ __('Cancel') }}',
+        confirmButtonText: {{ Js::from(__('Yes, Remove')) }},
+        cancelButtonText: {{ Js::from(__('Cancel')) }},
         customClass: {
           confirmButton: 'btn btn-danger me-2',
           cancelButton: 'btn btn-label-secondary'
@@ -2036,14 +1796,14 @@ document.addEventListener('DOMContentLoaded', function () {
           .then(res => res.json())
           .then(data => {
             if (data.success) {
-              Swal.fire({ icon: 'success', title: 'Temizlendi', timer: 1000, showConfirmButton: false })
+              Swal.fire({ icon: 'success', title: {{ Js::from(__('Trait removed')) }}, timer: 1000, showConfirmButton: false })
                 .then(() => location.reload());
             } else {
-              Swal.fire({ icon: 'error', title: 'Hata', text: data.message });
+              Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: data.message });
             }
           })
           .catch(() => {
-            Swal.fire({ icon: 'error', title: '{{ __('Error') }}', text: '{{ __('A network error occurred.') }}' });
+            Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: {{ Js::from(__('A network error occurred.')) }} });
           });
         }
       });
@@ -2053,7 +1813,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function fetchTraits(query = '') {
     if (!traitResultsContainer) return;
     traitResultsContainer.innerHTML = '<div class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>{{ __('Searching catalog...') }}</div>';
-    fetch(`{{ url("/valiant-shade/pages/traits/search") }}?q=${encodeURIComponent(query)}`)
+    fetch(`{{ url("/valiant-shade/pages/traits/search") }}?q=${encodeURIComponent(query)}&category=${encodeURIComponent(activeCategoryFilter === 'all' ? '' : activeCategoryFilter)}`)
       .then(res => res.json())
       .then(data => {
         if (!data.success || !Array.isArray(data.traits) || data.traits.length === 0) {
@@ -2074,46 +1834,32 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (filtered.length === 0) {
-      traitResultsContainer.innerHTML = '<div class="text-center py-4 font-monospace" style="color: #8b949e;">{{ __('No matching traits in this category.') }}</div>';
+      traitResultsContainer.innerHTML = '<div class="text-center py-4">{{ __('No matching traits in this category.') }}</div>';
       return;
     }
-
-    const catColorMap = {
-      'combat': { bg: 'rgba(239, 68, 68, 0.18)', text: '#fca5a5', border: 'rgba(239, 68, 68, 0.45)' },
-      'magic': { bg: 'rgba(99, 102, 241, 0.18)', text: '#c7d2fe', border: 'rgba(99, 102, 241, 0.45)' },
-      'faith': { bg: 'rgba(245, 158, 11, 0.18)', text: '#fde68a', border: 'rgba(245, 158, 11, 0.45)' },
-      'social': { bg: 'rgba(6, 182, 212, 0.18)', text: '#a5f3fc', border: 'rgba(6, 182, 212, 0.45)' },
-      'regional': { bg: 'rgba(16, 185, 129, 0.18)', text: '#a7f3d0', border: 'rgba(16, 185, 129, 0.45)' },
-      'race': { bg: 'rgba(251, 146, 60, 0.18)', text: '#fed7aa', border: 'rgba(251, 146, 60, 0.45)' },
-      'equipment': { bg: 'rgba(148, 163, 184, 0.18)', text: '#e2e8f0', border: 'rgba(148, 163, 184, 0.45)' },
-      'campaign': { bg: 'rgba(168, 85, 247, 0.18)', text: '#e9d5ff', border: 'rgba(168, 85, 247, 0.45)' },
-    };
 
     traitResultsContainer.innerHTML = filtered.map(t => {
       const name = escapeHtml(t.name);
       const cat = escapeHtml(t.category || 'General');
       const desc = escapeHtml(t.description || '');
       const url = t.url ? escapeHtml(t.url) : '';
-      const catStyle = catColorMap[cat.toLowerCase()] || { bg: 'rgba(148, 163, 184, 0.18)', text: '#e2e8f0', border: 'rgba(148, 163, 184, 0.45)' };
 
       return `
-        <div class="trait-card-item p-3 mb-2 rounded-3 d-flex align-items-center justify-content-between gap-3 flex-wrap flex-sm-nowrap">
+        <div class="border rounded p-3 mb-2 d-flex align-items-center justify-content-between gap-3 flex-wrap flex-sm-nowrap">
           <div class="flex-grow-1" style="min-width: 0;">
             <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-              <span class="trait-card-title">${name}</span>
-              <span class="badge py-1 px-2 font-monospace" style="background: ${catStyle.bg}; color: ${catStyle.text}; border: 1px solid ${catStyle.border}; font-size: 0.72rem; font-weight: 600;">
-                ${cat}
-              </span>
-              ${url ? `<a href="${url}" target="_blank" class="trait-card-extlink" title="{{ __("d20pfsrd Rules & Source Page") }}"><i class="icon-base ti tabler-external-link"></i></a>` : ''}
+              <h6 class="mb-0">${name}</h6>
+              <span class="badge bg-label-info">${cat}</span>
+              ${url ? `<a href="${url}" target="_blank" rel="noopener noreferrer" title="{{ __("d20pfsrd Rules & Source Page") }}"><i class="icon-base ti tabler-external-link icon-sm"></i></a>` : ''}
             </div>
-            ${desc ? `<p class="trait-card-desc mb-0">${desc}</p>` : (url ? `<a href="${url}" target="_blank" class="trait-card-urllink"><i class="icon-base ti tabler-book-2 me-1"></i>{{ __('inspect d20pfsrd rule & details page &rarr;') }}</a>` : '')}
+            ${desc ? `<p class="mb-0">${desc}</p>` : (url ? `<a href="${url}" target="_blank" rel="noopener noreferrer"><i class="icon-base ti tabler-book-2 icon-sm me-1"></i>{!! __('inspect d20pfsrd rule & details page &rarr;') !!}</a>` : '')}
           </div>
-          <button type="button" class="btn btn-sm btn-select-trait-item trait-btn-select flex-shrink-0"
+          <button type="button" class="btn btn-sm btn-label-primary btn-select-trait-item flex-shrink-0"
                   data-name="${name}"
                   data-category="${cat}"
                   data-desc="${desc}"
                   data-url="${url}">
-            <i class="icon-base ti tabler-check me-1"></i> {{ __("Select") }}
+            {{ __("Select") }}
           </button>
         </div>
       `;
@@ -2127,7 +1873,7 @@ document.addEventListener('DOMContentLoaded', function () {
           slot_key: activeTraitSlot,
           trait_name: this.dataset.name,
           category: this.dataset.category,
-          description: this.dataset.desc,
+          description: this.dataset.desc.slice(0, 1000),
           source_url: this.dataset.url,
         };
 
@@ -2147,19 +1893,19 @@ document.addEventListener('DOMContentLoaded', function () {
             if (traitModal) traitModal.hide();
             Swal.fire({
               icon: 'success',
-              title: 'Trait Eklendi!',
+              title: {{ Js::from(__('Trait added!')) }},
               text: data.message,
               timer: 1200,
               showConfirmButton: false
             }).then(() => location.reload());
           } else {
             this.disabled = false;
-            Swal.fire({ icon: 'error', title: 'Hata', text: data.message || 'Trait kaydedilemedi.' });
+            Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: data.message || {{ Js::from(__('The trait could not be saved.')) }} });
           }
         })
         .catch(() => {
           this.disabled = false;
-          Swal.fire({ icon: 'error', title: '{{ __('Error') }}', text: '{{ __('Could not reach the server.') }}' });
+          Swal.fire({ icon: 'error', title: {{ Js::from(__('Error')) }}, text: {{ Js::from(__('Could not reach the server.')) }} });
         });
       };
     });

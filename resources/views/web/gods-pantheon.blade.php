@@ -4,7 +4,7 @@
     $godsTitle = $gb['title'] ?? __('Tanrılar');
     $godsMotto = $gb['motto'] ?? '';
     $godsTagline = $gb['tagline'] ?? '';
-    $godsCrest = asset($gb['crest'] ?? 'static/valiant-shade/assets/img/gazete/title/gods.jpg');
+    $godsCrest = \App\ValiantShade\Support\WebpImage::asset($gb['crest'] ?? 'static/valiant-shade/assets/img/gazete/title/gods.jpg');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">

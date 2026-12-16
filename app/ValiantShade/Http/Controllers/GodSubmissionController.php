@@ -47,7 +47,7 @@ class GodSubmissionController extends Controller
             ]);
 
             if ($submission->profile_image && $oldImage && $oldImage !== $submission->profile_image) {
-                Storage::disk('public')->delete($oldImage);
+                \App\ValiantShade\Support\WebpImage::deleteStored($oldImage);
             }
         });
 

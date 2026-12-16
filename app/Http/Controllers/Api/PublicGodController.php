@@ -161,7 +161,7 @@ class PublicGodController extends Controller
         }
 
         if ($request->hasFile('image')) {
-            $submission->profile_image = $request->file('image')->store('gods_sub', 'public');
+            $submission->profile_image = \App\ValiantShade\Support\WebpImage::storeUpload($request->file('image'), 'gods_sub');
         }
 
         $submission->save();

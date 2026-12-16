@@ -8,159 +8,234 @@
   'resources/valiant-shade/assets/vendor/libs/sweetalert2/sweetalert2.scss'
 ], 'static/valiant-shade/build')
 <style>
-  /* Custom enhancements for the Optimal XP Tracker */
-  .adventurer-card {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  /* XP component colors: fixed order, checked for color blindness on both themes */
+  .xp-page {
+    --xp-mission: #257de0;
+    --xp-report: #f47230;
+    --xp-rank: #00b894;
+    --xp-extra: #f2a600;
+    --xp-bailiff: #ee7fac;
+    --xp-bonus: #008a17;
   }
-  .adventurer-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+  [data-bs-theme="dark"] .xp-page {
+    --xp-mission: #338ced;
+    --xp-report: #e76624;
+    --xp-rank: #00a888;
+    --xp-extra: #d28e05;
+    --xp-bailiff: #e24d8b;
+    --xp-bonus: #0aac23;
   }
-  .progress-bar-animated-smooth {
-    transition: width 0.6s ease-in-out;
+  .xp-num {
+    font-variant-numeric: tabular-nums;
   }
-  .cursor-pointer {
+
+  /* Tab counts */
+  .xp-count {
+    background-color: var(--bs-primary);
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  .xp-count-fallen {
+    background-color: var(--bs-danger);
+  }
+  .active > .xp-count {
+    background-color: #fff;
+    color: var(--bs-primary);
+  }
+  .active > .xp-count-fallen {
+    color: var(--bs-danger);
+  }
+
+  /* Toolbar */
+  .xp-filter-controls {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  .xp-search {
+    flex: 0 1 12rem;
+    width: auto;
+  }
+  .xp-chip {
+    --bs-btn-color: var(--bs-secondary-color);
+    --bs-btn-border-color: var(--bs-border-color);
+  }
+  .btn-check:checked + .xp-chip {
+    border-color: transparent;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary);
+  }
+  [data-bs-theme="dark"] .btn-check:checked + .xp-chip {
+    color: var(--bs-heading-color);
+  }
+  .btn-check:focus-visible + .xp-chip {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 2px;
+  }
+
+  /* Table */
+  .xp-table-wrap {
+    overflow-x: auto;
+  }
+  .adventurer-row {
     cursor: pointer;
   }
-
-  /* Enhanced XP Tracker Table & Layout */
-  .xp-tracker-table {
-    table-layout: auto;
-    width: 100%;
-    margin-bottom: 0;
+  .adventurer-row.is-open > td {
+    border-bottom-color: transparent;
+    background-color: var(--bs-table-hover-bg);
   }
-  .xp-tracker-table thead th {
-    font-size: 0.74rem !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.5px !important;
-    padding-top: 0.75rem !important;
-    padding-bottom: 0.75rem !important;
-    white-space: nowrap !important;
-    vertical-align: middle !important;
+  .xp-level {
+    max-width: 18rem;
   }
-  .xp-tracker-table tbody td {
-    padding-top: 0.65rem !important;
-    padding-bottom: 0.65rem !important;
-    vertical-align: middle !important;
-  }
-  .xp-tracker-table tbody tr {
-    transition: background-color 0.15s ease;
-  }
-  .xp-tracker-table tbody tr:hover {
-    background-color: rgba(115, 103, 240, 0.04) !important;
-  }
-  .table-responsive-xp {
-    overflow-x: auto;
-    overflow-y: visible;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(115, 103, 240, 0.35) transparent;
-  }
-  .table-responsive-xp::-webkit-scrollbar {
+  .xp-level .progress {
     height: 6px;
   }
-  .table-responsive-xp::-webkit-scrollbar-track {
-    background: rgba(0, 0, 0, 0.04);
-    border-radius: 4px;
-  }
-  .table-responsive-xp::-webkit-scrollbar-thumb {
-    background: rgba(115, 103, 240, 0.35);
-    border-radius: 4px;
-  }
-  .table-responsive-xp::-webkit-scrollbar-thumb:hover {
-    background: rgba(115, 103, 240, 0.65);
+  .adventurer-row:focus-visible,
+  .xp-card:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
   }
 
-  .xp-toolbar-actions {
+  /* Cards */
+  .xp-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    align-items: start;
+    gap: 1rem;
+  }
+  .xp-card {
+    padding: 1.25rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+  }
+  .xp-card .xp-level {
+    max-width: none;
+  }
+
+  /* XP breakdown, opened on demand */
+  .xp-detail-body {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 1.5rem 3rem;
+    animation: xp-detail-in 0.15s ease;
+  }
+  tr.xp-detail > td {
+    padding: 0.25rem 1.5rem 1.5rem;
+    background-color: var(--bs-table-hover-bg);
+    white-space: normal;
+  }
+  .xp-card .xp-detail-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--bs-border-color);
+  }
+  .xp-bar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    gap: 2px;
+    height: 10px;
+    margin-bottom: 0.75rem;
+  }
+  .xp-bar > span {
+    min-width: 3px;
+    flex-basis: 0;
+    background: var(--xp-color);
+  }
+  .xp-bar > span:first-child {
+    border-start-start-radius: 4px;
+    border-end-start-radius: 4px;
+  }
+  .xp-bar > span:last-child {
+    border-start-end-radius: 4px;
+    border-end-end-radius: 4px;
+  }
+  .xp-legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: 0.5rem 2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .xp-legend li,
+  .xp-facts > div {
+    display: flex;
+    align-items: baseline;
     gap: 0.5rem;
   }
-  .xp-toolbar-btn {
-    display: inline-flex;
-    width: 9rem;
-    min-width: 9rem;
-    height: 2.25rem;
-    align-items: center;
-    justify-content: center;
-    white-space: nowrap;
-    padding-right: 0.5rem;
-    padding-left: 0.5rem;
+  .xp-legend strong,
+  .xp-facts dd {
+    margin: 0 0 0 auto;
+    color: var(--bs-heading-color);
+    font-weight: 500;
   }
-  .xp-view-toggle .xp-toolbar-btn {
-    width: 6.5rem;
-    min-width: 6.5rem;
+  .xp-legend small {
+    width: 2.75rem;
+    color: var(--bs-secondary-color);
+    text-align: end;
   }
-  .xp-toolbar-btn-icon {
-    width: 2.25rem;
-    min-width: 2.25rem;
-    padding: 0;
+  .xp-swatch {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border-radius: 3px;
+    background: var(--xp-color);
   }
-  .xp-row-actions > .btn,
-  .xp-row-actions .dropdown > .btn {
-    width: 2rem;
-    height: 2rem;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  .xp-facts {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    margin: 0;
   }
-  .xp-row-actions .btn-quick-xp {
-    width: 3.25rem;
+  .xp-facts dt {
+    font-weight: 400;
   }
-  .xp-row-actions > .btn-open-profile {
-    width: auto;
-    min-width: 4.5rem;
-    padding: 0 0.65rem;
+  .xp-card .xp-fact-repeat {
+    display: none;
   }
-  .xp-filter-menu {
-    min-width: 13rem;
-    max-height: 18rem;
+  .xp-notes {
+    max-height: 9rem;
     overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
-  .xp-filter-controls .xp-toolbar-btn:not(.xp-toolbar-btn-icon) {
-    width: 8rem;
-    min-width: 8rem;
+  @keyframes xp-detail-in {
+    from { opacity: 0; }
   }
-  .xp-filter-controls .xp-toolbar-btn-icon {
-    flex: 0 0 2.25rem;
-  }
-  .xp-filter-controls .input-group {
-    width: 10rem;
-    min-width: 10rem !important;
-    max-width: 10rem !important;
-  }
+
+  /* Optional red accent for the fallen tab */
   .xp-fallen-highlight #tab-fallen-btn.active {
     background-color: var(--bs-danger);
-    border-color: var(--bs-danger);
-    color: #fff !important;
+    color: #fff;
   }
-  .xp-fallen-highlight #tab-fallen-btn.active .badge {
-    background-color: rgba(255, 255, 255, 0.2) !important;
-    color: #fff !important;
-  }
-  .xp-fallen-highlight .fallen-row td:first-child {
+  .xp-fallen-highlight .fallen-row > td:first-child,
+  .xp-fallen-highlight .xp-card.fallen-row {
     box-shadow: inset 3px 0 0 var(--bs-danger);
   }
-  .xp-fallen-highlight .fallen-row:hover {
-    background-color: rgba(234, 84, 85, 0.08) !important;
-  }
-  .xp-fallen-highlight .fallen-row .card {
-    border-color: rgba(234, 84, 85, 0.45) !important;
-  }
-  @media (max-width: 575.98px) {
-    .xp-toolbar-actions > * {
-      flex: 1 1 auto;
+
+  @media (max-width: 767.98px) {
+    .xp-search {
+      flex: 1 0 100%;
     }
-    .xp-toolbar-btn {
-      width: 100%;
-      min-width: 0;
+    #xpTrackerTabs .nav-link {
+      padding-inline: 0.75rem;
     }
-    .xp-view-toggle .xp-toolbar-btn {
-      width: 50%;
-      min-width: 0;
+    #tableMainAdventurers .xp-left {
+      display: none;
+    }
+    .xp-detail-body {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
+    }
+    #tableMainAdventurers > thead th,
+    #tableMainAdventurers > tbody > tr > td {
+      padding-inline: 0.75rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .xp-detail-body {
+      animation: none;
     }
   }
 </style>
@@ -173,12 +248,17 @@
 @endsection
 
 @section('content')
+@php
+  $fallenCount = $allAdventurers->where('category', 'fallen')->count();
+  $pageSize = 50;
+@endphp
+<div class="xp-page">
 <!-- Players with more than one living Main or Clerk; resolved by hand -->
 <div id="xpSlotConflicts">
   @if($slotConflicts)
-    <div class="alert alert-danger mb-4" role="alert">
-      <h5 class="alert-heading mb-1">{{ __('Some players have too many living characters') }}</h5>
-      <p class="mb-3">{{ __('A player can have one Main and one Clerk. Mark the characters that are no longer played as KIA or MIA.') }}</p>
+    <details class="alert alert-danger mb-6">
+      <summary class="fw-medium">{{ __('Some players have too many living characters') }} ({{ count($slotConflicts) }})</summary>
+      <p class="mt-3 mb-3">{{ __('A player can have one Main and one Clerk. Mark the characters that are no longer played as KIA or MIA.') }}</p>
       @foreach($slotConflicts as $conflict)
         <div class="{{ $loop->first ? '' : 'border-top border-danger pt-3 mt-3' }}">
           <div class="fw-semibold mb-2">{{ __(':player has :count living :slot characters', ['player' => $conflict['player'], 'count' => count($conflict['characters']), 'slot' => $conflict['slot']]) }}</div>
@@ -192,542 +272,209 @@
           @endforeach
         </div>
       @endforeach
-    </div>
+    </details>
   @endif
 </div>
 
-<!-- Header & Action Toolbar (Vuexy Demo Style) -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-  <div>
-    <h4 class="mb-1 fw-bold text-heading d-flex align-items-center gap-2">
-      <span class="avatar avatar-sm rounded-3 bg-label-primary d-flex align-items-center justify-content-center shadow-xs">
-        <i class="icon-base ti tabler-award fs-4"></i>
-      </span>
-      <span>Player XP Tracker</span>
-    </h4>
-    <p class="text-body-secondary small mb-0">{{ __('Valiant Shade character experience points, levels and fallen / retired records.') }}</p>
-  </div>
-
-  <div class="xp-toolbar-actions">
-    <!-- View Mode Switcher: Table vs Cards -->
-    <div class="btn-group btn-group-sm p-0 bg-body border rounded-pill shadow-xs xp-view-toggle" role="group" aria-label="{{ __('Detailed Table View') }}">
-      <button type="button" class="btn btn-sm rounded-pill px-3 active fw-semibold xp-toolbar-btn" id="btnViewTable" title="{{ __('Detailed Table View') }}">
-        <i class="icon-base ti tabler-table me-1"></i> {{ __('Table') }}
-      </button>
-      <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold xp-toolbar-btn" id="btnViewCards" title="{{ __('RPG Character Cards View') }}">
-        <i class="icon-base ti tabler-layout-grid me-1"></i> {{ __('Cards') }}
-      </button>
-    </div>
-
+<div class="card mb-6" id="xpTrackerCard">
+  <div class="card-header border-bottom d-flex flex-wrap align-items-center gap-3 p-4">
+    <ul class="nav nav-pills flex-nowrap gap-1" id="xpTrackerTabs">
+      <li class="nav-item">
+        <button class="nav-link active tab-filter-btn" data-filter="roster" id="tab-guild-btn" type="button" aria-pressed="true">
+          {{ __('Characters') }} <span class="badge xp-count ms-2 xp-num" id="badgeGuildCount">{{ $statistics['total_active_count'] ?? 0 }}</span>
+        </button>
+      </li>
+      <li class="nav-item">
+        <button class="nav-link tab-filter-btn" data-filter="fallen" id="tab-fallen-btn" type="button" aria-pressed="false">
+          <i class="icon-base ti tabler-skull icon-sm me-1 d-none d-sm-inline-block"></i>{{ __('Fallen / Retired') }} <span class="badge xp-count xp-count-fallen ms-2 xp-num" id="badgeFallenCount">{{ $fallenCount }}</span>
+        </button>
+      </li>
+    </ul>
     @if($isAdmin)
-      @if(auth()->user()?->isAdmin())
-        <input type="file" id="xpTrackerJsonFile" accept=".json,application/json" class="d-none">
-        <div class="dropdown">
-          <button type="button" class="btn btn-label-secondary btn-sm rounded-pill dropdown-toggle xp-toolbar-btn" data-bs-toggle="dropdown" aria-expanded="false">
-            <i class="icon-base ti tabler-settings me-1"></i> {{ __('Data Tools') }}
-          </button>
-          <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-            <li><button type="button" class="dropdown-item" id="btnImportXp"><i class="icon-base ti tabler-database-import me-2 text-info"></i>{{ __('Import Data') }}</button></li>
-            <li><hr class="dropdown-divider"></li>
-            <li><button type="button" class="dropdown-item text-danger" id="btnClearXp"><i class="icon-base ti tabler-trash me-2"></i>{{ __('Delete All XP Records') }}</button></li>
-          </ul>
-        </div>
-      @endif
-
-    @else
-      <span class="badge bg-label-secondary rounded-pill d-flex align-items-center gap-1 py-2 px-3 shadow-xs">
-        <i class="icon-base ti tabler-lock fs-6 text-warning"></i>
-        <span>{{ __('Read Only') }}</span>
-      </span>
+      <button type="button" class="btn btn-label-primary" id="btnAddPlayerCharacter" data-bs-toggle="offcanvas" data-bs-target="#offcanvasAddAdventurer">
+        <i class="icon-base ti tabler-plus icon-sm me-1"></i>{{ __('Add Player / Character') }}
+      </button>
     @endif
-  </div>
-</div>
-
-<!-- Statistical Metric Cards (Vuexy KPI Cards) -->
-@php
-  $fallenCount = $allAdventurers->filter(fn ($adv) => in_array($adv->status, ['kia', 'mia', 'retired'], true))->count();
-@endphp
-<div class="row g-4 mb-4" id="xpStatistics">
-  <!-- Card 1: Character Roster -->
-  <div class="col-12 col-sm-6 col-xl-3">
-    <div class="card h-100 shadow-none border cursor-pointer filter-card" data-filter="roster" title="{{ __('Filter Character Roster') }}">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-start justify-content-between mb-2">
-          <div class="content-left">
-            <span class="text-heading fw-semibold">{{ __('Characters in Roster') }}</span>
-            <div class="d-flex align-items-baseline gap-2 my-1">
-              <h3 class="mb-0 fw-bold text-heading font-monospace text-primary" id="statRosterCount">
-                {{ $statistics['total_active_count'] ?? 0 }}
-              </h3>
-              <span class="badge bg-label-primary font-monospace">{{ __('Characters') }}</span>
-            </div>
-          </div>
-          <div class="avatar">
-            <span class="avatar-initial rounded-3 bg-label-primary">
-              <i class="icon-base ti tabler-shield-check icon-26px"></i>
-            </span>
-          </div>
-        </div>
-        <div class="mt-2 pt-2 border-top">
-          <small class="text-body-secondary">{{ __('Candidates and inactive characters are included') }}</small>
-        </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap ms-auto xp-filter-controls">
+      <div class="input-group input-group-merge xp-search">
+        <span class="input-group-text"><i class="icon-base ti tabler-search icon-sm"></i></span>
+        <input type="search" class="form-control" id="searchTable" placeholder="{{ __('Search character...') }}" aria-label="{{ __('Search character or player...') }}" value="{{ $filters['search'] ?? '' }}" autocomplete="off">
+      </div>
+      <button type="button" class="btn btn-label-secondary" id="btnToggleFilters" data-bs-toggle="collapse" data-bs-target="#xpFilterPanel" aria-expanded="false" aria-controls="xpFilterPanel">
+        <i class="icon-base ti tabler-adjustments-horizontal icon-sm me-2"></i>{{ __('Filter') }}
+        <span class="badge bg-primary ms-2 d-none" id="activeFilterCount"></span>
+      </button>
+      <div class="btn-group" role="group" aria-label="{{ __('View') }}">
+        <button type="button" class="btn btn-icon btn-label-primary" id="btnViewTable" aria-pressed="true" title="{{ __('Table') }}" aria-label="{{ __('Table') }}"><i class="icon-base ti tabler-list icon-sm"></i></button>
+        <button type="button" class="btn btn-icon btn-label-secondary" id="btnViewCards" aria-pressed="false" title="{{ __('Cards') }}" aria-label="{{ __('Cards') }}"><i class="icon-base ti tabler-layout-grid icon-sm"></i></button>
       </div>
     </div>
   </div>
 
-  <!-- Card 2: Total Characters -->
-  <div class="col-12 col-sm-6 col-xl-3">
-    <div class="card h-100 shadow-none border">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-start justify-content-between mb-2">
-          <div class="content-left">
-            <span class="text-heading fw-semibold">{{ __('Total Characters') }}</span>
-            <div class="d-flex align-items-baseline gap-2 my-1">
-              <h3 class="mb-0 fw-bold text-heading font-monospace text-info" id="statTotalCharacters">
-                {{ $allAdventurers->count() }}
-              </h3>
-              <span class="badge bg-label-info font-monospace">{{ __('Records') }}</span>
-            </div>
+  <!-- Filters, hidden until asked for -->
+  <div class="collapse" id="xpFilterPanel">
+    <div class="border-bottom p-4">
+      <div class="row g-4">
+        <div class="col-12 col-lg">
+          <div class="d-flex align-items-center gap-3 mb-2">
+            <span class="form-label mb-0" id="rankFilterLabel">{{ __('Rank') }}</span>
+            <button type="button" class="btn btn-link btn-sm p-0" id="btnAllRanks">{{ __('Select All') }}</button>
+            <button type="button" class="btn btn-link btn-sm p-0" id="btnNoRanks">{{ __('Clear') }}</button>
           </div>
-          <div class="avatar">
-            <span class="avatar-initial rounded-3 bg-label-info">
-              <i class="icon-base ti tabler-users icon-26px"></i>
-            </span>
-          </div>
-        </div>
-        <div class="mt-2 pt-2 border-top">
-          <small class="text-body-secondary">{{ __('All tracked player characters') }}</small>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Card 3: Total Guild XP & Level -->
-  <div class="col-12 col-sm-6 col-xl-3">
-    <div class="card h-100 shadow-none border">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-start justify-content-between mb-2">
-          <div class="content-left">
-            <span class="text-heading fw-semibold">{{ __('Total Distributed XP') }}</span>
-            <div class="d-flex align-items-baseline gap-2 my-1">
-              <h3 class="mb-0 fw-bold text-heading font-monospace text-warning" id="statTotalXp">
-                {{ number_format($statistics['total_active_xp'] ?? 0) }}
-              </h3>
-              <span class="badge bg-label-warning font-monospace">XP</span>
-            </div>
-          </div>
-          <div class="avatar">
-            <span class="avatar-initial rounded-3 bg-label-warning">
-              <i class="icon-base ti tabler-sparkles icon-26px"></i>
-            </span>
-          </div>
-        </div>
-        <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center">
-          <small class="text-truncate text-body-secondary" style="max-width: 220px;" title="{{ __('Average Level: Lv :lvl', ['lvl' => $statistics['avg_level'] ?? 1]) }}">
-            {{ __('Avg. Level:') }} <strong class="text-heading">Lv {{ $statistics['avg_level'] ?? 1 }}</strong> &bull; {{ __('Leader:') }} {{ $statistics['top_adventurer']['name'] ?? '—' }}
-          </small>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Card 4: Fallen and Retired -->
-  <div class="col-12 col-sm-6 col-xl-3">
-    <div class="card h-100 shadow-none border cursor-pointer filter-card" data-filter="fallen" title="{{ __('Fallen / Retired') }}">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-start justify-content-between mb-2">
-          <div class="content-left">
-            <span class="text-heading fw-semibold">{{ __('Fallen / Retired') }}</span>
-            <div class="d-flex align-items-baseline gap-2 my-1">
-              <h3 class="mb-0 fw-bold text-heading font-monospace text-danger" id="statFallenCount">
-                {{ $fallenCount }}
-              </h3>
-              <span class="badge bg-label-danger font-monospace">{{ __('Records') }}</span>
-            </div>
-          </div>
-          <div class="avatar">
-            <span class="avatar-initial rounded-3 bg-label-danger">
-              <i class="icon-base ti tabler-skull icon-26px"></i>
-            </span>
-          </div>
-        </div>
-        <div class="mt-2 pt-2 border-top">
-          <small class="text-body-secondary">{{ __('Honoring fallen and lost adventurers') }}</small>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Main Content Area: Interactive Tabs & Filtering Bar -->
-<div class="card border shadow-none mb-4" id="xpTrackerCard">
-  <div class="card-header border-bottom p-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-      <ul class="nav nav-pills card-header-pills flex-wrap gap-1" id="xpTrackerTabs" role="tablist">
-        <li class="nav-item" role="presentation">
-          <button class="nav-link active d-flex align-items-center gap-2 rounded-pill px-3 py-2 tab-filter-btn" data-filter="roster" id="tab-guild-btn" type="button">
-            <i class="icon-base ti tabler-shield-check fs-5"></i>
-            <span class="fw-semibold">{{ __('Characters') }}</span>
-            <span class="badge rounded-pill bg-primary ms-1" id="badgeGuildCount">{{ $statistics['total_active_count'] ?? 0 }}</span>
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
-          <button class="nav-link d-flex align-items-center gap-2 rounded-pill px-3 py-2 text-danger tab-filter-btn" data-filter="fallen" id="tab-fallen-btn" type="button">
-            <i class="icon-base ti tabler-skull fs-5"></i>
-            <span class="fw-semibold">{{ __('Fallen / Retired') }}</span>
-            <span class="badge rounded-pill bg-label-danger ms-1" id="badgeFallenCount">{{ $fallenCount }}</span>
-          </button>
-        </li>
-      </ul>
-      @if($isAdmin)
-        <button type="button" class="btn btn-primary btn-sm rounded-pill waves-effect waves-light shadow-xs xp-toolbar-btn" id="btnAddPlayerCharacter" data-bs-toggle="offcanvas" data-bs-target="#offcanvasAddAdventurer">
-          <i class="icon-base ti tabler-plus me-1"></i> {{ __('Add Player / Character') }}
-        </button>
-      @endif
-      <div class="d-flex align-items-center gap-2 flex-wrap ms-auto xp-filter-controls">
-        <!-- Search Input -->
-        <div class="input-group input-group-merge input-group-sm" style="min-width: 170px; max-width: 220px;">
-          <span class="input-group-text"><i class="icon-base ti tabler-search fs-6"></i></span>
-          <input type="text" class="form-control" id="searchTable" placeholder="{{ __('Search character...') }}" value="{{ $filters['search'] ?? '' }}">
-        </div>
-
-        <div class="dropdown">
-          <button type="button" class="btn btn-sm btn-label-secondary dropdown-toggle xp-toolbar-btn" id="btnRankFilter" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-            <i class="icon-base ti tabler-filter me-1"></i> <span id="rankFilterLabel">{{ __('All Ranks') }}</span>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end p-2 xp-filter-menu" aria-labelledby="btnRankFilter" id="rankFilterMenu">
+          <div class="d-flex flex-wrap gap-2" role="group" aria-labelledby="rankFilterLabel">
             @foreach($filterRanks as $rk)
-              <label class="dropdown-item rounded d-flex align-items-center gap-2 py-2">
-                <input class="form-check-input m-0 rank-filter-option" type="checkbox" value="{{ $rk }}" checked>
-                <span>{{ __($rk) }}</span>
-              </label>
-            @endforeach
-            <div class="dropdown-divider"></div>
-            <button type="button" class="dropdown-item text-primary" id="btnClearRanks">{{ __('Select All Ranks') }}</button>
-          </div>
-        </div>
-
-        <select class="form-select form-select-sm w-auto xp-toolbar-btn" id="filterLevel" aria-label="{{ __('Level Filter') }}">
-          <option value="">{{ __('All Levels') }}</option>
-          @for($i = 1; $i <= 20; $i++)
-            <option value="{{ $i }}" {{ ($filters['level'] ?? '') == $i ? 'selected' : '' }}>{{ __('Level') }} {{ $i }}</option>
-          @endfor
-        </select>
-
-        <div class="dropdown">
-          <button type="button" class="btn btn-sm btn-label-secondary dropdown-toggle xp-toolbar-btn" id="btnStatusFilter" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-            <i class="icon-base ti tabler-adjustments me-1"></i> <span id="statusFilterLabel">{{ __('All Statuses') }}</span>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end p-2 xp-filter-menu" aria-labelledby="btnStatusFilter" id="statusFilterMenu">
-            @foreach(['kia' => __('KIA'), 'mia' => __('MIA'), 'retired' => __('Retired')] as $statusValue => $statusLabel)
-              <label class="dropdown-item rounded d-flex align-items-center gap-2 py-2">
-                <input class="form-check-input m-0 status-filter-option" type="checkbox" value="{{ $statusValue }}" checked>
-                <span>{{ $statusLabel }}</span>
-              </label>
+              <div>
+                <input class="btn-check rank-filter-option" type="checkbox" id="rankFilter{{ $loop->index }}" value="{{ $rk }}" autocomplete="off" checked>
+                <label class="btn btn-sm xp-chip" for="rankFilter{{ $loop->index }}">{{ __($rk) }}</label>
+              </div>
             @endforeach
           </div>
         </div>
-
-        <div class="dropdown">
-          <button type="button" class="btn btn-sm btn-icon btn-label-secondary rounded-pill xp-toolbar-btn xp-toolbar-btn-icon" id="btnXpSettings" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="{{ __('Settings') }}">
-            <i class="icon-base ti tabler-settings fs-6"></i>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end p-3" style="min-width: 250px;">
-            <div class="fw-semibold text-heading mb-2">{{ __('Settings') }}</div>
-            <label class="form-check form-switch mb-0">
-              <input class="form-check-input" type="checkbox" role="switch" id="chkFallenRed">
-              <span class="form-check-label small">{{ __('Use red color for fallen / retired tab') }}</span>
-            </label>
+        <div class="col-12 col-lg-auto d-none" id="statusFilterGroup">
+          <span class="form-label d-block" id="statusFilterLabel">{{ __('Status') }}</span>
+          <div class="d-flex flex-wrap gap-2" role="group" aria-labelledby="statusFilterLabel">
+            @foreach(['kia' => 'KIA', 'mia' => 'MIA', 'retired' => __('Retired')] as $statusValue => $statusLabel)
+              <div>
+                <input class="btn-check status-filter-option" type="checkbox" id="statusFilter{{ $statusValue }}" value="{{ $statusValue }}" autocomplete="off" checked>
+                <label class="btn btn-sm xp-chip" for="statusFilter{{ $statusValue }}">{{ $statusLabel }}</label>
+              </div>
+            @endforeach
           </div>
         </div>
-
-        <button type="button" class="btn btn-sm btn-icon btn-label-secondary rounded-pill xp-toolbar-btn xp-toolbar-btn-icon" id="btnClearFilters" title="{{ __('Clear Filters') }}">
-          <i class="icon-base ti tabler-refresh fs-6"></i>
-        </button>
+        <div class="col-12 col-sm-6 col-lg-auto">
+          <label class="form-label" for="filterLevel">{{ __('Level') }}</label>
+          <select class="form-select form-select-sm" id="filterLevel">
+            <option value="">{{ __('All Levels') }}</option>
+            @for($i = 1; $i <= 20; $i++)
+              <option value="{{ $i }}" @selected(($filters['level'] ?? '') == $i)>{{ __('Level') }} {{ $i }}</option>
+            @endfor
+          </select>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" role="switch" id="chkFallenRed">
+          <span class="form-check-label">{{ __('Use red color for fallen / retired tab') }}</span>
+        </label>
+        <button type="button" class="btn btn-sm btn-label-secondary btn-clear-filters">{{ __('Clear Filters') }}</button>
       </div>
     </div>
   </div>
 
-  <!-- VIEW 1: TABLE VIEW (DEFAULT) -->
-  <div id="viewContainerTable">
-    <div class="table-responsive-xp">
-      <table class="table table-hover align-middle mb-0 xp-tracker-table" id="tableMainAdventurers">
-        <thead class="table-light">
-          <tr>
-            <th class="text-center" scope="col">{{ __('Position') }}</th>
-            <th style="min-width: 160px;">{{ __('Adventurer & Player') }}</th>
-            <th class="text-center" style="min-width: 150px; width: 165px;">{{ __('Level & Progress') }}</th>
-            <th class="text-center" style="min-width: 100px; width: 110px;">{{ __('Rank / Status') }}</th>
-            <th class="text-end" style="min-width: 105px; width: 115px;">{{ __('Total XP') }}</th>
-            <th class="text-center" style="min-width: 85px; width: 95px;">{{ __('Quests') }}</th>
-            <th style="min-width: 145px; width: 175px;">
-              <div class="d-flex align-items-center gap-1">
-                <span>{{ __('XP Breakdown') }}</span>
-                <i class="icon-base ti tabler-info-circle text-muted fs-6 cursor-pointer" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ __('Quest / Report / Rank / Extra Gains') }}"></i>
-              </div>
-            </th>
-            <th class="text-end pe-3" style="min-width: 135px; width: 140px;">{{ __('Actions') }}</th>
-          </tr>
-        </thead>
-        <tbody class="table-border-bottom-0">
+  <div id="viewContainerTable" class="xp-table-wrap">
+    <table class="table table-hover align-middle mb-0" id="tableMainAdventurers">
+      <thead>
+        <tr>
+          <th class="d-none d-md-table-cell" scope="col" style="width: 4rem;">{{ __('Position') }}</th>
+          <th scope="col">{{ __('Character') }}</th>
+          <th class="d-none d-md-table-cell" scope="col">{{ __('Rank') }}</th>
+          <th scope="col" style="min-width: 110px;">{{ __('Level') }}</th>
+          <th class="text-end d-none d-lg-table-cell" scope="col">{{ __('Total XP') }}</th>
+          <th scope="col"><span class="visually-hidden">{{ __('Actions') }}</span></th>
+        </tr>
+      </thead>
+      <tbody class="table-border-bottom-0">
+        @php
+          $positions = ['roster' => 0, 'fallen' => 0];
+        @endphp
+        @foreach($allAdventurers as $adv)
           @php
-            $positions = ['roster' => 0, 'fallen' => 0];
+            $isFallen = $adv->category === 'fallen';
+            $reason = strtoupper($adv->reason ?? '');
+            $effectiveLevel = $adv->effective_level;
+
+            [$rankColor, $rankText] = match(true) {
+              $adv->status === 'kia' || $reason === 'KIA' => ['danger', 'KIA'],
+              $adv->status === 'mia' || $reason === 'MIA' => ['warning', 'MIA'],
+              $adv->status === 'retired' => ['danger', 'Retired'],
+              default => [match($adv->rank) {
+                'Clerk', 'Gezgin' => 'info',
+                'Üye' => 'primary',
+                'Uzman' => 'success',
+                'Kıdemli' => 'warning',
+                default => 'secondary',
+              }, $adv->rank],
+            };
           @endphp
-          @forelse($allAdventurers as $adv)
-            @php
-              $isFallen = in_array($adv->status, ['kia', 'mia', 'retired'], true);
-              $isKia = $adv->status === 'kia' || strtoupper($adv->reason ?? '') === 'KIA';
-              $isMia = $adv->status === 'mia' || strtoupper($adv->reason ?? '') === 'MIA';
-              $effectiveLevel = $adv->effective_level;
-              $progressPercent = $adv->getProgressPercentage();
-              $nextLevelXp = $adv->getNextLevelXp();
-              $xpProgressLabel = $adv->getXpProgressLabel();
-              $remainingXp = $adv->getRemainingXpToNextLevel();
-
-              // Clean Rank / Status text & colors (NO EMOJIS, NO ICONS)
-              if ($isKia) {
-                $rankColor = 'bg-label-danger';
-                $rankText = 'KIA';
-              } elseif ($isMia) {
-                $rankColor = 'bg-label-warning';
-                $rankText = 'MIA';
-              } elseif ($adv->status === 'retired') {
-                $rankColor = 'bg-label-danger';
-                $rankText = __('Retired');
-              } else {
-                $rankColor = match($adv->rank) {
-                  'Clerk' => 'bg-label-info',
-                  'Aday' => 'bg-label-secondary',
-                  'Üye' => 'bg-label-primary',
-                  'Uzman' => 'bg-label-success',
-                  'Kıdemli' => 'bg-label-warning',
-                  'Gezgin' => 'bg-label-info',
-                  'Inaktif' => 'bg-label-dark',
-                  default => 'bg-label-secondary'
-                };
-                $rankText = $adv->rank;
-              }
-
-              $levelBadgeColor = match(true) {
-                $effectiveLevel >= 10 => 'bg-label-danger',
-                $effectiveLevel >= 6 => 'bg-label-warning',
-                $effectiveLevel >= 3 => 'bg-label-primary',
-                default => 'bg-label-secondary'
-              };
-            @endphp
-            <tr class="adventurer-row {{ $isFallen ? 'fallen-row' : '' }}" 
-                data-id="{{ $adv->id }}" 
-                data-category="{{ $isFallen ? 'fallen' : $adv->category }}"
-                data-name="{{ strtolower($adv->character_name) }}" 
-                data-player="{{ strtolower($adv->player_name ?? '') }}" 
-                data-rank="{{ $adv->rank }}" 
-                data-level="{{ $effectiveLevel }}"
-                data-status="{{ $adv->status }}">
-              
-              <td class="text-center font-monospace fw-semibold xp-position">{{ ++$positions[$isFallen ? 'fallen' : 'roster'] }}</td>
-              <!-- Character & Player -->
-              <td style="min-width: 175px;">
-                <div class="d-flex align-items-center gap-2_5">
-                  <div class="avatar avatar-sm cursor-pointer btn-open-profile flex-shrink-0" data-id="{{ $adv->id }}" title="{{ __('View Profile') }}">
-                    <span class="avatar-initial rounded-circle {{ $isFallen ? ($isKia ? 'bg-label-danger' : 'bg-label-warning') : 'bg-label-primary' }} fw-bold text-uppercase" style="font-size: 0.76rem;">
-                      {{ mb_substr($adv->character_name, 0, 2) }}
-                    </span>
-                  </div>
-                  <div class="text-truncate">
-                    <h6 class="mb-0 text-heading fw-bold cursor-pointer btn-open-profile text-truncate" data-id="{{ $adv->id }}" style="font-size: 0.88rem;">
-                      {{ $adv->character_name }}
-                    </h6>
-                    <small class="text-body-secondary d-flex align-items-center gap-1 text-truncate" style="font-size: 0.75rem;">
-                      <i class="icon-base ti tabler-user fs-7"></i>
-                      <span class="text-truncate">{{ $adv->player_name ?: __('Unknown / Unclaimed') }}</span>
-                    </small>
-                  </div>
-                </div>
-              </td>
-
-              <!-- Level & XP Progress Bar -->
-              <td class="text-center" style="min-width: 170px; width: 185px;">
-                <div class="d-flex flex-column mx-auto" style="max-width: 185px;">
-                  <div class="d-flex align-items-center justify-content-between mb-1">
-                    <span class="badge {{ $levelBadgeColor }} font-monospace fw-bold px-1_5 py-0_5" style="font-size: 0.72rem;">Lv {{ $effectiveLevel }}</span>
-                    <span class="fw-bold font-monospace text-heading" style="font-size: 0.78rem;">
-                      {{ $isFallen ? number_format($adv->total_xp).' XP' : $xpProgressLabel }}
-                    </span>
-                  </div>
+          <tr class="adventurer-row {{ $isFallen ? 'fallen-row' : '' }}"
+              data-id="{{ $adv->id }}"
+              data-category="{{ $adv->category }}"
+              data-name="{{ mb_strtolower($adv->character_name) }}"
+              data-level="{{ $effectiveLevel }}"
+              tabindex="0" aria-expanded="false"
+              @if($isFallen || $positions['roster'] >= $pageSize) hidden @endif
+              data-status="{{ $adv->status }}">
+            <td class="xp-position xp-num text-body-secondary d-none d-md-table-cell">{{ ++$positions[$isFallen ? 'fallen' : 'roster'] }}</td>
+            <td class="xp-character">
+              <div>
+                <div class="text-heading fw-medium">{{ $adv->character_name }}</div>
+                <small class="text-body-secondary">{{ $adv->player_name ?: __('Unknown / Unclaimed') }}</small>
+              </div>
+            </td>
+            <td class="xp-rank d-none d-md-table-cell"><span class="badge bg-label-{{ $rankColor }}">{{ __($rankText) }}</span></td>
+            <td>
+              <div class="xp-level xp-num">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                  <span class="text-heading fw-medium text-nowrap">Lv {{ $effectiveLevel }}</span>
                   @unless($isFallen)
-                  <div class="progress w-100 rounded-pill shadow-xs" style="height: 6px;" title="{{ $xpProgressLabel }} (%{{ $progressPercent }})">
-                    <div class="progress-bar bg-primary progress-bar-animated-smooth" role="progressbar" style="width: {{ $progressPercent }}%;" aria-valuenow="{{ $progressPercent }}" aria-valuemin="0" aria-valuemax="100"></div>
-                  </div>
-                  <div class="d-flex justify-content-between align-items-center mt-1">
-                    <small class="text-body-secondary font-monospace" style="font-size: 0.7rem;">%{{ $progressPercent }}</small>
-                    <small class="text-body-secondary font-monospace" style="font-size: 0.7rem;">
-                      @if($effectiveLevel >= 20)
-                        {{ __('Maximum') }}
-                      @else
-                        {{ __('Remaining:') }} <strong>{{ number_format($remainingXp) }} XP</strong>
-                      @endif
-                    </small>
-                  </div>
+                    <small class="xp-left text-body-secondary text-nowrap">{{ $effectiveLevel >= 20 ? __('Maximum') : __(':xp XP left', ['xp' => number_format($adv->getRemainingXpToNextLevel())]) }}</small>
                   @endunless
                 </div>
-              </td>
+                @unless($isFallen)
+                  <div class="progress mt-1" role="progressbar" aria-label="{{ $adv->getXpProgressLabel() }}" aria-valuenow="{{ $adv->getProgressPercentage() }}" aria-valuemin="0" aria-valuemax="100" title="{{ $adv->getXpProgressLabel() }}">
+                    <div class="progress-bar" style="width: {{ $adv->getProgressPercentage() }}%"></div>
+                  </div>
+                @endunless
+              </div>
+            </td>
+            <td class="text-end text-heading fw-medium xp-num d-none d-lg-table-cell">{{ number_format($adv->total_xp) }}</td>
+            <td class="xp-actions">
+              <div class="d-flex align-items-center justify-content-end gap-1">
+                @if($isAdmin)
+                  <div class="dropdown">
+                    <button type="button" class="btn btn-sm btn-icon btn-text-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="{{ __('More Actions') }}" aria-label="{{ __('More Actions') }}: {{ $adv->character_name }}"><i class="icon-base ti tabler-dots-vertical icon-sm"></i></button>
+                    <ul class="dropdown-menu dropdown-menu-end"></ul>
+                  </div>
+                @endif
+              </div>
+            </td>
+          </tr>
+        @endforeach
+      </tbody>
+    </table>
+  </div>
 
-              <!-- Rank / Status (Clean Text, No Emojis/Icons) -->
-              <td class="text-center">
-                <span class="badge {{ $rankColor }} rounded-pill px-3 py-1 fw-semibold font-monospace">
-                  {{ __($rankText) }}
-                </span>
-              </td>
+  <div id="viewContainerCards" class="p-4 d-none">
+    <div class="xp-cards" id="cardsGridContainer"></div>
+  </div>
 
-              <!-- Total XP -->
-              <td class="text-end font-monospace" style="min-width: 105px; width: 115px;">
-                <span class="fw-bold text-heading fs-6">
-                  {{ number_format($adv->total_xp) }}
-                </span>
-                <span class="text-body-secondary small ms-1">XP</span>
-              </td>
-
-              <!-- Sessions Count -->
-              <td class="text-center" style="min-width: 85px; width: 95px;">
-                <span class="badge bg-label-secondary font-monospace rounded-pill px-2 py-1" style="font-size: 0.74rem;">
-                  {{ $adv->sessions_count }} {{ __('Quests') }}
-                </span>
-              </td>
-
-              <!-- XP Breakdown Pills -->
-              <td style="min-width: 145px; width: 175px;">
-                <div class="d-flex flex-wrap gap-1 align-items-center" style="max-width: 175px;">
-                  @if($adv->mission_xp > 0)
-                    <span class="badge bg-label-success rounded-pill font-monospace" style="font-size: 0.68rem;" title="{{ __('Quest XP') }}">
-                      Q: {{ number_format($adv->mission_xp) }}
-                    </span>
-                  @endif
-                  @if($adv->report_xp > 0)
-                    <span class="badge bg-label-info rounded-pill font-monospace" style="font-size: 0.68rem;" title="{{ __('Report XP') }}">
-                      R: {{ number_format($adv->report_xp) }}
-                    </span>
-                  @endif
-                  @if($adv->rank_xp > 0)
-                    <span class="badge bg-label-primary rounded-pill font-monospace" style="font-size: 0.68rem;" title="{{ __('Rank Bonus XP') }}">
-                      Rank: {{ number_format($adv->rank_xp) }}
-                    </span>
-                  @endif
-                  @if($adv->extra_xp > 0)
-                    <span class="badge bg-label-warning rounded-pill font-monospace" style="font-size: 0.68rem;" title="{{ __('Extra (EX) XP') }}">
-                      EX: {{ number_format($adv->extra_xp) }}
-                    </span>
-                  @endif
-                  @if($adv->bailiff_xp > 0)
-                    <span class="badge bg-label-danger rounded-pill font-monospace" style="font-size: 0.68rem;" title="{{ __('Bailiff XP') }}">
-                      B: {{ number_format($adv->bailiff_xp) }}
-                    </span>
-                  @endif
-                  @if($adv->bonus_xp > 0)
-                    <span class="badge bg-label-secondary rounded-pill font-monospace" style="font-size: 0.68rem;" title="{{ __('Other Bonus XP') }}">
-                      +{{ number_format($adv->bonus_xp) }}
-                    </span>
-                  @endif
-                  @if(($adv->mission_xp ?? 0) == 0 && ($adv->report_xp ?? 0) == 0 && ($adv->rank_xp ?? 0) == 0 && ($adv->extra_xp ?? 0) == 0 && ($adv->bailiff_xp ?? 0) == 0 && ($adv->bonus_xp ?? 0) == 0)
-                    <span class="text-body-secondary small font-monospace ps-1">—</span>
-                  @endif
-                </div>
-              </td>
-
-              <!-- Actions -->
-              <td class="text-end pe-3" style="min-width: 135px; width: 140px;">
-                <div class="d-flex align-items-center justify-content-end gap-1 xp-row-actions">
-                  @if($isAdmin)
-                    <!-- Quick XP Button -->
-                    <button type="button" class="btn btn-xs btn-label-success rounded-pill btn-quick-xp d-inline-flex align-items-center xp-row-action" 
-                            data-id="{{ $adv->id }}" 
-                            data-name="{{ $adv->character_name }}" 
-                            data-xp="{{ $adv->total_xp }}"
-                            title="{{ __('Quick Award XP') }}">
-                      <i class="icon-base ti tabler-plus fs-7 me-0_5"></i><span>XP</span>
-                    </button>
-
-                    <!-- Edit Button (Opens Offcanvas) -->
-                    <button type="button" class="btn btn-xs btn-icon btn-label-primary rounded-circle btn-edit-adv xp-row-action" 
-                            data-id="{{ $adv->id }}"
-                            title="{{ __('Edit') }}">
-                      <i class="icon-base ti tabler-pencil fs-6"></i>
-                    </button>
-
-                    <!-- More Actions Dropdown -->
-                    <div class="dropdown">
-                      <button class="btn btn-xs btn-icon btn-label-secondary rounded-circle xp-row-action" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ __('More Actions') }}">
-                        <i class="icon-base ti tabler-dots-vertical fs-6"></i>
-                      </button>
-                      <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li>
-                          <a class="dropdown-item btn-open-profile" href="javascript:void(0);" data-id="{{ $adv->id }}">
-                            <i class="icon-base ti tabler-id me-2 text-primary"></i> {{ __('Adventurer Profile Sheet') }}
-                          </a>
-                        </li>
-                        <li>
-                          <a class="dropdown-item btn-change-rank" href="javascript:void(0);" data-id="{{ $adv->id }}">
-                            <i class="icon-base ti tabler-award me-2 text-primary"></i> {{ __('Change Rank') }}
-                          </a>
-                        </li>
-                        @if($isFallen)
-                          <li>
-                            <a class="dropdown-item text-success btn-status-change" href="javascript:void(0);" data-id="{{ $adv->id }}" data-status="active" data-name="{{ $adv->character_name }}">
-                              <i class="icon-base ti tabler-heart-rate-monitor me-2"></i> {{ __('Revive Adventurer (Active)') }}
-                            </a>
-                          </li>
-                        @else
-                          <li>
-                            <a class="dropdown-item text-danger btn-status-change" href="javascript:void(0);" data-id="{{ $adv->id }}" data-status="kia" data-name="{{ $adv->character_name }}">
-                              <i class="icon-base ti tabler-skull me-2"></i> {{ __('Fallen in Battle (KIA)') }}
-                            </a>
-                          </li>
-                          <li>
-                            <a class="dropdown-item text-warning btn-status-change" href="javascript:void(0);" data-id="{{ $adv->id }}" data-status="mia" data-name="{{ $adv->character_name }}">
-                              <i class="icon-base ti tabler-compass me-2"></i> {{ __('Declare Missing (MIA)') }}
-                            </a>
-                          </li>
-                        @endif
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                          <a class="dropdown-item text-danger btn-delete-adv" href="javascript:void(0);" data-id="{{ $adv->id }}" data-name="{{ $adv->character_name }}">
-                            <i class="icon-base ti tabler-trash me-2"></i> {{ __('Delete Adventurer') }}
-                          </a>
-                        </li>
-                      </ul>
-                    </div>
-                  @else
-                    <button type="button" class="btn btn-xs btn-label-secondary rounded-pill btn-open-profile xp-row-action" data-id="{{ $adv->id }}">
-                      <i class="icon-base ti tabler-eye me-1"></i> {{ __('View') }}
-                    </button>
-                  @endif
-                </div>
-              </td>
-            </tr>
-          @empty
-            <tr>
-              <td colspan="8" class="text-center py-4 text-body-secondary">
-                <i class="icon-base ti tabler-info-circle fs-3 d-block mb-1"></i>
-                {{ __('No records found.') }}
-              </td>
-            </tr>
-          @endforelse
-        </tbody>
-      </table>
+  <div id="xpEmptyState" class="text-center p-6 d-none">
+    <p class="mb-3">{{ __('No records found.') }}</p>
+    <div class="d-flex flex-wrap justify-content-center gap-2">
+      <button type="button" class="btn btn-sm btn-label-primary d-none" id="btnOtherTab"></button>
+      <button type="button" class="btn btn-sm btn-label-secondary btn-clear-filters">{{ __('Clear Filters') }}</button>
     </div>
   </div>
 
-  <!-- VIEW 2: CARDS / GRID VIEW (RPG CHARACTER CARDS) -->
-  <div id="viewContainerCards" class="p-4 d-none">
-    <div class="row g-4" id="cardsGridContainer">
-      <div class="col-12 text-center py-5 text-body-secondary" id="cardsLoadingPlaceholder">
-        <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
-        <span>{{ __('Loading character cards...') }}</span>
-      </div>
-    </div>
+  <div class="card-footer border-top d-flex flex-wrap align-items-center justify-content-between gap-3 py-3">
+    <small class="text-body-secondary xp-num" id="xpResultCount" aria-live="polite"></small>
+    <button type="button" class="btn btn-sm btn-label-primary d-none" id="btnShowMore">{{ __('Show More') }}</button>
   </div>
 </div>
+</div>
 
-<!-- ================= OFFCANVAS DRAWERS (VUEXY DEMO ARCHITECTURE) ================= -->
+@if($isAdmin)
+<!-- One shared action menu, copied into a row when its menu is opened -->
+<template id="xpRowMenuTemplate">
+  <li><button type="button" class="dropdown-item btn-edit-adv"><i class="icon-base ti tabler-pencil icon-sm me-2"></i>{{ __('Edit') }}</button></li>
+  <li><button type="button" class="dropdown-item btn-change-rank"><i class="icon-base ti tabler-award icon-sm me-2"></i>{{ __('Change Rank') }}</button></li>
+  <li data-for="fallen"><button type="button" class="dropdown-item btn-status-change" data-status="active"><i class="icon-base ti tabler-heart-rate-monitor icon-sm me-2"></i>{{ __('Revive Adventurer (Active)') }}</button></li>
+  <li data-for="roster"><button type="button" class="dropdown-item btn-status-change" data-status="kia"><i class="icon-base ti tabler-skull icon-sm me-2"></i>{{ __('Fallen in Battle (KIA)') }}</button></li>
+  <li data-for="roster"><button type="button" class="dropdown-item btn-status-change" data-status="mia"><i class="icon-base ti tabler-compass icon-sm me-2"></i>{{ __('Declare Missing (MIA)') }}</button></li>
+  <li><hr class="dropdown-divider"></li>
+  <li><button type="button" class="dropdown-item text-danger btn-delete-adv"><i class="icon-base ti tabler-trash icon-sm me-2"></i>{{ __('Delete Adventurer') }}</button></li>
+</template>
+@endif
 
 <!-- 1. Offcanvas: Add New Adventurer -->
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvasAddAdventurer" aria-labelledby="offcanvasAddAdventurerLabel" style="width: 480px;">
@@ -998,87 +745,6 @@
   </div>
 </div>
 
-<!-- 3. Offcanvas: Hero Adventurer Profile Sheet -->
-<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvasAdventurerProfile" aria-labelledby="offcanvasAdventurerProfileLabel" style="width: 500px;">
-  <div class="offcanvas-header border-bottom">
-    <h5 id="offcanvasAdventurerProfileLabel" class="offcanvas-title fw-bold text-heading d-flex align-items-center gap-2">
-      <i class="icon-base ti tabler-id text-primary"></i>
-      <span>{{ __('Adventurer Profile Sheet') }}</span>
-    </h5>
-    <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas" aria-label="{{ __('Close') }}"></button>
-  </div>
-  <div class="offcanvas-body flex-grow-1 p-4" id="profileDrawerContent">
-    <!-- Content injected dynamically via JS -->
-  </div>
-</div>
-
-<!-- 4. Modal: Quick XP Award (Single) -->
-<div class="modal fade" id="modalQuickXp" tabindex="-1" aria-labelledby="modalQuickXpLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header border-bottom pb-3">
-        <h5 class="modal-title fw-bold text-heading d-flex align-items-center gap-2" id="modalQuickXpLabel">
-          <i class="icon-base ti tabler-plus text-success"></i>
-          <span>{{ __('Add Quick XP Award') }}</span>
-        </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
-      </div>
-      <form id="formQuickXp">
-        @csrf
-        <input type="hidden" id="quickXpAdventurerId" name="id">
-
-        <div class="modal-body py-4">
-          <div class="d-flex align-items-center justify-content-between bg-body border rounded p-3 mb-3">
-            <div>
-              <span class="text-body-secondary small">{{ __('Adventurer:') }}</span>
-              <h6 class="mb-0 fw-bold text-heading" id="quickXpTargetName">—</h6>
-            </div>
-            <div class="text-end">
-              <span class="text-body-secondary small">{{ __('Current XP:') }}</span>
-              <h6 class="mb-0 fw-bold font-monospace text-primary" id="quickXpCurrentXp">0 XP</h6>
-            </div>
-          </div>
-
-          <label class="form-label small fw-semibold">{{ __('Select Quick Amount:') }}</label>
-          <div class="d-flex flex-wrap gap-2 mb-3">
-            <button type="button" class="btn btn-xs btn-label-primary rounded-pill font-monospace btn-xp-preset" data-amount="100">+100</button>
-            <button type="button" class="btn btn-xs btn-label-primary rounded-pill font-monospace btn-xp-preset" data-amount="250">+250</button>
-            <button type="button" class="btn btn-xs btn-label-primary rounded-pill font-monospace btn-xp-preset" data-amount="500">+500</button>
-            <button type="button" class="btn btn-xs btn-label-primary rounded-pill font-monospace btn-xp-preset" data-amount="1000">+1,000</button>
-            <button type="button" class="btn btn-xs btn-label-primary rounded-pill font-monospace btn-xp-preset" data-amount="2500">+2,500</button>
-          </div>
-
-          <div class="mb-3">
-            <label class="form-label fw-semibold" for="quickXpAmount">{{ __('XP Amount to Add') }} <span class="text-danger">*</span></label>
-            <input type="number" class="form-control form-control-lg font-monospace text-primary fw-bold" id="quickXpAmount" name="amount" placeholder="{{ __('e.g. 500') }}" required min="1" max="500000">
-          </div>
-
-          <div class="mb-3">
-            <label class="form-label fw-semibold" for="quickXpCategory">{{ __('XP Category') }}</label>
-            <select class="form-select" id="quickXpCategory" name="category">
-              <option value="mission" selected>{{ __('Quest XP (+1 Quest Count)') }}</option>
-              <option value="report">{{ __('Report / RP Writing XP') }}</option>
-              <option value="rank">{{ __('Rank Promotion Bonus') }}</option>
-              <option value="extra">{{ __('Extra (EX) XP') }}</option>
-              <option value="bailiff">{{ __('Bailiff Bonus') }}</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="form-label small" for="quickXpNote">{{ __('Note / Session Title') }}</label>
-            <input type="text" class="form-control" id="quickXpNote" name="note" placeholder="{{ __('e.g. Session #14 Dragon Den') }}">
-          </div>
-        </div>
-
-        <div class="modal-footer border-top pt-3">
-          <button type="button" class="btn btn-label-secondary rounded-pill" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
-          <button type="submit" class="btn btn-success rounded-pill" id="btnSubmitQuickXp">{{ __('Award XP') }}</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-
 @endsection
 
 @section('page-script')
@@ -1086,619 +752,435 @@
 <script type="application/json" id="xpTrackerOrder">@json(array_keys($adventurersData))</script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+  const $ = id => document.getElementById(id);
   const fastXpThresholds = @json($fastThresholds);
-  let adventurerOrder = [];
-  function loadAdventurersData(source) {
-    window.adventurersData = JSON.parse(source.getElementById('xpTrackerData').textContent);
-    adventurerOrder = JSON.parse(source.getElementById('xpTrackerOrder').textContent);
-  }
-  loadAdventurersData(document);
-  window.isAdmin = {{ $isAdmin ? 'true' : 'false' }};
-  let activeTabFilter = 'roster';
-
+  const trackerUrl = @json(url('/valiant-shade/pages/xp-tracker'));
+  const csrfToken = @json(csrf_token());
   const i18n = {
-    quickXpSuccessTitle: @json(__('XP Awarded!')),
     updatedTitle: @json(__('Updated!')),
     successTitle: @json(__('Success!')),
     errorTitle: @json(__('Error!')),
     networkError: @json(__('A network error occurred.')),
+    serverError: @json(__('The server could not process the request. Check the application logs.')),
     confirm: @json(__('Yes, Confirm')),
     cancel: @json(__('Cancel')),
-    statusUpdateTitle: @json(__('Update Status')),
-    statusUpdateText: @json(__('Status will be changed for adventurer ":name". Do you confirm?')),
-    kiaTitle: @json(__('Declare KIA (Fallen)')),
-    kiaText: @json(__('":name" will be marked as fallen in battle and moved to the Hall of Fame.')),
-    miaTitle: @json(__('Declare MIA (Missing)')),
-    miaText: @json(__('":name" will be marked as missing in action and moved to the Hall of Fame.')),
-    reviveTitle: @json(__('Recall to Ranks (Revive)')),
-    reviveText: @json(__('":name" will be revived and restored to the active roster.')),
+    status: {
+      kia: { title: @json(__('Declare KIA (Fallen)')), text: @json(__('":name" will be marked as fallen in battle and moved to the Fallen / Retired tab.')) },
+      mia: { title: @json(__('Declare MIA (Missing)')), text: @json(__('":name" will be marked as missing in action and moved to the Fallen / Retired tab.')) },
+      active: { title: @json(__('Recall to Ranks (Revive)')), text: @json(__('":name" will be revived and restored to the active roster.')) }
+    },
     deleteTitle: @json(__('Delete Adventurer?')),
     deleteText: @json(__('":name" will be permanently deleted. This action cannot be undone!')),
     deleteConfirm: @json(__('Yes, Delete')),
-    clearTitle: @json(__('Delete all XP records?')),
-    clearText: @json(__('All XP Tracker records will be removed, including records hidden by filters. Characters and quest reports will not be deleted. Records linked to distributed quest XP cannot be deleted.')),
-    importTitle: @json(__('Import XP data?')),
-    importText: @json(__('Matching XP records will be updated. Other records, characters and quest reports will not be deleted.')),
-    importSuccess: @json(__('Data Imported')),
-    importFailure: @json(__('Data import failed')),
-    serverError: @json(__('The server could not process the request. Check the application logs.')),
     deletedTitle: @json(__('Deleted!')),
     levelPrefix: @json(__('Level ')),
-    maximum: @json(__('Maximum')),
-    maximumLevel: @json(__('Maximum Level')),
-    remainingLabel: @json(__('Remaining: ')),
-    toNextLevelLabel: @json(__('To Next Level: ')),
-    progressLabel: @json(__('Progress: %')),
-    unclaimed: @json(__('Unclaimed')),
-    unknown: @json(__('Unknown')),
-    playerLabel: @json(__('Player: ')),
-    questsLabel: @json(__('Quests')),
-    sessionsCountLabel: @json(__('Sessions')),
-    questXpShort: @json(__('Quest: ')),
-    reportXpShort: @json(__('Report: ')),
-    extraXpShort: @json(__('EX: ')),
-    profileBtn: @json(__('Profile')),
-    awardXpBtn: @json(__('Award XP')),
-    quickXpBtn: @json(__('Add Quick XP')),
-    editBtn: @json(__('Edit')),
-    changeRank: @json(__('Change Rank')),
-    allRanks: @json(__('All Ranks')),
-    ranksSelected: @json(__(':count selected', ['count' => '__COUNT__'])),
-    allStatuses: @json(__('All Statuses')),
-    statusesSelected: @json(__(':count statuses', ['count' => '__COUNT__'])),
-    noRecords: @json(__('No records found.')),
-    historyNotes: @json(__('Adventurer History & Notes:')),
-    xpDistribution: @json(__('XP Component Distribution')),
-    questXp: @json(__('Quest XP')),
-    reportXp: @json(__('Report XP')),
-    rankXp: @json(__('Rank XP')),
-    extraXp: @json(__('Extra (EX)')),
-    bailiffXp: @json(__('Bailiff')),
+    resultCount: @json(__('Showing :shown of :total characters')),
+    inRoster: @json(__(':count results in Characters')),
+    inFallen: @json(__(':count results in Fallen / Retired')),
+    breakdown: @json(__('XP Breakdown')),
+    noBreakdown: @json(__('No XP breakdown was recorded for this character.')),
+    breakdownDiffers: @json(__('The parts add up to :sum XP; the recorded total is :total XP.')),
+    totalXp: @json(__('Total XP')),
     questCount: @json(__('Quest Count')),
-    ranks: {
-      'Aday': @json(__('Candidate')),
-      'Üye': @json(__('Member')),
-      'Kıdemli': @json(__('Veteran')),
-      'Uzman': @json(__('Expert')),
-      'Clerk': @json(__('Clerk')),
-      'Gezgin': @json(__('Wanderer')),
-      'Inaktif': @json(__('Inactive'))
-    }
+    nextLevel: @json(__('Next Level At')),
+    notes: @json(__('Notes')),
+    rank: @json(__('Rank'))
   };
+  const xpParts = [
+    ['mission', @json(__('Quest XP'))],
+    ['report', @json(__('Report XP'))],
+    ['rank', @json(__('Rank Bonus XP'))],
+    ['extra', @json(__('Extra (EX) XP'))],
+    ['bailiff', @json(__('Bailiff XP'))],
+    ['bonus', @json(__('Other Bonus XP'))]
+  ];
 
-  // Helper: Fast Progression Level calculation
-  function calculateLevel(xp, rank = '') {
-    let lvl = 1;
-    for (const [level, threshold] of Object.entries(fastXpThresholds)) {
-      if (xp >= threshold) {
-        lvl = parseInt(level);
-      } else {
-        break;
-      }
-    }
-    return String(rank).toUpperCase().includes('MARGRAVE (U)') ? Math.min(20, lvl + 1) : lvl;
+  const numberFormat = new Intl.NumberFormat('en-US');
+  const fmt = value => numberFormat.format(Number(value) || 0);
+  const fill = (text, values) => text.replace(/:(\w+)/g, (match, key) => key in values ? values[key] : match);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
+  // "Carli" also finds "Çarli", "isik" also finds "Işık"
+  const normalize = value => String(value ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+  const isFallen = adv => adv.category === 'fallen';
+
+  let adventurers = {};
+  let order = [];
+  let rows = new Map();
+
+  function loadTracker(source) {
+    adventurers = JSON.parse(source.getElementById('xpTrackerData').textContent);
+    order = JSON.parse(source.getElementById('xpTrackerOrder').textContent);
+    for (const adv of Object.values(adventurers)) adv.searchText = normalize(`${adv.character_name} ${adv.player_name ?? ''}`);
+    rows = new Map([...document.querySelectorAll('.adventurer-row')].map(row => [Number(row.dataset.id), row]));
   }
 
-  // View Switcher (Table vs Cards)
-  const btnViewTable = document.getElementById('btnViewTable');
-  const btnViewCards = document.getElementById('btnViewCards');
-  const viewTable = document.getElementById('viewContainerTable');
-  const viewCards = document.getElementById('viewContainerCards');
+  /* ---------- Filters, tabs and views ---------- */
+  const searchInput = $('searchTable');
+  const filterLevel = $('filterLevel');
+  const rankOptions = [...document.querySelectorAll('.rank-filter-option')];
+  const statusOptions = [...document.querySelectorAll('.status-filter-option')];
+  const cardsContainer = $('cardsGridContainer');
+  let activeTab = 'roster';
+  let activeView = localStorage.getItem('xpTrackerView') === 'cards' ? 'cards' : 'table';
+  let expandedId = null;
+  const pageSize = @json($pageSize);
+  let limit = pageSize;
+  let matches = [];
+  let visibleIds = [];
 
-  btnViewTable.addEventListener('click', function() {
-    btnViewTable.classList.add('active');
-    btnViewCards.classList.remove('active');
-    viewTable.classList.remove('d-none');
-    viewCards.classList.add('d-none');
-  });
+  const checkedValues = options => new Set(options.filter(option => option.checked).map(option => option.value));
 
-  btnViewCards.addEventListener('click', function() {
-    btnViewCards.classList.add('active');
-    btnViewTable.classList.remove('active');
-    viewCards.classList.remove('d-none');
-    viewTable.classList.add('d-none');
-    renderCardsView();
-  });
-
-  // Top KPI Card Clicks to Filter
-  document.querySelectorAll('.filter-card').forEach(card => {
-    card.addEventListener('click', function() {
-      const filter = this.dataset.filter;
-      if (filter === 'roster') {
-        document.getElementById('tab-guild-btn').click();
-      } else if (filter === 'fallen') {
-        document.getElementById('tab-fallen-btn').click();
-      }
+  function matchingIds(tab) {
+    const term = normalize(searchInput.value.trim());
+    const ranks = checkedValues(rankOptions);
+    const statuses = checkedValues(statusOptions);
+    const allRanks = ranks.size === rankOptions.length;
+    return order.filter(id => {
+      const adv = adventurers[id];
+      return isFallen(adv) === (tab === 'fallen')
+        && (tab !== 'fallen' || statuses.has(adv.status))
+        && (allRanks || ranks.has(adv.rank))
+        && (!filterLevel.value || rows.get(id).dataset.level === filterLevel.value)
+        && (!term || adv.searchText.includes(term));
     });
-  });
-
-  // Tab Filtering Buttons
-  document.querySelectorAll('.tab-filter-btn').forEach(btn => {
-    btn.addEventListener('click', function() {
-      document.querySelectorAll('.tab-filter-btn').forEach(b => b.classList.remove('active'));
-      this.classList.add('active');
-      activeTabFilter = this.dataset.filter;
-      updateStatusFilterVisibility();
-      applyFilters();
-    });
-  });
-
-  // Filtering Logic
-  const searchInput = document.getElementById('searchTable');
-  const rankFilterOptions = [...document.querySelectorAll('.rank-filter-option')];
-  const statusFilterOptions = [...document.querySelectorAll('.status-filter-option')];
-  const rankFilterLabel = document.getElementById('rankFilterLabel');
-  const statusFilterLabel = document.getElementById('statusFilterLabel');
-  const statusFilterDropdown = document.getElementById('btnStatusFilter').closest('.dropdown');
-  const filterLevel = document.getElementById('filterLevel');
-  const btnClear = document.getElementById('btnClearFilters');
-  const xpTrackerCard = document.getElementById('xpTrackerCard');
-  const chkFallenRed = document.getElementById('chkFallenRed');
-  const fallenRedSetting = 'xpTrackerFallenRed';
-
-  function updateStatusFilterVisibility() {
-    statusFilterDropdown.classList.toggle('d-none', activeTabFilter !== 'fallen');
   }
-
-  function getSelectedRanks() {
-    return rankFilterOptions.filter(option => option.checked).map(option => option.value);
-  }
-
-  function getSelectedStatuses() {
-    return statusFilterOptions.filter(option => option.checked).map(option => option.value);
-  }
-
-  function updateFilterLabels() {
-    const selectedRanks = getSelectedRanks();
-    const selectedStatuses = getSelectedStatuses();
-    rankFilterLabel.textContent = selectedRanks.length === rankFilterOptions.length
-      ? i18n.allRanks
-      : i18n.ranksSelected.replace('__COUNT__', selectedRanks.length);
-    statusFilterLabel.textContent = selectedStatuses.length === statusFilterOptions.length
-      ? i18n.allStatuses
-      : i18n.statusesSelected.replace('__COUNT__', selectedStatuses.length);
-  }
-
-  if (localStorage.getItem(fallenRedSetting) === 'true') {
-    chkFallenRed.checked = true;
-    xpTrackerCard.classList.add('xp-fallen-highlight');
-  }
-  chkFallenRed.addEventListener('change', function() {
-    localStorage.setItem(fallenRedSetting, this.checked ? 'true' : 'false');
-    xpTrackerCard.classList.toggle('xp-fallen-highlight', this.checked);
-  });
 
   function applyFilters() {
-    const term = searchInput.value.toLowerCase().trim();
-    const selectedRanks = getSelectedRanks();
-    const selectedStatuses = getSelectedStatuses();
-    const levelVal = filterLevel.value;
-    updateFilterLabels();
+    limit = pageSize;
+    updateList();
+  }
 
-    let position = 0;
-    // Filter Table Rows
-    document.querySelectorAll('.adventurer-row').forEach(row => {
-      const category = row.dataset.category;
-      const name = row.dataset.name || '';
-      const player = row.dataset.player || '';
-      const rank = row.dataset.rank || '';
-      const level = row.dataset.level || '';
-      const status = row.dataset.status || '';
-      const matchCategory = activeTabFilter === 'fallen'
-        ? category === 'fallen' && selectedStatuses.includes(status)
-        : category !== 'fallen';
+  function updateList() {
+    matches = matchingIds(activeTab);
+    visibleIds = matches.slice(0, limit);
+    const visible = new Set(visibleIds);
+    rows.forEach((row, id) => { row.hidden = !visible.has(id); });
+    visibleIds.forEach((id, index) => { rows.get(id).querySelector('.xp-position').textContent = index + 1; });
+    $('btnShowMore').classList.toggle('d-none', matches.length <= limit);
 
-      const matchSearch = !term || name.includes(term) || player.includes(term);
-      const matchRank = selectedRanks.includes(rank);
-      const matchLevel = !levelVal || level === levelVal;
+    const filterCount = [
+      rankOptions.some(option => !option.checked),
+      activeTab === 'fallen' && statusOptions.some(option => !option.checked),
+      filterLevel.value !== ''
+    ].filter(Boolean).length;
+    $('activeFilterCount').textContent = filterCount;
+    $('activeFilterCount').classList.toggle('d-none', filterCount === 0);
 
-      if (matchCategory && matchSearch && matchRank && matchLevel) {
-        row.style.display = '';
-        row.querySelector('.xp-position').textContent = ++position;
-      } else {
-        row.style.display = 'none';
-        row.querySelector('.xp-position').textContent = '';
-      }
+    $('xpResultCount').textContent = fill(i18n.resultCount, { shown: visibleIds.length, total: matches.length });
+
+    const isEmpty = visibleIds.length === 0;
+    $('xpEmptyState').classList.toggle('d-none', !isEmpty);
+    if (isEmpty) {
+      const otherTab = activeTab === 'fallen' ? 'roster' : 'fallen';
+      const otherCount = matchingIds(otherTab).length;
+      $('btnOtherTab').classList.toggle('d-none', otherCount === 0);
+      $('btnOtherTab').textContent = fill(otherTab === 'fallen' ? i18n.inFallen : i18n.inRoster, { count: otherCount });
+    }
+    renderView();
+  }
+
+  function renderView() {
+    const showCards = activeView === 'cards';
+    const isEmpty = visibleIds.length === 0;
+    $('viewContainerTable').classList.toggle('d-none', showCards || isEmpty);
+    $('viewContainerCards').classList.toggle('d-none', !showCards || isEmpty);
+    [['btnViewTable', !showCards], ['btnViewCards', showCards]].forEach(([id, active]) => {
+      $(id).classList.toggle('btn-label-primary', active);
+      $(id).classList.toggle('btn-label-secondary', !active);
+      $(id).setAttribute('aria-pressed', active);
     });
-
-    if (!viewCards.classList.contains('d-none')) {
-      renderCardsView();
-    }
+    cardsContainer.innerHTML = showCards ? visibleIds.map(cardHtml).join('') : '';
+    renderDetail();
   }
 
-  // Dynamic Cards View Renderer
-  function renderCardsView() {
-    const container = document.getElementById('cardsGridContainer');
-    if (!container) return;
-
-    const term = searchInput ? searchInput.value.toLowerCase().trim() : '';
-    const selectedRanks = getSelectedRanks();
-    const selectedStatuses = getSelectedStatuses();
-    const levelVal = filterLevel ? filterLevel.value : '';
-
-    let html = '';
-    let count = 0;
-
-    for (const id of adventurerOrder) {
-      const adv = window.adventurersData[id];
-      const category = ['kia', 'mia', 'retired'].includes(adv.status) ? 'fallen' : adv.category;
-      const matchCategory = activeTabFilter === 'fallen'
-        ? category === 'fallen' && selectedStatuses.includes(adv.status)
-        : category !== 'fallen';
-
-      const name = (adv.character_name || '').toLowerCase();
-      const player = (adv.player_name || '').toLowerCase();
-      const matchSearch = !term || name.includes(term) || player.includes(term);
-      const matchRank = selectedRanks.includes(adv.rank);
-      const effLevel = Math.max(1, Math.min(20, Number(adv.level) || calculateLevel(adv.total_xp, adv.rank)));
-      const matchLevel = !levelVal || String(effLevel) === levelVal;
-
-      if (matchCategory && matchSearch && matchRank && matchLevel) {
-        count++;
-        const isFallen = ['kia', 'mia', 'retired'].includes(adv.status);
-        const isKia = adv.status === 'kia' || (adv.reason && adv.reason.toUpperCase() === 'KIA');
-        const isMia = adv.status === 'mia' || (adv.reason && adv.reason.toUpperCase() === 'MIA');
-
-        let rankColor = 'bg-label-secondary';
-        let rawRank = adv.rank || 'Aday';
-        let rankText = i18n.ranks[rawRank] || rawRank;
-        if (isKia) { rankColor = 'bg-label-danger'; rankText = 'KIA'; }
-        else if (isMia) { rankColor = 'bg-label-warning'; rankText = 'MIA'; }
-        else if (adv.status === 'retired') { rankColor = 'bg-label-danger'; rankText = 'Retired'; }
-        else {
-          rankColor = {
-            'Clerk': 'bg-label-info',
-            'Aday': 'bg-label-secondary',
-            'Üye': 'bg-label-primary',
-            'Uzman': 'bg-label-success',
-            'Kıdemli': 'bg-label-warning',
-            'Gezgin': 'bg-label-info',
-            'Inaktif': 'bg-label-dark',
-          }[adv.rank] || 'bg-label-secondary';
-        }
-
-        const levelBadgeColor = effLevel >= 10 ? 'bg-label-danger' : (effLevel >= 6 ? 'bg-label-warning' : (effLevel >= 3 ? 'bg-label-primary' : 'bg-label-secondary'));
-        const baseLevel = calculateLevel(adv.total_xp);
-        const nextLevel = effLevel >= 20 ? baseLevel : Math.min(20, baseLevel + 1);
-        const nextLevelXp = fastXpThresholds[nextLevel] || 2400000;
-        const currentBaseXp = fastXpThresholds[baseLevel] || 0;
-        const progressPercent = effLevel >= 20 ? 100 : (nextLevelXp > currentBaseXp 
-          ? Math.round(Math.max(0, Math.min(100, ((adv.total_xp - currentBaseXp) / (nextLevelXp - currentBaseXp)) * 100))) 
-          : 100);
-        const remainingXp = Math.max(0, nextLevelXp - adv.total_xp);
-        const progressLabel = effLevel >= 20 
-          ? `${adv.total_xp.toLocaleString()} / ${nextLevelXp.toLocaleString()} XP (MAX)`
-          : `${adv.total_xp.toLocaleString()} / ${nextLevelXp.toLocaleString()} XP`;
-
-        html += `
-          <div class="col-12 col-sm-6 col-lg-4 col-xl-3 adventurer-card-col ${isFallen ? 'fallen-row' : ''}" data-id="${adv.id}">
-            <div class="card h-100 border shadow-xs adventurer-card">
-              <div class="card-body p-4 d-flex flex-column justify-content-between">
-                <div>
-                  <div class="d-flex align-items-start justify-content-between mb-3">
-                    <div class="d-flex align-items-center gap-3">
-                      <span class="badge bg-label-secondary font-monospace">#${count}</span>
-                      <div class="avatar avatar-md cursor-pointer btn-open-profile" data-id="${adv.id}">
-                        <span class="avatar-initial rounded-circle ${isFallen ? 'bg-label-danger' : 'bg-label-primary'} fw-bold fs-5 text-uppercase">
-                          ${adv.character_name.substring(0, 2)}
-                        </span>
-                      </div>
-                      <div>
-                        <h6 class="mb-0 text-heading fw-bold cursor-pointer btn-open-profile" data-id="${adv.id}">
-                          ${adv.character_name}
-                        </h6>
-                        <small class="text-body-secondary">${adv.player_name || i18n.unclaimed}</small>
-                      </div>
-                    </div>
-                    <span class="badge ${rankColor} rounded-pill font-monospace" style="font-size: 0.72rem;">
-                      ${rankText}
-                    </span>
-                  </div>
-
-                  <div class="bg-body border rounded p-3 mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                      <span class="badge ${levelBadgeColor} font-monospace fw-bold">Lv ${effLevel}</span>
-                      <span class="fw-bold font-monospace text-heading" style="font-size: 0.85rem;">${isFallen ? `${Number(adv.total_xp || 0).toLocaleString()} XP` : progressLabel}</span>
-                    </div>
-                    ${isFallen ? '' : `
-                    <div class="progress rounded-pill shadow-xs" style="height: 7px;">
-                      <div class="progress-bar bg-primary progress-bar-animated-smooth" role="progressbar" style="width: ${progressPercent}%;"></div>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center mt-1">
-                      <small class="text-body-secondary font-monospace" style="font-size: 0.72rem;">%${progressPercent}</small>
-                      <small class="text-body-secondary font-monospace" style="font-size: 0.72rem;">
-                        ${effLevel >= 20 ? i18n.maximum : `${i18n.remainingLabel}<strong>${remainingXp.toLocaleString()} XP</strong>`}
-                      </small>
-                    </div>`}
-                  </div>
-
-                  <div class="d-flex flex-wrap gap-1 mb-3">
-                    ${adv.mission_xp > 0 ? `<span class="badge bg-label-success rounded-pill font-monospace" style="font-size: 0.7rem;">${i18n.questXpShort}${adv.mission_xp.toLocaleString()}</span>` : ''}
-                    ${adv.report_xp > 0 ? `<span class="badge bg-label-info rounded-pill font-monospace" style="font-size: 0.7rem;">${i18n.reportXpShort}${adv.report_xp.toLocaleString()}</span>` : ''}
-                    ${adv.extra_xp > 0 ? `<span class="badge bg-label-warning rounded-pill font-monospace" style="font-size: 0.7rem;">${i18n.extraXpShort}${adv.extra_xp.toLocaleString()}</span>` : ''}
-                    ${adv.sessions_count > 0 ? `<span class="badge bg-body border font-monospace text-heading" style="font-size: 0.7rem;">${adv.sessions_count} ${i18n.questsLabel}</span>` : ''}
-                  </div>
-                </div>
-
-                <div class="pt-3 border-top d-flex align-items-center justify-content-between gap-2">
-                  <button type="button" class="btn btn-xs btn-label-secondary rounded-pill flex-grow-1 btn-open-profile" data-id="${adv.id}">
-                    <i class="icon-base ti tabler-id me-1"></i> ${i18n.profileBtn}
-                  </button>
-                  ${window.isAdmin ? `
-                    <button type="button" class="btn btn-xs btn-primary rounded-pill flex-grow-1 btn-quick-xp" 
-                            data-id="${adv.id}" 
-                            data-name="${adv.character_name}" 
-                            data-xp="${adv.total_xp}">
-                      <i class="icon-base ti tabler-plus me-1"></i> ${i18n.awardXpBtn}
-                    </button>
-                    <button type="button" class="btn btn-xs btn-icon btn-label-primary rounded-circle btn-edit-adv" data-id="${adv.id}" title="${i18n.editBtn}">
-                      <i class="icon-base ti tabler-pencil fs-6"></i>
-                    </button>
-                    <button type="button" class="btn btn-xs btn-icon btn-label-primary rounded-circle btn-change-rank" data-id="${adv.id}" title="${i18n.changeRank}" aria-label="${i18n.changeRank}">
-                      <i class="icon-base ti tabler-award fs-6"></i>
-                    </button>
-                  ` : ''}
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-    }
-
-    if (count === 0) {
-      html = `<div class="col-12 text-center py-5 text-body-secondary"><i class="icon-base ti tabler-info-circle fs-2 d-block mb-2"></i>${i18n.noRecords}</div>`;
-    }
-
-    container.innerHTML = html;
+  // Cards reuse the cells the server already rendered for the table
+  function cardHtml(id) {
+    const cell = selector => rows.get(id).querySelector(selector).innerHTML;
+    return `
+      <div class="xp-card ${isFallen(adventurers[id]) ? 'fallen-row' : ''}" data-id="${id}" tabindex="0">
+        <div class="d-flex align-items-start justify-content-between gap-2 mb-4">${cell('.xp-character')}${cell('.xp-rank')}</div>
+        <div class="xp-level xp-num">${cell('.xp-level')}</div>
+        <div class="d-flex align-items-center justify-content-between gap-2 mt-4">
+          <span class="xp-num"><span class="text-heading fw-medium">${fmt(adventurers[id].total_xp)}</span> XP</span>
+          ${cell('.xp-actions')}
+        </div>
+      </div>`;
   }
 
-  if (searchInput) searchInput.addEventListener('input', applyFilters);
-  rankFilterOptions.forEach(option => option.addEventListener('change', applyFilters));
-  statusFilterOptions.forEach(option => option.addEventListener('change', applyFilters));
-  if (filterLevel) filterLevel.addEventListener('change', applyFilters);
+  const hostFor = id => activeView === 'cards' ? cardsContainer.querySelector(`[data-id="${id}"]`) : rows.get(id);
 
-  if (btnClear) {
-    btnClear.addEventListener('click', function() {
-      searchInput.value = '';
-      rankFilterOptions.forEach(option => option.checked = true);
-      statusFilterOptions.forEach(option => option.checked = true);
-      filterLevel.value = '';
-      document.getElementById('tab-guild-btn').click();
+  function setTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-filter-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.filter === tab);
+      btn.setAttribute('aria-pressed', btn.dataset.filter === tab);
     });
-  }
-  document.getElementById('btnClearRanks').addEventListener('click', function() {
-    rankFilterOptions.forEach(option => option.checked = true);
+    $('statusFilterGroup').classList.toggle('d-none', tab !== 'fallen');
     applyFilters();
+  }
+
+  function resetFilters() {
+    searchInput.value = '';
+    filterLevel.value = '';
+    [...rankOptions, ...statusOptions].forEach(option => { option.checked = true; });
+  }
+
+  function checkRanks(checked) {
+    rankOptions.forEach(option => { option.checked = checked; });
+    applyFilters();
+  }
+
+  document.querySelectorAll('.tab-filter-btn').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.filter)));
+  document.querySelectorAll('.btn-clear-filters').forEach(btn => btn.addEventListener('click', () => {
+    resetFilters();
+    applyFilters();
+  }));
+  [...rankOptions, ...statusOptions, filterLevel].forEach(input => input.addEventListener('change', applyFilters));
+  searchInput.addEventListener('input', applyFilters);
+  $('btnShowMore').addEventListener('click', () => {
+    limit += pageSize;
+    updateList();
+  });
+  $('btnAllRanks').addEventListener('click', () => checkRanks(true));
+  $('btnNoRanks').addEventListener('click', () => checkRanks(false));
+  $('btnOtherTab').addEventListener('click', () => setTab(activeTab === 'fallen' ? 'roster' : 'fallen'));
+  [['btnViewTable', 'table'], ['btnViewCards', 'cards']].forEach(([id, view]) => $(id).addEventListener('click', () => {
+    activeView = view;
+    localStorage.setItem('xpTrackerView', view);
+    renderView();
+  }));
+
+  const chkFallenRed = $('chkFallenRed');
+  const applyFallenRed = () => $('xpTrackerCard').classList.toggle('xp-fallen-highlight', chkFallenRed.checked);
+  chkFallenRed.checked = localStorage.getItem('xpTrackerFallenRed') === 'true';
+  chkFallenRed.addEventListener('change', () => {
+    localStorage.setItem('xpTrackerFallenRed', chkFallenRed.checked);
+    applyFallenRed();
+  });
+  applyFallenRed();
+
+  /* ---------- XP breakdown ---------- */
+  function detailHtml(adv) {
+    const parts = xpParts.map(([key, label]) => ({ key, label, value: Number(adv[`${key}_xp`]) || 0 })).filter(part => part.value > 0);
+    const sum = parts.reduce((total, part) => total + part.value, 0);
+    const percent = value => {
+      const share = value / sum * 100;
+      return share < 1 ? '&lt;1%' : `${Math.round(share)}%`;
+    };
+    const difference = sum + (Number(adv.xp_rounding_adjustment) || 0) - adv.total_xp;
+    const breakdown = parts.length === 0 ? `<p class="text-body-secondary mb-0">${i18n.noBreakdown}</p>` : `
+      <div class="xp-bar" aria-hidden="true">
+        ${parts.map(part => `<span style="--xp-color: var(--xp-${part.key}); flex-grow: ${part.value}" title="${esc(part.label)}: ${fmt(part.value)} XP (${percent(part.value)})"></span>`).join('')}
+      </div>
+      <ul class="xp-legend">
+        ${parts.map(part => `<li><span class="xp-swatch" style="--xp-color: var(--xp-${part.key})"></span>${esc(part.label)}<strong>${fmt(part.value)}</strong><small>${percent(part.value)}</small></li>`).join('')}
+      </ul>
+      ${difference !== 0 ? `<small class="d-block text-body-secondary mt-3">${fill(i18n.breakdownDiffers, { sum: fmt(sum), total: fmt(adv.total_xp) })}</small>` : ''}`;
+
+    return `
+      <div class="xp-detail-body xp-num">
+        <div>
+          <h6 class="mb-3">${i18n.breakdown}</h6>
+          ${breakdown}
+          ${adv.notes ? `<h6 class="mt-4 mb-1">${i18n.notes}</h6><div class="xp-notes">${esc(adv.notes)}</div>` : ''}
+        </div>
+        <dl class="xp-facts">
+          <div class="d-md-none xp-fact-repeat"><dt>${i18n.rank}</dt><dd>${rows.get(adv.id).querySelector('.xp-rank').innerHTML}</dd></div>
+          <div class="d-lg-none xp-fact-repeat"><dt>${i18n.totalXp}</dt><dd>${fmt(adv.total_xp)}</dd></div>
+          ${isFallen(adv) || adv.level >= 20 ? '' : `<div><dt>${i18n.nextLevel}</dt><dd>${fmt(adv.next_level_xp)} XP</dd></div>`}
+          <div><dt>${i18n.questCount}</dt><dd>${fmt(adv.sessions_count)}</dd></div>
+        </dl>
+      </div>`;
+  }
+
+  function renderDetail() {
+    document.querySelectorAll('.xp-detail').forEach(element => element.remove());
+    document.querySelectorAll('.xp-page .is-open').forEach(element => {
+      element.classList.remove('is-open');
+      element.setAttribute('aria-expanded', 'false');
+    });
+    if (!visibleIds.includes(expandedId)) return;
+
+    const host = hostFor(expandedId);
+    const html = detailHtml(adventurers[expandedId]);
+    host.classList.add('is-open');
+    host.setAttribute('aria-expanded', 'true');
+    if (activeView === 'cards') {
+      host.insertAdjacentHTML('beforeend', `<div class="xp-detail">${html}</div>`);
+    } else {
+      host.insertAdjacentHTML('afterend', `<tr class="xp-detail"><td colspan="6">${html}</td></tr>`);
+    }
+  }
+
+  function toggleDetail(host) {
+    const id = Number(host.dataset.id);
+    expandedId = expandedId === id ? null : id;
+    renderDetail();
+  }
+
+  /* ---------- Row actions ---------- */
+  const rowActions = {
+    'btn-edit-adv': adv => openEditDrawer(adv),
+    'btn-change-rank': adv => {
+      $('offcanvasEditAdventurer').addEventListener('shown.bs.offcanvas', () => $('editRank').focus(), { once: true });
+      openEditDrawer(adv);
+    },
+    'btn-delete-adv': adv => deleteAdventurer(adv),
+    'btn-status-change': (adv, btn) => changeStatus(adv, btn.dataset.status)
+  };
+
+  document.addEventListener('click', event => {
+    for (const [className, run] of Object.entries(rowActions)) {
+      const btn = event.target.closest(`.${className}`);
+      if (!btn) continue;
+      const adv = adventurers[btn.closest('[data-id]')?.dataset.id];
+      if (adv) run(adv, btn);
+      return;
+    }
+
+    // A click anywhere else on a row or card opens its XP breakdown
+    const host = event.target.closest('.adventurer-row, .xp-card');
+    if (!host) return;
+    const isControl = event.target.closest('button, .dropdown-menu, .xp-detail');
+    if (isControl || window.getSelection().toString()) return;
+    toggleDetail(host);
   });
 
-  // Initialize initial filter (Guild active members tab)
-  updateStatusFilterVisibility();
-  applyFilters();
+  document.addEventListener('keydown', event => {
+    if (!['Enter', ' '].includes(event.key) || !event.target.matches('.adventurer-row, .xp-card')) return;
+    event.preventDefault();
+    toggleDetail(event.target);
+  });
+
+  // Fill a row's menu only when it is opened
+  document.addEventListener('show.bs.dropdown', event => {
+    const host = event.target.closest('.adventurer-row, .xp-card');
+    const menu = event.target.nextElementSibling;
+    if (!host || menu.childElementCount) return;
+    const items = $('xpRowMenuTemplate').content.cloneNode(true);
+    const unused = isFallen(adventurers[host.dataset.id]) ? 'roster' : 'fallen';
+    items.querySelectorAll(`[data-for="${unused}"]`).forEach(item => item.remove());
+    menu.append(items);
+  });
+
+  /* ---------- Requests ---------- */
+  async function sendRequest(url, { method = 'POST', body } = {}) {
+    const isJson = body && !(body instanceof FormData);
+    let response;
+    try {
+      response = await fetch(url, {
+        method,
+        headers: {
+          'X-CSRF-TOKEN': csrfToken,
+          'Accept': 'application/json',
+          ...(isJson ? { 'Content-Type': 'application/json' } : {})
+        },
+        body: isJson ? JSON.stringify(body) : body
+      });
+    } catch {
+      throw new Error(i18n.networkError);
+    }
+    if (!(response.headers.get('content-type') || '').includes('application/json')) throw new Error(i18n.serverError);
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(response.status >= 500 ? i18n.serverError : (data.message || i18n.serverError));
+    }
+    return data;
+  }
+
+  const showError = (error, title = i18n.errorTitle) => Swal.fire({ icon: 'error', title, text: error.message });
+  const showToast = (title, text) => Swal.fire({
+    toast: true, position: 'top-end', icon: 'success', title, text, timer: 2500, showConfirmButton: false,
+    customClass: { title: 'fs-6' }
+  });
+  const confirmAction = (title, text, confirmButtonText = i18n.confirm, color = 'primary') => Swal.fire({
+    title,
+    text,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText,
+    cancelButtonText: i18n.cancel,
+    customClass: { confirmButton: `btn btn-${color} me-2`, cancelButton: 'btn btn-label-secondary' },
+    buttonsStyling: false
+  }).then(result => result.isConfirmed);
 
   // Refresh rows and counters in place, keeping the active tab, filters and scroll position
   let refreshSequence = 0;
   async function refreshTracker() {
     const sequence = ++refreshSequence;
     try {
-      const response = await fetch(window.location.href, {
-        headers: { 'Accept': 'text/html' },
-        cache: 'no-store'
-      });
+      const response = await fetch(window.location.href, { headers: { 'Accept': 'text/html' }, cache: 'no-store' });
       if (!response.ok) throw new Error(i18n.serverError);
       const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
       if (sequence !== refreshSequence) return;
 
-      loadAdventurersData(fresh);
+      const conflictsOpen = Boolean($('xpSlotConflicts').querySelector('details[open]'));
       const replaceContent = (current, updated) => { current.innerHTML = updated.innerHTML; };
-      replaceContent(
-        document.querySelector('#tableMainAdventurers tbody'),
-        fresh.querySelector('#tableMainAdventurers tbody')
-      );
-      const freshCards = fresh.querySelectorAll('#xpStatistics .card');
-      document.querySelectorAll('#xpStatistics .card').forEach((card, index) => replaceContent(card, freshCards[index]));
+      const bodySelector = '#tableMainAdventurers > tbody';
+      replaceContent(document.querySelector(bodySelector), fresh.querySelector(bodySelector));
       ['badgeGuildCount', 'badgeFallenCount', 'xpSlotConflicts'].forEach(id => {
-        replaceContent(document.getElementById(id), fresh.getElementById(id));
+        replaceContent($(id), fresh.getElementById(id));
       });
-      const playerSelect = document.getElementById('addExistingPlayerName');
-      const freshPlayerSelect = fresh.getElementById('addExistingPlayerName');
-      if (playerSelect && freshPlayerSelect) {
-        const selectedPlayer = playerSelect.value;
-        replaceContent(playerSelect, freshPlayerSelect);
-        playerSelect.value = selectedPlayer;
-      }
-      applyFilters();
+      if (conflictsOpen) $('xpSlotConflicts').querySelector('details')?.setAttribute('open', '');
+      const playerSelect = $('addExistingPlayerName');
+      const selectedPlayer = playerSelect.value;
+      replaceContent(playerSelect, fresh.getElementById('addExistingPlayerName'));
+      playerSelect.value = selectedPlayer;
+      loadTracker(fresh);
+      updateList();
     } catch (error) {
       // The change is already saved; fall back to a full load if the partial refresh fails
       if (sequence === refreshSequence) window.location.reload();
     }
   }
 
-  // Open Adventurer Profile & Edit Drawers via Event Delegation
-  document.addEventListener('click', function(e) {
-    const profileBtn = e.target.closest('.btn-open-profile');
-    if (profileBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const id = profileBtn.dataset.id || profileBtn.closest('[data-id]')?.dataset.id;
-      const adv = window.adventurersData[id];
-      if (adv) openProfileDrawer(adv);
-      return;
+  async function changeStatus(adv, status) {
+    const { title, text } = i18n.status[status];
+    if (!await confirmAction(title, fill(text, { name: adv.character_name }))) return;
+    try {
+      await sendRequest(`${trackerUrl}/${adv.id}/status`, { body: { status, reason: status.toUpperCase() } });
+      refreshTracker();
+      showToast(i18n.updatedTitle, adv.character_name);
+    } catch (error) {
+      showError(error);
     }
+  }
 
-    const rankBtn = e.target.closest('.btn-change-rank');
-    if (rankBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const adv = window.adventurersData[rankBtn.dataset.id];
-      if (adv) {
-        document.getElementById('offcanvasEditAdventurer').addEventListener('shown.bs.offcanvas', () => {
-          document.getElementById('editRank').focus();
-        }, { once: true });
-        openEditDrawer(adv);
+  async function deleteAdventurer(adv) {
+    if (!await confirmAction(i18n.deleteTitle, fill(i18n.deleteText, { name: adv.character_name }), i18n.deleteConfirm, 'danger')) return;
+    try {
+      await sendRequest(`${trackerUrl}/${adv.id}`, { method: 'DELETE' });
+      refreshTracker();
+      showToast(i18n.deletedTitle, adv.character_name);
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  function bindForm(form, button, submit) {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        await submit();
+        refreshTracker();
+      } catch (error) {
+        showError(error);
+      } finally {
+        button.disabled = false;
       }
-      return;
-    }
-
-    const editBtn = e.target.closest('.btn-edit-adv');
-    if (editBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const id = editBtn.dataset.id || editBtn.closest('[data-id]')?.dataset.id;
-      const adv = window.adventurersData[id];
-      if (adv) openEditDrawer(adv);
-      return;
-    }
-  });
-
-  function openProfileDrawer(adv) {
-    const isFallen = adv.status === 'kia' || adv.status === 'mia';
-    const container = document.getElementById('profileDrawerContent');
-
-    const effLevel = Math.max(1, Math.min(20, Number(adv.level) || calculateLevel(adv.total_xp, adv.rank)));
-    const baseLevel = calculateLevel(adv.total_xp);
-    const nextLevel = effLevel >= 20 ? baseLevel : Math.min(20, baseLevel + 1);
-    const nextLevelXp = fastXpThresholds[nextLevel] || 2400000;
-    const currentBaseXp = fastXpThresholds[baseLevel] || 0;
-    const progressPercent = effLevel >= 20 ? 100 : (nextLevelXp > currentBaseXp 
-      ? Math.round(Math.max(0, Math.min(100, ((adv.total_xp - currentBaseXp) / (nextLevelXp - currentBaseXp)) * 100))) 
-      : 100);
-    const remainingXp = Math.max(0, nextLevelXp - adv.total_xp);
-    const progressLabel = effLevel >= 20 
-      ? `${adv.total_xp.toLocaleString()} / ${nextLevelXp.toLocaleString()} XP (MAX)`
-      : `${adv.total_xp.toLocaleString()} / ${nextLevelXp.toLocaleString()} XP`;
-
-    const displayRank = i18n.ranks[adv.rank] || adv.rank;
-
-    container.innerHTML = `
-      <div class="d-flex align-items-center gap-3 p-3 bg-body border rounded mb-4">
-        <div class="avatar avatar-lg">
-          <span class="avatar-initial rounded-circle ${isFallen ? 'bg-label-danger' : 'bg-label-primary'} fw-bold fs-3 text-uppercase">
-            ${adv.character_name.substring(0, 2)}
-          </span>
-        </div>
-        <div>
-          <h5 class="mb-0 fw-bold text-heading">${adv.character_name}</h5>
-          <span class="text-body-secondary small d-flex align-items-center gap-1">
-            <i class="icon-base ti tabler-user fs-6"></i> ${i18n.playerLabel} <strong>${adv.player_name || i18n.unknown}</strong>
-          </span>
-          <div class="mt-1">
-            <span class="badge ${isFallen ? 'bg-label-danger' : 'bg-label-primary'} rounded-pill font-monospace">${displayRank}</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="card bg-body border shadow-none p-4 mb-4">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <span class="text-heading fw-bold fs-5 font-monospace text-primary">Lv ${effLevel}</span>
-          <span class="text-heading fw-bold fs-5 font-monospace">${progressLabel}</span>
-        </div>
-        <div class="progress rounded-pill shadow-xs mb-2" style="height: 8px;">
-          <div class="progress-bar bg-primary" role="progressbar" style="width: ${progressPercent}%;"></div>
-        </div>
-        <div class="d-flex justify-content-between align-items-center small font-monospace text-body-secondary">
-          <span>${i18n.progressLabel}${progressPercent}</span>
-          <span>${effLevel >= 20 ? i18n.maximumLevel : `${i18n.toNextLevelLabel}${remainingXp.toLocaleString()} XP`}</span>
-        </div>
-      </div>
-
-      <h6 class="fw-bold text-heading mb-3 d-flex align-items-center gap-1">
-        <i class="icon-base ti tabler-chart-pie text-primary fs-5"></i> ${i18n.xpDistribution}
-      </h6>
-      <div class="row g-2 mb-4 font-monospace">
-        <div class="col-6">
-          <div class="border rounded p-2 text-center bg-body">
-            <small class="text-body-secondary d-block">${i18n.questXp}</small>
-            <strong class="text-success">${(adv.mission_xp || 0).toLocaleString()}</strong>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="border rounded p-2 text-center bg-body">
-            <small class="text-body-secondary d-block">${i18n.reportXp}</small>
-            <strong class="text-info">${(adv.report_xp || 0).toLocaleString()}</strong>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="border rounded p-2 text-center bg-body">
-            <small class="text-body-secondary d-block">${i18n.rankXp}</small>
-            <strong class="text-primary">${(adv.rank_xp || 0).toLocaleString()}</strong>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="border rounded p-2 text-center bg-body">
-            <small class="text-body-secondary d-block">${i18n.extraXp}</small>
-            <strong class="text-warning">${(adv.extra_xp || 0).toLocaleString()}</strong>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="border rounded p-2 text-center bg-body">
-            <small class="text-body-secondary d-block">${i18n.bailiffXp}</small>
-            <strong class="text-danger">${(adv.bailiff_xp || 0).toLocaleString()}</strong>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="border rounded p-2 text-center bg-body">
-            <small class="text-body-secondary d-block">${i18n.questCount}</small>
-            <strong class="text-heading">${adv.sessions_count || 1} ${i18n.sessionsCountLabel}</strong>
-          </div>
-        </div>
-      </div>
-
-      ${adv.notes ? `
-        <div class="mb-4">
-          <label class="form-label small fw-semibold text-heading">${i18n.historyNotes}</label>
-          <div class="p-3 bg-body border rounded font-monospace small" style="white-space: pre-wrap;">${adv.notes}</div>
-        </div>
-      ` : ''}
-
-      <div class="border-top pt-3 d-flex gap-2">
-        <button type="button" class="btn btn-label-success rounded-pill flex-grow-1 btn-profile-quick-xp" data-id="${adv.id}" data-name="${adv.character_name}" data-xp="${adv.total_xp}">
-          <i class="icon-base ti tabler-plus me-1"></i> ${i18n.quickXpBtn}
-        </button>
-        <button type="button" class="btn btn-label-primary rounded-pill flex-grow-1 btn-profile-edit" data-id="${adv.id}">
-          <i class="icon-base ti tabler-pencil me-1"></i> ${i18n.editBtn}
-        </button>
-      </div>
-    `;
-
-    // Hook quick XP inside profile drawer
-    container.querySelector('.btn-profile-quick-xp').addEventListener('click', function() {
-      bootstrap.Offcanvas.getInstance(document.getElementById('offcanvasAdventurerProfile')).hide();
-      openQuickXpModal(this.dataset.id, this.dataset.name, this.dataset.xp);
     });
-
-    // Hook edit inside profile drawer
-    container.querySelector('.btn-profile-edit').addEventListener('click', function() {
-      bootstrap.Offcanvas.getInstance(document.getElementById('offcanvasAdventurerProfile')).hide();
-      openEditDrawer(window.adventurersData[this.dataset.id]);
-    });
-
-    const offcanvas = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('offcanvasAdventurerProfile'));
-    offcanvas.show();
   }
 
-  // Quick XP Functionality
-  function openQuickXpModal(id, name, xp) {
-    document.getElementById('quickXpAdventurerId').value = id;
-    document.getElementById('quickXpTargetName').textContent = name;
-    document.getElementById('quickXpCurrentXp').textContent = parseInt(xp).toLocaleString() + ' XP';
-    document.getElementById('quickXpAmount').value = '';
-    document.getElementById('quickXpNote').value = '';
-    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQuickXp'));
-    modal.show();
+  /* ---------- Forms ---------- */
+  function calculateLevel(xp, rank = '') {
+    let lvl = 1;
+    for (const [level, threshold] of Object.entries(fastXpThresholds)) {
+      if (xp < threshold) break;
+      lvl = Math.max(1, parseInt(level));
+    }
+    return String(rank).toUpperCase().includes('MARGRAVE (U)') ? Math.min(20, lvl + 1) : lvl;
   }
-
-  document.addEventListener('click', function(e) {
-    const btn = e.target.closest('.btn-quick-xp');
-    if (!btn) return;
-    openQuickXpModal(btn.dataset.id, btn.dataset.name, btn.dataset.xp);
-  });
-
-  document.querySelectorAll('.btn-xp-preset').forEach(btn => {
-    btn.addEventListener('click', function() {
-      document.getElementById('quickXpAmount').value = this.dataset.amount;
-    });
-  });
 
   let editRoundingAdjustment = 0;
   let editSnapshotTotal = null;
@@ -1756,7 +1238,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const total = m + r + rk + ex + b + bo;
     const lvl = calculateLevel(total, document.getElementById('addRank').value);
 
-    document.getElementById('addComputedTotalXp').textContent = total.toLocaleString() + ' XP';
+    document.getElementById('addComputedTotalXp').textContent = fmt(total) + ' XP';
     document.getElementById('addComputedLevel').textContent = i18n.levelPrefix + lvl;
   }
 
@@ -1775,7 +1257,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const componentTotal = m + r + rk + ex + b + bo + editRoundingAdjustment;
     const computed = editSnapshotTotal !== null && (editFallenSnapshot || componentTotal === editSnapshotComponents)
       ? editSnapshotTotal : componentTotal;
-    document.getElementById('editComputedTotalXp').textContent = computed.toLocaleString() + ' XP';
+    document.getElementById('editComputedTotalXp').textContent = fmt(computed) + ' XP';
     document.getElementById('editTotalXp').value = computed;
     const lvl = calculateLevel(computed, document.getElementById('editRank').value);
     document.getElementById('editLevel').value = lvl;
@@ -1818,332 +1300,29 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   updateAddPlayerMode();
 
-  if (formAdd) {
-    formAdd.addEventListener('submit', function(e) {
-      e.preventDefault();
-      const btn = document.getElementById('btnSubmitAddAdventurer');
-      btn.disabled = true;
-
-      updateAddPlayerMode();
-      const formData = new FormData(formAdd);
-      fetch("{{ route('valiant-shade.pages-xp-tracker.store') }}", {
-        method: 'POST',
-        headers: {
-          'X-CSRF-TOKEN': '{{ csrf_token() }}',
-          'Accept': 'application/json'
-        },
-        body: formData
-      })
-      .then(res => res.json())
-      .then(data => {
-        btn.disabled = false;
-        if (data.success) {
-          bootstrap.Offcanvas.getInstance(document.getElementById('offcanvasAddAdventurer'))?.hide();
-          formAdd.reset();
-          updateAddPlayerMode();
-          updateAddPreview();
-          refreshTracker();
-          Swal.fire({
-            icon: 'success',
-            title: i18n.successTitle,
-            text: data.message,
-            timer: 1500,
-            showConfirmButton: false
-          });
-        } else {
-          Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message || 'Error' });
-        }
-      })
-      .catch(() => {
-        btn.disabled = false;
-        Swal.fire({ icon: 'error', title: i18n.errorTitle, text: i18n.networkError });
-      });
-    });
-  }
-
-  // Form Submit: Edit Adventurer (Offcanvas)
-  const formEdit = document.getElementById('formEditAdventurer');
-  if (formEdit) {
-    formEdit.addEventListener('submit', function(e) {
-      e.preventDefault();
-      const id = document.getElementById('editAdventurerId').value;
-      const btn = document.getElementById('btnSubmitEditAdventurer');
-      btn.disabled = true;
-
-      const formData = new FormData(formEdit);
-      fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id, {
-        method: 'POST',
-        headers: {
-          'X-CSRF-TOKEN': '{{ csrf_token() }}',
-          'Accept': 'application/json'
-        },
-        body: formData
-      })
-      .then(res => res.json())
-      .then(data => {
-        btn.disabled = false;
-        if (data.success) {
-          bootstrap.Offcanvas.getInstance(document.getElementById('offcanvasEditAdventurer'))?.hide();
-          refreshTracker();
-          Swal.fire({
-            icon: 'success',
-            title: i18n.updatedTitle,
-            text: data.message,
-            timer: 1500,
-            showConfirmButton: false
-          });
-        } else {
-          Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message || 'Error' });
-        }
-      })
-      .catch(() => {
-        btn.disabled = false;
-        Swal.fire({ icon: 'error', title: i18n.errorTitle, text: i18n.networkError });
-      });
-    });
-  }
-
-  // Form Submit: Single Quick XP
-  const formQuickXp = document.getElementById('formQuickXp');
-  if (formQuickXp) {
-    formQuickXp.addEventListener('submit', function(e) {
-      e.preventDefault();
-      const id = document.getElementById('quickXpAdventurerId').value;
-      const btn = document.getElementById('btnSubmitQuickXp');
-      btn.disabled = true;
-
-      const formData = new FormData(formQuickXp);
-      fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id + "/quick-xp", {
-        method: 'POST',
-        headers: {
-          'X-CSRF-TOKEN': '{{ csrf_token() }}',
-          'Accept': 'application/json'
-        },
-        body: formData
-      })
-      .then(res => res.json())
-      .then(data => {
-        btn.disabled = false;
-        if (data.success) {
-          bootstrap.Modal.getInstance(document.getElementById('modalQuickXp'))?.hide();
-          refreshTracker();
-          Swal.fire({
-            icon: 'success',
-            title: i18n.quickXpSuccessTitle,
-            text: data.message,
-            timer: 1800,
-            showConfirmButton: false
-          });
-        } else {
-          Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message || 'Error' });
-        }
-      })
-      .catch(() => {
-        btn.disabled = false;
-        Swal.fire({ icon: 'error', title: i18n.errorTitle, text: i18n.networkError });
-      });
-    });
-  }
-
-  // Status Change (KIA, MIA, Active)
-  document.addEventListener('click', function(e) {
-    const btn = e.target.closest('.btn-status-change');
-    if (!btn) return;
-    const id = btn.dataset.id;
-    const status = btn.dataset.status;
-    const name = btn.dataset.name;
-
-    let promptTitle = i18n.statusUpdateTitle;
-    let promptText = i18n.statusUpdateText.replace(':name', name);
-
-    if (status === 'kia') {
-      promptTitle = i18n.kiaTitle;
-      promptText = i18n.kiaText.replace(':name', name);
-    } else if (status === 'mia') {
-      promptTitle = i18n.miaTitle;
-      promptText = i18n.miaText.replace(':name', name);
-    } else if (status === 'active') {
-      promptTitle = i18n.reviveTitle;
-      promptText = i18n.reviveText.replace(':name', name);
-    }
-
-    Swal.fire({
-      title: promptTitle,
-      text: promptText,
-      icon: status === 'active' ? 'question' : 'warning',
-      showCancelButton: true,
-      confirmButtonText: i18n.confirm,
-      cancelButtonText: i18n.cancel,
-      customClass: {
-        confirmButton: 'btn btn-primary rounded-pill me-2',
-        cancelButton: 'btn btn-label-secondary rounded-pill'
-      },
-      buttonsStyling: false
-    }).then(result => {
-      if (result.isConfirmed) {
-        fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id + "/status", {
-          method: 'POST',
-          headers: {
-            'X-CSRF-TOKEN': '{{ csrf_token() }}',
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify({ status: status, reason: status.toUpperCase() })
-        })
-        .then(res => res.json())
-        .then(data => {
-          if (data.success) {
-            refreshTracker();
-            Swal.fire({
-              icon: 'success',
-              title: i18n.updatedTitle,
-              text: data.message,
-              timer: 1500,
-              showConfirmButton: false
-            });
-          } else {
-            Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message });
-          }
-        });
-      }
-    });
+  bindForm(formAdd, $('btnSubmitAddAdventurer'), async () => {
+    updateAddPlayerMode();
+    const name = $('addCharacterName').value;
+    await sendRequest(trackerUrl, { body: new FormData(formAdd) });
+    bootstrap.Offcanvas.getInstance($('offcanvasAddAdventurer'))?.hide();
+    formAdd.reset();
+    updateAddPlayerMode();
+    updateAddPreview();
+    showToast(i18n.successTitle, name);
   });
 
-  // Delete Adventurer
-  document.addEventListener('click', function(e) {
-    const btn = e.target.closest('.btn-delete-adv');
-    if (!btn) return;
-    const id = btn.dataset.id;
-    const name = btn.dataset.name;
-
-    Swal.fire({
-      title: i18n.deleteTitle,
-      text: i18n.deleteText.replace(':name', name),
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: i18n.deleteConfirm,
-      cancelButtonText: i18n.cancel,
-      customClass: {
-        confirmButton: 'btn btn-danger rounded-pill me-2',
-        cancelButton: 'btn btn-label-secondary rounded-pill'
-      },
-      buttonsStyling: false
-    }).then(result => {
-      if (result.isConfirmed) {
-        fetch("{{ url('/valiant-shade/pages/xp-tracker') }}/" + id, {
-          method: 'DELETE',
-          headers: {
-            'X-CSRF-TOKEN': '{{ csrf_token() }}',
-            'Accept': 'application/json'
-          }
-        })
-        .then(res => res.json())
-        .then(data => {
-          if (data.success) {
-            refreshTracker();
-            Swal.fire({
-              icon: 'success',
-              title: i18n.deletedTitle,
-              text: data.message,
-              timer: 1500,
-              showConfirmButton: false
-            });
-          } else {
-            Swal.fire({ icon: 'error', title: i18n.errorTitle, text: data.message });
-          }
-        });
-      }
-    });
+  const formEdit = $('formEditAdventurer');
+  bindForm(formEdit, $('btnSubmitEditAdventurer'), async () => {
+    await sendRequest(`${trackerUrl}/${$('editAdventurerId').value}`, { body: new FormData(formEdit) });
+    bootstrap.Offcanvas.getInstance($('offcanvasEditAdventurer'))?.hide();
+    showToast(i18n.updatedTitle, $('editCharacterName').value);
   });
 
-  async function readXpResponse(response) {
-    if (!(response.headers.get('content-type') || '').includes('application/json')) {
-      throw new Error(i18n.serverError);
-    }
-    const data = await response.json();
-    if (!response.ok || !data.success) {
-      throw new Error(response.status >= 500 ? i18n.serverError : (data.message || i18n.serverError));
-    }
-    return data;
-  }
-
-  const btnImportXp = document.getElementById('btnImportXp');
-  const xpTrackerJsonFile = document.getElementById('xpTrackerJsonFile');
-  if (btnImportXp && xpTrackerJsonFile) {
-    btnImportXp.addEventListener('click', async function() {
-      const result = await Swal.fire({
-        title: i18n.importTitle,
-        text: i18n.importText,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: i18n.confirm,
-        cancelButtonText: i18n.cancel
-      });
-      if (result.isConfirmed) xpTrackerJsonFile.click();
-    });
-
-    xpTrackerJsonFile.addEventListener('change', async function() {
-      const file = this.files && this.files[0];
-      if (!file) return;
-      const formData = new FormData();
-      formData.append('file', file);
-      btnImportXp.disabled = true;
-      try {
-        const response = await fetch("{{ route('valiant-shade.pages-xp-tracker.import') }}", {
-          method: 'POST',
-          headers: {
-            'X-CSRF-TOKEN': '{{ csrf_token() }}',
-            'Accept': 'application/json'
-          },
-          body: formData
-        });
-        const data = await readXpResponse(response);
-        await Swal.fire({ icon: data.unmatched.length ? 'warning' : 'success', title: i18n.importSuccess, text: data.message });
-        location.reload();
-      } catch (error) {
-        await Swal.fire({ icon: 'error', title: i18n.importFailure, text: error.message || i18n.networkError });
-      } finally {
-        btnImportXp.disabled = false;
-        xpTrackerJsonFile.value = '';
-      }
-    });
-  }
-
-  const btnClearXp = document.getElementById('btnClearXp');
-  if (btnClearXp) {
-    btnClearXp.addEventListener('click', function() {
-      Swal.fire({
-        title: i18n.clearTitle,
-        text: i18n.clearText,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: i18n.deleteConfirm,
-        cancelButtonText: i18n.cancel,
-        customClass: {
-          confirmButton: 'btn btn-danger rounded-pill me-2',
-          cancelButton: 'btn btn-label-secondary rounded-pill'
-        },
-        buttonsStyling: false
-      }).then(result => {
-        if (!result.isConfirmed) return;
-
-        fetch("{{ route('valiant-shade.pages-xp-tracker.clear') }}", {
-          method: 'DELETE',
-          headers: {
-            'X-CSRF-TOKEN': '{{ csrf_token() }}',
-            'Accept': 'application/json'
-          }
-        })
-        .then(readXpResponse)
-        .then(data => {
-          Swal.fire({ icon: 'success', title: i18n.deletedTitle, text: data.message })
-            .then(() => location.reload());
-        })
-        .catch(error => Swal.fire({ icon: 'error', title: i18n.errorTitle, text: error.message || i18n.networkError }));
-      });
-    });
-  }
-
+  /* ---------- Start ---------- */
+  loadTracker(document);
+  // Links such as ?search=Name may point at a fallen character
+  const startInFallen = searchInput.value && !matchingIds('roster').length && matchingIds('fallen').length;
+  setTab(startInFallen ? 'fallen' : 'roster');
 });
 </script>
 @endsection

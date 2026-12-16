@@ -21,25 +21,17 @@ class GazetteSubmissionImageStore
     {
         self::ensureDirectoryExists();
 
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'jpg');
-        if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-            $ext = 'jpg';
-        }
+        $bytes = WebpImage::fromUpload($file, 'custom_image');
 
         $filename = sprintf(
-            '%s_%s_%s.%s',
+            '%s_%s_%s.webp',
             preg_replace('/[^a-z0-9_-]+/i', '', $prefix) ?: 'sub',
             now()->format('Ymd_His'),
             Str::lower(Str::random(10)),
-            $ext,
         );
 
-        $destination = public_path(self::OUTSOURCE_RELATIVE_DIR);
-
-        try {
-            $file->move($destination, $filename);
-        } catch (\Throwable $e) {
-            throw new RuntimeException('Görsel sunucuya yazılamadı. Klasör yazma izinlerini kontrol edin.', 0, $e);
+        if (@file_put_contents(public_path(self::OUTSOURCE_RELATIVE_DIR.'/'.$filename), $bytes) !== strlen($bytes)) {
+            throw new RuntimeException('Görsel sunucuya yazılamadı. Klasör yazma izinlerini kontrol edin.');
         }
 
         return self::OUTSOURCE_RELATIVE_DIR.'/'.$filename;
@@ -86,14 +78,8 @@ class GazetteSubmissionImageStore
         }
 
         $sourcePath = $file ? $file->getRealPath() : self::uploadedImagePath($source);
-        $image = $sourcePath ? @getimagesize($sourcePath) : false;
-        $extension = match ($image[2] ?? null) {
-            IMAGETYPE_JPEG => 'jpg',
-            IMAGETYPE_PNG => 'png',
-            IMAGETYPE_WEBP => 'webp',
-            default => null,
-        };
-        if (! $sourcePath || ! $extension) {
+        $bytes = $sourcePath ? WebpImage::encodeFile($sourcePath, 2560) : null;
+        if ($bytes === null) {
             throw ValidationException::withMessages([
                 'image' => __('The uploaded news image could not be found or is not a supported image.'),
             ]);
@@ -103,23 +89,9 @@ class GazetteSubmissionImageStore
         if (! is_dir($directory)) {
             File::makeDirectory($directory, 0755, true, true);
         }
-        $relativePath = self::SAVED_RELATIVE_DIR.'/'.$name.'--'.Str::lower(Str::random(10)).'.'.$extension;
+        $relativePath = self::SAVED_RELATIVE_DIR.'/'.$name.'--'.Str::lower(Str::random(10)).'.webp';
         $destination = public_path($relativePath);
-        $input = @fopen($sourcePath, 'rb');
-        if ($input === false) {
-            throw new RuntimeException('Unable to read the news image.');
-        }
-        $sourceStats = fstat($input);
-        $output = @fopen($destination, 'xb');
-        if ($output === false) {
-            fclose($input);
-            throw new RuntimeException('Unable to create the saved news image.');
-        }
-        $copied = @stream_copy_to_stream($input, $output);
-        $flushed = fflush($output);
-        fclose($input);
-        fclose($output);
-        if ($sourceStats === false || $copied === false || $copied !== $sourceStats['size'] || ! $flushed) {
+        if (@file_put_contents($destination, $bytes, LOCK_EX) !== strlen($bytes)) {
             File::delete($destination);
             throw new RuntimeException('Unable to save the complete news image.');
         }

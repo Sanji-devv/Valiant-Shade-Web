@@ -69,7 +69,7 @@ class NewspaperController extends Controller
                 'motto' => (string) config('gazette.motto'),
                 'tagline' => (string) config('gazette.tagline'),
                 'press_name' => (string) config('gazette.press_name'),
-                'crest' => asset((string) config('gazette.crest')),
+                'crest' => \App\ValiantShade\Support\WebpImage::asset((string) config('gazette.crest')),
                 'issue' => array_merge(
                     [
                         'number' => (int) ($issue['number'] ?? 1),

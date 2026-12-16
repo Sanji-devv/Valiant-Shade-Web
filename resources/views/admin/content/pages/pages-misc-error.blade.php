@@ -22,7 +22,7 @@ $configData = \App\Helpers\AdminHelpers::appClasses();
     <p class="mb-6 mx-2">we couldn't find the page you are looking for</p>
     <a href="{{ url('/admin') }}" class="btn btn-primary mb-10">Back to home</a>
     <div class="mt-4">
-      <img src="{{ asset('static/admin/assets/img/illustrations/page-misc-error.png') }}" alt="page-misc-error-light" width="225" class="img-fluid" />
+      <img src="{{ \App\ValiantShade\Support\WebpImage::asset('static/admin/assets/img/illustrations/page-misc-error.png') }}" alt="page-misc-error-light" width="225" class="img-fluid" />
     </div>
   </div>
 </div>

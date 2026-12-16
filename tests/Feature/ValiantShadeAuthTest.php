@@ -233,7 +233,7 @@ class ValiantShadeAuthTest extends TestCase
 
     public function test_dark_mode_cookie_is_applied_to_html(): void
     {
-        $response = $this->withUnencryptedCookies(['valiant-shade-mode' => 'dark'])->get('/valiant-shade');
+        $response = $this->withUnencryptedCookies(['valiant-shade-mode' => 'dark'])->get('/valiant-shade/auth/login-basic');
 
         $response->assertStatus(200);
         $response->assertSee('data-bs-theme="dark"', false);
@@ -259,25 +259,20 @@ class ValiantShadeAuthTest extends TestCase
         $response->assertSee('data-bs-theme="dark"', false);
     }
 
-    public function test_guest_can_browse_pages_freely(): void
+    public function test_guest_is_sent_to_login_from_panel_pages(): void
     {
-        $response1 = $this->get('/valiant-shade');
-        $response1->assertStatus(200);
-
-        $response2 = $this->get('/valiant-shade/dashboard/crm');
-        $response2->assertStatus(200);
-
-        $response3 = $this->get('/valiant-shade/pages/xp-tracker');
-        $response3->assertStatus(200);
+        foreach (['/valiant-shade', '/valiant-shade/dashboard/crm', '/valiant-shade/pages/xp-tracker'] as $path) {
+            $this->get($path)->assertRedirect(route('valiant-shade.auth-login-basic'));
+        }
     }
 
     public function test_guest_does_not_see_misafir_kullanici_and_sees_login_button(): void
     {
-        $response = $this->get('/valiant-shade');
+        $response = $this->followingRedirects()->get('/valiant-shade');
 
         $response->assertStatus(200);
         $response->assertDontSee('Misafir Kullanıcı');
-        $response->assertSee(__('Sign In'));
+        $response->assertSee('name="email-username"', false);
         $response->assertSee(route('valiant-shade.auth-login-basic'));
     }
 
@@ -317,7 +312,7 @@ class ValiantShadeAuthTest extends TestCase
 
     public function test_valiant_shade_logo_is_rendered_in_views(): void
     {
-        $response = $this->get('/valiant-shade');
+        $response = $this->get('/valiant-shade/auth/login-basic');
 
         $response->assertStatus(200);
         $response->assertSee('valiant-shade-logo-small.png');
@@ -348,7 +343,7 @@ class ValiantShadeAuthTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('avatars/user.png');
-        $response->assertSee('src="' . $user->profile_photo_url . '" alt="user image"', false);
+        $response->assertSee('src="' . $user->profile_photo_url . '"', false);
     }
 
     public function test_valiant_shade_and_demo_vuexy_images_are_completely_isolated(): void
@@ -388,8 +383,6 @@ class ValiantShadeAuthTest extends TestCase
         $profileResponse->assertStatus(200);
         $profileResponse->assertSee('Erdem');
         $profileResponse->assertDontSee($user->uuid);
-        $profileResponse->assertSee('ID: #' . $user->id);
-        $profileResponse->assertSee('<span class="badge bg-label-primary font-monospace fs-7 d-inline-flex align-items-center">ID: #' . $user->id . '</span>', false);
 
         $dashboardResponse = $this->actingAs($user)->get('/valiant-shade');
         $dashboardResponse->assertStatus(200);
@@ -405,6 +398,7 @@ class ValiantShadeAuthTest extends TestCase
                 ->assertOk()
                 ->assertDontSee($user->uuid);
         }
+        $this->actingAs($user)->get('/valiant-shade/pages/profile-teams')->assertSee('ID: #' . $user->id);
 
         $accountResponse = $this->actingAs($user)->get('/valiant-shade/pages/account-settings-account');
         $accountResponse->assertStatus(200);
@@ -420,7 +414,7 @@ class ValiantShadeAuthTest extends TestCase
             'status' => 1,
         ]);
 
-        $adminProfileResponse = $this->actingAs($admin)->get('/valiant-shade/pages/profile-user');
+        $adminProfileResponse = $this->actingAs($admin)->get('/valiant-shade/pages/profile-teams');
         $adminProfileResponse->assertOk()->assertSee('UUID: ' . $admin->uuid);
 
         $adminDashboardResponse = $this->actingAs($admin)->get('/valiant-shade');
@@ -451,57 +445,40 @@ class ValiantShadeAuthTest extends TestCase
 
     public function test_admin_can_destroy_user_character_by_id_and_uuid(): void
     {
-        $admin = User::firstOrCreate(
-            ['email' => 'admin@valiantshade.com'],
-            ['name' => 'Erdem', 'password' => '123456', 'role' => 'Admin']
-        );
+        $admin = User::factory()->create(['role' => 'ADMIN', 'status' => 1]);
+        $target = User::factory()->create(['role' => 'PLAYER', 'status' => 1]);
+        $this->createLinkedCharacter($target, 'Valerius');
+        $this->assertSame('Valerius', $target->fresh()->current_character);
 
-        $targetUser = User::create([
-            'name' => 'Test Target',
-            'email' => 'target@valiantshade.com',
-            'password' => 'secret123',
-            'role' => 'User',
-            'current_character' => 'Valerius (Barbar)',
-        ]);
+        foreach ([$target->id, $target->fresh()->uuid] as $identifier) {
+            $this->actingAs($target)->postJson('/valiant-shade/character/set-active', ['character' => 'Valerius'])->assertOk();
+            $this->assertSame('Valerius', $target->fresh()->current_character);
 
-        $this->assertNotNull($targetUser->current_character);
-
-        // Delete by numeric ID
-        $response1 = $this->actingAs($admin)->deleteJson('/valiant-shade/app/user/' . $targetUser->id . '/character');
-        $response1->assertStatus(200);
-        $response1->assertJson(['success' => true]);
-        $this->assertNull($targetUser->fresh()->current_character);
-
-        // Set character again and delete by UUID
-        $targetUser->current_character = 'Thorn (Paladin)';
-        $targetUser->save();
-
-        $response2 = $this->actingAs($admin)->deleteJson('/valiant-shade/app/user/' . $targetUser->uuid . '/character');
-        $response2->assertStatus(200);
-        $response2->assertJson(['success' => true]);
-        $this->assertNull($targetUser->fresh()->current_character);
+            $this->actingAs($admin)->deleteJson('/valiant-shade/app/user/'.$identifier.'/character')
+                ->assertOk()
+                ->assertJson(['success' => true]);
+            $this->assertNull($target->fresh()->current_character);
+        }
     }
 
     public function test_user_can_sync_and_clear_own_character(): void
     {
-        $user = User::firstOrCreate(
-            ['email' => 'admin@valiantshade.com'],
-            ['name' => 'Erdem', 'password' => '123456']
-        );
+        $user = User::factory()->create(['role' => 'ADMIN', 'status' => 1]);
+        $this->createLinkedCharacter($user, 'Caspian Thunderblade');
 
-        // Set character via sync
-        $response = $this->actingAs($user)->postJson('/valiant-shade/app/user/sync-character', [
-            'character' => 'Caspian Thunderblade',
-        ]);
-        $response->assertStatus(200);
-        $this->assertSame('Caspian Thunderblade', $user->fresh()->current_character);
-
-        // Clear character via sync with null
-        $response2 = $this->actingAs($user)->postJson('/valiant-shade/app/user/sync-character', [
-            'character' => null,
-        ]);
-        $response2->assertStatus(200);
+        $this->actingAs($user)->postJson('/valiant-shade/app/user/sync-character', ['character' => null])->assertOk();
         $this->assertNull($user->fresh()->current_character);
+
+        $this->actingAs($user)->postJson('/valiant-shade/app/user/sync-character', ['character' => 'Caspian Thunderblade'])->assertOk();
+        $this->assertSame('Caspian Thunderblade', $user->fresh()->current_character);
+    }
+
+    private function createLinkedCharacter(User $user, string $name): void
+    {
+        $this->actingAs($user)->postJson('/valiant-shade/character/create', [
+            'character_name' => $name, 'rank' => 'Main', 'race' => 'Human', 'class_name' => 'Fighter',
+            'str' => 14, 'dex' => 14, 'con' => 14, 'int' => 10, 'wis' => 10, 'cha' => 10,
+        ])->assertOk();
     }
 }
 

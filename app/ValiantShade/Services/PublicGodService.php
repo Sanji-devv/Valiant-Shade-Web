@@ -182,6 +182,6 @@ class PublicGodService
             return $path;
         }
 
-        return '/storage/'.ltrim($path, '/');
+        return \App\ValiantShade\Support\WebpImage::prefer('/storage/'.ltrim($path, '/'));
     }
 }

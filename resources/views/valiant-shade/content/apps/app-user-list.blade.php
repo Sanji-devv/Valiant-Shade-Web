@@ -157,7 +157,6 @@
           <th>User</th>
           <th>Role</th>
           <th>Active Character</th>
-          <th>Status</th>
           <th>Actions</th>
         </tr>
       </thead>

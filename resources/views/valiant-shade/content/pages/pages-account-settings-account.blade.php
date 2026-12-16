@@ -63,7 +63,7 @@
       <!-- Account Header & Avatar -->
       <div class="card-body">
         <div class="d-flex align-items-start align-items-sm-center gap-6">
-          <img src="{{ $user->profile_photo_url ?? asset('static/valiant-shade/assets/img/avatars/user.png') }}" alt="user-avatar" class="d-block w-px-100 h-px-100 rounded object-fit-cover shadow-sm" id="uploadedAvatar" />
+          <img src="{{ $user->profile_photo_url ?? \App\ValiantShade\Support\WebpImage::asset('static/valiant-shade/assets/img/avatars/user.png') }}" alt="user-avatar" class="d-block w-px-100 h-px-100 rounded object-fit-cover shadow-sm" id="uploadedAvatar" />
           <div class="button-wrapper">
             <h4 class="mb-1 fw-bold">{{ $user->display_name ?: ($user->username ?: 'Valiant Shade') }}</h4>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

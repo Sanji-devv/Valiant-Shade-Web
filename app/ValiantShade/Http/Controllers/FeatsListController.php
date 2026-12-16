@@ -5,6 +5,7 @@ namespace App\ValiantShade\Http\Controllers;
 use App\ValiantShade\Http\Controllers\Controller;
 use App\ValiantShade\Services\CharacterTraitsService;
 use App\ValiantShade\Services\PathfinderFeatsService;
+use App\Models\CharacterFeat;
 use App\Models\CharacterProfile;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -34,9 +35,9 @@ class FeatsListController extends Controller
         $characters = $this->featsService->getCharactersList($sortBy);
         $selectedChar = $request->query('character');
 
-        // Check if selected character exists, otherwise pick first
+        // Check if selected character exists, otherwise pick the user's own or the first
         if (empty($selectedChar) || !$characters->contains('character_name', $selectedChar)) {
-            $selectedChar = $characters->first()?->character_name ?? '';
+            $selectedChar = ($characters->firstWhere('user_id', $request->user()->id) ?? $characters->first())?->character_name ?? '';
         }
 
         $dossier = $this->featsService->getCharacterDossier($selectedChar);
@@ -45,16 +46,17 @@ class FeatsListController extends Controller
         $library = $this->featsService->getCommonFeatsLibrary();
         $activeView = $request->query('view', 'dossier'); // 'dossier' (orange sheet) or 'table' (google sheet)
         $isAdmin = $request->user()->isAdmin();
-        $invalidRankCharacters = $isAdmin
-            ? $characters->filter(fn ($character) => ! in_array(mb_strtolower(trim((string) $character->rank)), ['üye', 'uye', 'kıdemli', 'kidemli', 'uzman'], true))
-            : collect();
         $races = collect(require config_path('enums/races.php'))
             ->filter(fn ($race) => isset($race['race_points']) && is_numeric($race['race_points']) && (float) $race['race_points'] <= 20)
             ->sortBy('name');
         $classes = collect(require config_path('enums/classes.php'))->sortBy('name');
-        $canCreateFeat = $request->user()->hasPermission('hr.create');
-        $canUpdateFeat = $request->user()->hasPermission('hr.update');
-        $canDeleteFeat = $request->user()->hasPermission('hr.delete');
+        $openSlotCounts = $this->featsService->getOpenSlotCounts($characters);
+        $canManageAll = $request->user()->hasPermission('hr.create');
+        $canEditStats = $request->user()->hasPermission('hr.update');
+        $canCreateFeat = $this->mayChange($request, $selectedChar, 'hr.create');
+        $canUpdateFeat = $this->mayChange($request, $selectedChar, 'hr.update');
+        $canDeleteFeat = $this->mayChange($request, $selectedChar, 'hr.delete');
+        $canEditTraits = $this->mayChange($request, $selectedChar, 'hr.create', 'hr.update');
         $owners = $isAdmin ? User::query()->orderBy('name')->get(['id', 'name']) : collect();
 
         return view('valiant-shade.content.pages.pages-feats-list', compact(
@@ -68,14 +70,34 @@ class FeatsListController extends Controller
             'activeView',
             'sortBy',
             'isAdmin',
-            'invalidRankCharacters',
             'races',
             'classes',
             'canCreateFeat',
             'canUpdateFeat',
             'canDeleteFeat',
+            'canEditTraits',
+            'canEditStats',
+            'canManageAll',
+            'openSlotCounts',
             'owners'
         ));
+    }
+
+    /**
+     * Feats and traits may be changed with an hr permission, or by the player who owns the character.
+     */
+    private function mayChange(Request $request, ?string $characterName, string ...$permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($request->user()->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        // Feats are linked by name, so every profile with that name must belong to the player.
+        $owners = CharacterProfile::query()->where('character_name', (string) $characterName)->pluck('user_id');
+
+        return $owners->isNotEmpty() && $owners->every(fn ($id) => (int) $id === (int) $request->user()->id);
     }
 
     public function createCharacter(Request $request, UserProfile $userProfile): JsonResponse
@@ -100,7 +122,7 @@ class FeatsListController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        abort_unless($request->user()->hasPermission('hr.create'), 403);
+        abort_unless($this->mayChange($request, $request->string('character_name')->toString(), 'hr.create'), 403);
         $validated = $request->validate([
             'character_name' => ['required', 'string', 'max:100', Rule::exists('character_profiles', 'character_name')->whereNull('deleted_at')],
             'level'          => ['required', 'integer', 'min:1', 'max:20'],
@@ -127,7 +149,7 @@ class FeatsListController extends Controller
      */
     public function update(Request $request, int $id): JsonResponse
     {
-        abort_unless($request->user()->hasPermission('hr.update'), 403);
+        abort_unless($this->mayChange($request, CharacterFeat::find($id)?->character_name, 'hr.update'), 403);
         $validated = $request->validate([
             'level'          => ['sometimes', 'integer', 'min:1', 'max:20'],
             'slot_type'      => ['sometimes', 'string', 'in:standard,racial_bonus,class_bonus,class_talent,trait,reserve'],
@@ -153,7 +175,7 @@ class FeatsListController extends Controller
      */
     public function destroy(Request $request, int $id): JsonResponse
     {
-        abort_unless($request->user()->hasPermission('hr.delete'), 403);
+        abort_unless($this->mayChange($request, CharacterFeat::find($id)?->character_name, 'hr.delete'), 403);
         $deleted = $this->featsService->deleteFeat($id);
 
         return response()->json([
@@ -253,6 +275,7 @@ class FeatsListController extends Controller
             'source_url'     => ['nullable', 'string', 'max:500'],
         ]);
 
+        abort_unless($this->mayChange($request, $validated['character_name'], 'hr.create', 'hr.update'), 403);
         $res = $this->traitsService->saveTrait($validated['character_name'], $validated['slot_key'], $validated);
         return response()->json($res, $res['status'] ?? 200);
     }
@@ -267,6 +290,7 @@ class FeatsListController extends Controller
             'slot_key'       => ['required', 'string', 'in:uye,kidemli,uzman'],
         ]);
 
+        abort_unless($this->mayChange($request, $validated['character_name'], 'hr.create', 'hr.update'), 403);
         $res = $this->traitsService->clearTrait($validated['character_name'], $validated['slot_key']);
         return response()->json($res, $res['status'] ?? 200);
     }
@@ -277,7 +301,7 @@ class FeatsListController extends Controller
     public function searchTraits(Request $request): JsonResponse
     {
         $q = (string) $request->query('q', '');
-        $traits = $this->traitsService->searchCatalog($q, 100);
+        $traits = $this->traitsService->searchCatalog($q, 100, (string) $request->query('category', ''));
 
         return response()->json([
             'success' => true,

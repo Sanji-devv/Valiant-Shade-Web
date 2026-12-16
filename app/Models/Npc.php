@@ -122,10 +122,10 @@ class Npc extends Model
 
         $path = ltrim($this->image_path, '/');
         if (str_starts_with($path, 'storage/') || str_starts_with($path, 'static/')) {
-            return '/'.$path;
+            return \App\ValiantShade\Support\WebpImage::prefer('/'.$path);
         }
 
-        return asset($path);
+        return \App\ValiantShade\Support\WebpImage::asset($path);
     }
 
     public function rebuildSearchColumns(): void

@@ -206,10 +206,7 @@ class GodsPageController extends Controller
 
         $newImage = null;
         if ($request->hasFile('profile_image')) {
-            $newImage = $request->file('profile_image')->store('gods', 'public');
-            if ($newImage === false) {
-                throw new RuntimeException('Görsel kaydedilemedi. Depolama izinlerini kontrol edin.');
-            }
+            $newImage = \App\ValiantShade\Support\WebpImage::storeUpload($request->file('profile_image'), 'gods', 'profile_image');
         }
 
         try {
@@ -243,7 +240,7 @@ class GodsPageController extends Controller
             throw $exception;
         }
 
-        if ($oldImage !== null && ! Storage::disk('public')->delete($oldImage)) {
+        if ($oldImage !== null && ! \App\ValiantShade\Support\WebpImage::deleteStored($oldImage)) {
             Log::warning('Eski tanrı profil görseli silinemedi.', ['path' => $oldImage]);
 
             return back()->with('warning', 'Profil kaydedildi ancak eski görsel silinemedi.');

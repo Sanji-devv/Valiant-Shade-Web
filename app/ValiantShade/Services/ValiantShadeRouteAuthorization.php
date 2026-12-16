@@ -77,6 +77,20 @@ class ValiantShadeRouteAuthorization
         'valiant-shade.pages-feats-and-traits',
     ];
 
+    /**
+     * Players may change feats and traits of their own characters; FeatsListController checks who owns them.
+     *
+     * @var list<string>
+     */
+    private const MEMBER_ROUTE_NAMES = [
+        'valiant-shade.pages-featntrait.store',
+        'valiant-shade.pages-featntrait.update',
+        'valiant-shade.pages-featntrait.destroy',
+        'valiant-shade.pages-traits.save',
+        'valiant-shade.pages-traits.clear',
+        'valiant-shade.pages-traits.search',
+    ];
+
     /** @var list<string> */
     private const MEMBER_ROUTE_PREFIXES = [
         'valiant-shade.pages-archive',
@@ -115,6 +129,10 @@ class ValiantShadeRouteAuthorization
             if ($this->matchesRoutePrefix($routeName, $prefix)) {
                 return '__admin__';
             }
+        }
+
+        if (in_array($routeName, self::MEMBER_ROUTE_NAMES, true)) {
+            return null;
         }
 
         foreach (self::MEMBER_ROUTE_PREFIXES as $prefix) {

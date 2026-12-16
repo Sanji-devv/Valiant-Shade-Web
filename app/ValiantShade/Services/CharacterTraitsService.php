@@ -182,7 +182,7 @@ class CharacterTraitsService
             return [
                 'success' => false,
                 'status' => 422,
-                'message' => __(':rank rütbesi henüz açılmadı. Bu trait slotu kilitlidir.', ['rank' => $slot['required_rank']]),
+                'message' => __(':rank rütbesi henüz açılmadı. Bu trait slotu kilitlidir.', ['rank' => __($slot['required_rank'])]),
             ];
         }
 
@@ -302,13 +302,16 @@ class CharacterTraitsService
     /**
      * Search Pathfinder traits enum catalog.
      */
-    public function searchCatalog(string $query, int $limit = 50): array
+    public function searchCatalog(string $query, int $limit = 50, string $category = ''): array
     {
         $traitsFile = file_exists(config_path('enums/traits.php'))
             ? config_path('enums/traits.php')
             : (file_exists(config_path('enums/pathfinder_traits.php')) ? config_path('enums/pathfinder_traits.php') : null);
 
         $allTraits = $traitsFile ? require $traitsFile : [];
+        if ($category !== '') {
+            $allTraits = array_values(array_filter($allTraits, fn ($t) => strcasecmp($t['category'] ?? '', $category) === 0));
+        }
         if (empty($query)) {
             return array_slice($allTraits, 0, $limit);
         }

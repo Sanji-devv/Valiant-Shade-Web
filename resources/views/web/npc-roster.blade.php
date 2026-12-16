@@ -5,7 +5,7 @@
     $npcTitle = $nb['title'] ?? __('NPC Roster');
     $npcMotto = $nb['motto'] ?? '';
     $npcTagline = $nb['tagline'] ?? '';
-    $npcCrest = asset($nb['crest'] ?? 'static/valiant-shade/assets/img/gazete/title/npc.jpg');
+    $npcCrest = \App\ValiantShade\Support\WebpImage::asset($nb['crest'] ?? 'static/valiant-shade/assets/img/gazete/title/npc.jpg');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -60,6 +60,8 @@
 </header>
 
 <main class="vs-newspaper-main vs-npc-roster-main">
+    <p class="vs-npc-status-banner" role="note"><strong>{{ __('THIS PAGE IS FOR NPCS KNOWN IN OFFICIAL GAMES') }}</strong></p>
+
     <p id="npcStatusBanner" class="vs-npc-status-banner" hidden role="status"></p>
 
     <section class="vs-toolbar vs-npc-toolbar" aria-label="{{ __('Search NPCs') }}">

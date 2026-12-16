@@ -2,17 +2,39 @@
 
 namespace Tests\Feature;
 
+use App\Models\Character;
 use App\Models\User;
+use App\ValiantShade\Services\QuestBoardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\IsolatedQuestBoardService;
 use Tests\TestCase;
 
 class QuestBoardTest extends TestCase
 {
     use RefreshDatabase;
 
+    private IsolatedQuestBoardService $board;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'quest-board-test-'.uniqid('', true).'.json';
+        $this->board = new IsolatedQuestBoardService($path);
+        $this->app->instance(QuestBoardService::class, $this->board);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->board->cleanup();
+        parent::tearDown();
+    }
+
     public function test_quest_board_page_renders_with_medieval_quests_and_demographics(): void
     {
         $user = User::factory()->create(['role' => 'User']);
+        Character::create(['name' => 'Aktif Kahraman', 'user_id' => $user->id, 'status' => 'ACTIVE']);
+        Character::create(['name' => 'Pasif Kahraman', 'user_id' => $user->id, 'status' => 'INACTIVE']);
+        Character::create(['name' => 'Gezgin Kahraman', 'user_id' => $user->id, 'status' => 'TRAVELER']);
 
         $response = $this->actingAs($user)->get('/valiant-shade/pages/quest-board');
 
@@ -70,14 +92,10 @@ class QuestBoardTest extends TestCase
         $response->assertSee('Isenburg Devriyesi', false);
         $response->assertSee('Soygun Tatbikatı', false);
 
-        // Verify Guild Demographics (Columns K, L)
-        $response->assertSee('Uzman: 22', false);
-        $response->assertSee('Kıdemli: 22', false);
-        $response->assertSee('Üye: 18', false);
-        $response->assertSee('Aday: 273', false);
-        $response->assertSee('Clerk: 60', false);
-        $response->assertSee('Gezgin: 9', false);
-        $response->assertSee('Inaktif: 214', false);
+        // Lonca mevcudu artık sabit değil, karakter kayıtlarından hesaplanır
+        foreach (['Uzman' => 0, 'Kıdemli' => 0, 'Üye' => 0, 'Aday' => 1, 'Clerk' => 0, 'Gezgin' => 1, 'Inaktif' => 1] as $rank => $count) {
+            $response->assertSeeInOrder([$rank.': <span data-guild-roster-count>'.$count.'</span>'], false);
+        }
 
         // Verify Color Legend
         $response->assertSee('Kırmızı: Görev Bitti', false);
@@ -164,7 +182,8 @@ class QuestBoardTest extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $response->assertJson(['success' => true, 'status' => 'on_hold']);
+        $response->assertJson(['success' => true])->assertJsonPath('quest.status', 'on_hold');
+        $this->assertSame('on_hold', $this->board->getQuestById(1)['status']);
     }
 
     public function test_regular_user_cannot_pin_new_quest(): void

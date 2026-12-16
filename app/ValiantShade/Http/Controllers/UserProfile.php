@@ -3,6 +3,7 @@
 namespace App\ValiantShade\Http\Controllers;
 
 use App\ValiantShade\Http\Controllers\Controller;
+use App\ValiantShade\Support\PathfinderCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -958,7 +959,10 @@ class UserProfile extends Controller
     $suggestedClass = 'Fighter';
     $suggestedArchetype = '';
 
-    if ($info && !empty($info->class_and_level)) {
+    if ($profile && !empty($profile->class_name)) {
+      $suggestedClass = $profile->class_name;
+      $suggestedArchetype = $profile->archetype ?: '';
+    } elseif ($info && !empty($info->class_and_level)) {
       $cleanClassAndLvl = trim($info->class_and_level);
       if (strpos($cleanClassAndLvl, '(') !== false) {
         $parts = explode('(', $cleanClassAndLvl);
@@ -967,9 +971,6 @@ class UserProfile extends Controller
       } else {
         $suggestedClass = explode(' ', $cleanClassAndLvl)[0];
       }
-    } elseif ($profile && !empty($profile->class_name)) {
-      $suggestedClass = $profile->class_name;
-      $suggestedArchetype = $profile->archetype ?: '';
     } elseif ($feats->contains(function ($f) {
       return stripos($f['feat_name'], 'Discovery') !== false || stripos($f['feat_name'], 'Extract') !== false || stripos($f['feat_name'], 'Brew Potion') !== false;
     })) {
@@ -992,16 +993,16 @@ class UserProfile extends Controller
         'rank' => $character->rank?->name ?? 'Üye',
         'character_type' => $character->character_type ?: 'MAIN',
         'allowance_sp' => (float) ($character->allowance_sp ?? 0),
-        'suggested_race' => $info?->race ?: ($profile?->race ?: 'Human'),
+        'suggested_race' => PathfinderCatalog::raceName($profile?->race ?: ($info?->race ?: 'Human')),
         'suggested_class' => $suggestedClass,
         'suggested_archetype' => $suggestedArchetype ?: ($profile?->archetype ?: ''),
         'suggested_stats' => [
-          'str' => (int) ($info?->strength ?: ($profile?->str ?: 14)),
-          'dex' => (int) ($info?->dexterity ?: ($profile?->dex ?: 14)),
-          'con' => (int) ($info?->constitution ?: ($profile?->con ?: 14)),
-          'int' => (int) ($info?->intelligence ?: ($profile?->int ?: 14)),
-          'wis' => (int) ($info?->wisdom ?: ($profile?->wis ?: 10)),
-          'cha' => (int) ($info?->charisma ?: ($profile?->cha ?: 10)),
+          'str' => (int) ($profile?->str ?: ($info?->strength ?: 14)),
+          'dex' => (int) ($profile?->dex ?: ($info?->dexterity ?: 14)),
+          'con' => (int) ($profile?->con ?: ($info?->constitution ?: 14)),
+          'int' => (int) ($profile?->int ?: ($info?->intelligence ?: 14)),
+          'wis' => (int) ($profile?->wis ?: ($info?->wisdom ?: 10)),
+          'cha' => (int) ($profile?->cha ?: ($info?->charisma ?: 10)),
         ],
         'existing_feats' => $feats,
         'required_feat_levels' => $requiredFeatLevels,
@@ -1207,8 +1208,10 @@ class UserProfile extends Controller
       if (file_exists($p2)) return require $p2;
       return [];
     };
-    $pfClasses = $loadEnum('pathfinder_classes.php');
-    $classKey = strtolower($validated['class_name']);
+    $pfClasses = PathfinderCatalog::classes();
+    $classKey = PathfinderCatalog::classKey($validated['class_name']) ?? strtolower($validated['class_name']);
+    $validated['race'] = PathfinderCatalog::raceName($validated['race']);
+    $raceTraits = PathfinderCatalog::raceTraits($validated['race']);
     $clsInfo = $pfClasses[$classKey] ?? [];
     $hitDie = $clsInfo['hit_die'] ?? 'd10';
     $hdNumber = (int) filter_var($hitDie, FILTER_SANITIZE_NUMBER_INT) ?: 10;
@@ -1321,7 +1324,8 @@ class UserProfile extends Controller
       'rank' => $charRankType,
       'character_type' => $charRankType,
       'guild_rank' => $character->rank?->name ?? 'Üye',
-      'size' => 'Medium',
+      'size' => $raceTraits['size'],
+      'speedBase' => $raceTraits['speed'],
       'str' => $validated['str'],
       'dex' => $validated['dex'],
       'con' => $validated['con'],
@@ -1351,6 +1355,22 @@ class UserProfile extends Controller
       'money' => ['cp' => 0, 'sp' => (float)($character->allowance_sp ?? 0), 'gp' => 150 + round(($character->allowance_sp ?? 0)/10, 2), 'pp' => 0],
     ];
 
+    // Claiming a character again updates its identity and stats but keeps the rest of the player's sheet.
+    if ($existingProfile && (int) $existingProfile->user_id === (int) $user->id && !empty($existingProfile->sheet_data)) {
+      $keep = ['alignment', 'money'];
+      if (empty($validated['feats'])) $keep[] = 'feats';
+      if (empty($validated['traits'])) $keep[] = 'traits';
+      if ($existingProfile->race === $validated['race']) array_push($keep, 'size', 'speedBase');
+      $savedSheet = $existingProfile->sheet_data;
+      $nested = is_array($savedSheet['sheetData'] ?? null);
+      $saved = $nested ? $savedSheet['sheetData'] : $savedSheet;
+      $changes = array_diff_key($sheetData, array_intersect_key(array_flip($keep), $saved));
+      $sheetData = array_replace($savedSheet, $changes);
+      if ($nested) {
+        $sheetData['sheetData'] = array_replace($saved, $changes);
+      }
+    }
+
     // Create or update CharacterProfile
     $profile = \App\Models\CharacterProfile::updateOrCreate(
       ['character_name' => $character->name],
@@ -1358,6 +1378,8 @@ class UserProfile extends Controller
         'character_id' => (string) $character->id,
         'user_id' => $user->id,
         'player_name' => $user->name,
+        // First: the stats below are written into the sheet as well
+        'sheet_data' => $sheetData,
         'race' => $validated['race'],
         'class_name' => $clsInfo['name'] ?? ucfirst($validated['class_name']),
         'archetype' => $validated['archetype'] ?? '',
@@ -1377,7 +1399,6 @@ class UserProfile extends Controller
         'fort_save' => $classSaves['fort'] ?? '+2',
         'ref_save' => $classSaves['ref'] ?? '+0',
         'will_save' => $classSaves['will'] ?? '+0',
-        'sheet_data' => $sheetData,
       ]
     );
 

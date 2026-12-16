@@ -18,7 +18,7 @@
       </div>
       <div class="user-profile-header d-flex flex-column flex-lg-row text-sm-start text-center mb-5">
         <div class="flex-shrink-0 mt-n2 mx-sm-0 mx-auto">
-          <img src="{{ Auth::user()->profile_photo_url ?? asset('static/valiant-shade/assets/img/avatars/user.png') }}" alt="user image"
+          <img src="{{ Auth::user()->profile_photo_url ?? \App\ValiantShade\Support\WebpImage::asset('static/valiant-shade/assets/img/avatars/user.png') }}" alt="user image"
             class="d-block h-auto ms-0 ms-sm-6 rounded user-profile-img" />
         </div>
         <div class="flex-grow-1 mt-3 mt-lg-5">

@@ -13,6 +13,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use App\Models\Concerns\LogsGuildActivity;
+use Spatie\Permission\Contracts\Permission as PermissionContract;
 use Spatie\Permission\Traits\HasPermissions;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -161,10 +162,10 @@ class User extends Authenticatable
         }
 
         if (request()->is('admin*')) {
-            return asset('static/admin/assets/img/avatars/1.png');
+            return \App\ValiantShade\Support\WebpImage::asset('static/admin/assets/img/avatars/1.png');
         }
 
-        return asset('static/valiant-shade/assets/img/avatars/user.png');
+        return \App\ValiantShade\Support\WebpImage::asset('static/valiant-shade/assets/img/avatars/user.png');
     }
 
     /**
@@ -304,6 +305,15 @@ class User extends Authenticatable
         // Fallback check against legacy role column
         $legacy = strtoupper((string) ($this->attributes['role'] ?? ''));
         return in_array($legacy, $slugs, true);
+    }
+
+    /**
+     * Spatie burada hasRole()'a rol koleksiyonu verir; yukarıdaki hasRole() yalnızca slug kabul
+     * ettiği için role atanmış yetkiler hiç eşleşmiyordu. Roller doğrudan kimlikleriyle karşılaştırılır.
+     */
+    protected function hasPermissionViaRole(PermissionContract $permission): bool
+    {
+        return $this->loadMissing('roles')->roles->intersect($permission->roles)->isNotEmpty();
     }
 
     /**

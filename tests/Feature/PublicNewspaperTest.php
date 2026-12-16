@@ -19,18 +19,17 @@ class PublicNewspaperTest extends TestCase
         }
 
         $host = $aliases[0];
-        $canonical = config('gazette.domain');
 
         $this->withServerVariables(['HTTP_HOST' => $host])
             ->get('http://'.$host.'/')
-            ->assertRedirect('http://'.$canonical.'/');
+            ->assertRedirect(\App\Support\PublicSiteUrls::gazette());
     }
 
     public function test_newspaper_page_is_public_on_gazette_subdomain(): void
     {
         $host = config('gazette.domain');
 
-        $mainSiteUrl = rtrim((string) config('app.url'), '/');
+        $mainSiteUrl = \App\Support\PublicSiteUrls::main();
 
         $this->withServerVariables(['HTTP_HOST' => $host])
             ->get('http://'.$host.'/')
@@ -136,7 +135,7 @@ class PublicNewspaperTest extends TestCase
         $response = $this->withServerVariables(['HTTP_HOST' => $host])
             ->get('http://'.$host.'/?gorunum=gazette&sayi=2&yaprak=1')
             ->assertOk()
-            ->assertSee('class="vs-newspaper-page vs-layout-gazette"', false)
+            ->assertSee('class="vs-newspaper-page vs-publication-lagim vs-layout-gazette"', false)
             ->assertSee('id="printGazetteBtn"', false)
             ->assertDontSee('id="printGazetteBtn" hidden', false)
             ->assertSee('id="downloadGazettePngBtn"', false)
@@ -161,11 +160,16 @@ class PublicNewspaperTest extends TestCase
 
         $this->withServerVariables(['HTTP_HOST' => $host])
             ->get('http://'.$host.'/?haber='.$news->id)
+            ->assertStatus(301)
+            ->assertRedirect(\App\Support\PublicSiteUrls::gazetteArticle($news->fresh()->slug));
+
+        $this->withServerVariables(['HTTP_HOST' => $host])
+            ->get('http://'.$host.'/haber/'.$news->fresh()->slug)
             ->assertOk()
             ->assertSee('property="og:title"', false)
             ->assertSee('Paylaşım önizlemesi için test haber başlığı uzun', false)
             ->assertSee('WhatsApp bağlantı önizlemesinde bu özet metni', false)
-            ->assertSee('guild_dragon_quest.jpg', false)
+            ->assertSee('/gazete/title/dragon_quest.webp', false)
             ->assertSee('name="twitter:card"', false);
     }
 
@@ -176,7 +180,7 @@ class PublicNewspaperTest extends TestCase
         $this->withServerVariables(['HTTP_HOST' => $host])
             ->get('http://'.$host.'/?gorunum=gazette&sayi=2&yaprak=1')
             ->assertOk()
-            ->assertSee('class="vs-newspaper-page vs-layout-gazette"', false)
+            ->assertSee('class="vs-newspaper-page vs-publication-lagim vs-layout-gazette"', false)
             ->assertSee('id="printGazetteBtn"', false)
             ->assertDontSee('id="printGazetteBtn" hidden', false)
             ->assertSee('id="downloadGazettePngBtn"', false)
@@ -197,7 +201,7 @@ class PublicNewspaperTest extends TestCase
     public function test_main_domain_newspaper_path_redirects_to_gazette_subdomain(): void
     {
         $this->get('/newspaper')
-            ->assertRedirect(route('web.newspaper'));
+            ->assertRedirect(\App\Support\PublicSiteUrls::gazette());
     }
 
     public function test_public_api_lists_only_published_news(): void
@@ -224,8 +228,13 @@ class PublicNewspaperTest extends TestCase
 
         $response = $this->getJson('/api/public/news/bootstrap');
         $response->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertHeader('Cache-Control', 'private, no-cache, must-revalidate');
+            ->assertJsonPath('success', true);
+
+        // Symfony yönergeleri sıralar; sıra değil içerik önemli.
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        foreach (['private', 'no-cache', 'must-revalidate'] as $directive) {
+            $this->assertStringContainsString($directive, $cacheControl);
+        }
 
         $titles = collect($response->json('feed.data'))->pluck('title')->all();
         $this->assertContains('Yayında Olan Haber Başlığı Uzun Metin', $titles);
@@ -234,10 +243,13 @@ class PublicNewspaperTest extends TestCase
 
     public function test_public_can_submit_pending_rumor(): void
     {
+        $issue = app(\App\ValiantShade\Services\GazetteIssueService::class)->ensureDefaultIssue();
+
         $response = $this->postJson('/api/public/news/submissions', [
             'title' => 'Gece yarısı han kapısında garip ışıklar',
             'news_type' => 'gossip_whispers',
             'description' => 'Köylüler gece yarısı han kapısında mor ışıklar gördüğünü söylüyor. Detaylar henüz doğrulanmadı.',
+            'gazette_issue_id' => $issue->id,
             'anonymous' => true,
         ]);
 
@@ -278,7 +290,7 @@ class PublicNewspaperTest extends TestCase
 
     public function test_gazette_archive_lists_upcoming_issue_as_editable(): void
     {
-        $response = $this->getJson('/api/public/news/gazette-issues');
+        $response = $this->getJson(\App\Support\PublicSiteUrls::gazette('/api/public/news/gazette-issues'));
         $response->assertOk()->assertJsonPath('success', true);
 
         $upcoming = collect($response->json('data'))->firstWhere('is_upcoming', true);
@@ -358,7 +370,7 @@ class PublicNewspaperTest extends TestCase
     public function test_empty_extra_issue_is_removed_and_sequences_renumbered(): void
     {
         $user = \App\Models\User::factory()->create(['role' => 'ADMIN']);
-        $weekly = \App\Models\GazetteIssue::query()->where('issue_kind', 'weekly')->orderByDesc('issue_number')->first();
+        $weekly = app(\App\ValiantShade\Services\GazetteIssueService::class)->ensureDefaultIssue();
         $this->assertNotNull($weekly);
 
         $emptyExtra = \App\Models\GazetteIssue::create([
@@ -401,7 +413,7 @@ class PublicNewspaperTest extends TestCase
 
     public function test_public_search_matches_title_and_body_across_all_issues(): void
     {
-        $weekly = \App\Models\GazetteIssue::query()->where('issue_kind', 'weekly')->orderByDesc('issue_number')->first();
+        $weekly = app(\App\ValiantShade\Services\GazetteIssueService::class)->ensureDefaultIssue();
         $extra = \App\Models\GazetteIssue::create([
             'issue_kind' => 'extra',
             'parent_issue_id' => $weekly?->id,

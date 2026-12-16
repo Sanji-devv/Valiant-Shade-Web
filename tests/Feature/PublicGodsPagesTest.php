@@ -47,7 +47,7 @@ class PublicGodsPagesTest extends TestCase
         $response = $this->get(route('web.home'));
 
         $response->assertOk()
-            ->assertSee(route('valiant-shade.gods.index'), false)
+            ->assertSee('href="'.\App\Support\PublicSiteUrls::godsPantheon().'"', false)
             ->assertSee(route('valiant-shade.pages-archive'), false)
             ->assertSee(\App\Support\PublicSiteUrls::monsterDatabase(), false)
             ->assertSee('Tanrılar')
@@ -57,7 +57,6 @@ class PublicGodsPagesTest extends TestCase
 
         $this->assertIsString($content);
         $this->assertSame(9, preg_match_all('/class="vs-quad__cell(?:\s|")/', $content));
-        $this->assertSame(1, preg_match_all('/<div class="vs-quad__cell vs-quad__cell--locked" aria-hidden="true"><\/div>/', $content));
         preg_match_all('/class="vs-quad__cell vs-quad__cell--([a-z]+)(?:\s|")/', $content, $matches);
         $this->assertSame('archive', $matches[1][4]);
         $this->assertSame('monster', $matches[1][8]);
@@ -599,11 +598,11 @@ class PublicGodsPagesTest extends TestCase
         $this->assertSame([], Storage::disk('public')->allFiles('gods'));
     }
 
-    public function test_legacy_gods_urls_redirect_to_panel_urls(): void
+    public function test_legacy_gods_urls_redirect_to_public_pantheon(): void
     {
-        $this->get('/gods')->assertRedirect(route('valiant-shade.gods.index'));
+        $this->get('/gods')->assertRedirect(\App\Support\PublicSiteUrls::godsPantheon());
 
         $this->get('/gods/siwion')
-            ->assertRedirect(route('valiant-shade.gods.show', ['slug' => 'siwion']));
+            ->assertRedirect(\App\Support\PublicSiteUrls::godsPantheon('/?q=siwion'));
     }
 }

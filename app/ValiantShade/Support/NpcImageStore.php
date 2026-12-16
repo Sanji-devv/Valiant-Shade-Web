@@ -5,7 +5,6 @@ namespace App\ValiantShade\Support;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 class NpcImageStore
 {
@@ -18,25 +17,14 @@ class NpcImageStore
      */
     public static function store(UploadedFile $file, string $prefix = 'npc'): string
     {
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'jpg');
-        if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-            $ext = 'jpg';
-        }
-
-        $filename = sprintf(
-            '%s_%s_%s.%s',
+        $name = sprintf(
+            '%s_%s_%s',
             preg_replace('/[^a-z0-9_-]+/i', '', $prefix) ?: 'npc',
             now()->format('Ymd_His'),
             Str::lower(Str::random(10)),
-            $ext,
         );
 
-        $stored = $file->storeAs(self::DIRECTORY, $filename, self::DISK);
-        if ($stored === false || $stored === '') {
-            throw new RuntimeException('NPC portrait could not be saved.');
-        }
-
-        return 'storage/'.$stored;
+        return 'storage/'.WebpImage::storeUpload($file, self::DIRECTORY, 'image', $name);
     }
 
     /**
@@ -56,7 +44,7 @@ class NpcImageStore
 
         $diskPath = substr($normalized, strlen('storage/'));
         if ($diskPath !== '' && Storage::disk(self::DISK)->exists($diskPath)) {
-            Storage::disk(self::DISK)->delete($diskPath);
+            WebpImage::deleteStored($diskPath);
         }
     }
 }

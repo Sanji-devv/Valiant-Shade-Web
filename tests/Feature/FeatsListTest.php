@@ -30,7 +30,7 @@ class FeatsListTest extends TestCase
     {
         $response = $this->actingAs($this->user)->get('/valiant-shade/pages/featntrait');
         $response->assertStatus(200);
-        $response->assertSee(__('Feats List'));
+        $response->assertSee(__('Feat and Traits'));
         $response->assertSee('Aeris Spellborn');
         $response->assertSee('Katalog önerileri isteğe bağlıdır');
         $this->assertDatabaseHas('character_feats', [
@@ -131,16 +131,14 @@ class FeatsListTest extends TestCase
         $this->assertDatabaseHas('character_info', ['race' => 'Elf', 'class_and_level' => 'Wizard 1']);
     }
 
-    public function test_race_limits_and_rank_warnings_are_applied(): void
+    public function test_race_limits_are_applied_without_a_rank_warning_panel(): void
     {
         $admin = User::factory()->create(['role' => 'ADMIN']);
         CharacterProfile::create(['character_name' => 'Rank Warning Hero', 'class_name' => 'Fighter', 'rank' => 'Aday']);
 
         $this->actingAs($admin)->get('/valiant-shade/pages/featntrait?character=Rank%20Warning%20Hero')
-            ->assertOk()->assertSee('Üye, Kıdemli veya Uzman olmayan karakterler')
-            ->assertSee('Human (10 RP)')->assertDontSee('Drider (31 RP)');
-        $this->actingAs($this->user)->get('/valiant-shade/pages/featntrait?character=Rank%20Warning%20Hero')
-            ->assertOk()->assertDontSee('Üye, Kıdemli veya Uzman olmayan karakterler');
+            ->assertOk()->assertDontSee('Üye, Kıdemli veya Uzman olmayan karakterler')
+            ->assertSee('<option value="Human">Human</option>', false)->assertDontSee('<option value="Drider">', false);
 
         $this->actingAs($this->user)->postJson('/valiant-shade/pages/featntrait/stats', [
             'character_name' => 'Rank Warning Hero', 'level' => 1,
@@ -224,6 +222,25 @@ class FeatsListTest extends TestCase
             libxml_clear_errors();
             libxml_use_internal_errors($previous);
         }
+    }
+
+    public function test_feats_page_switches_fully_to_english(): void
+    {
+        $this->actingAs($this->user)->get('/valiant-shade/pages/featntrait');
+        CharacterProfile::create([
+            'user_id' => $this->user->id,
+            'character_name' => 'English Page Tester',
+            'race' => 'Elf',
+            'class_name' => 'Fighter',
+            'level' => 1,
+            'rank' => 'Üye',
+        ]);
+
+        $this->withSession(['locale' => 'en'])
+            ->get('/valiant-shade/pages/featntrait?character=English%20Page%20Tester')
+            ->assertOk()
+            ->assertSee(['FEAT LEVEL', 'Member Trait (Slot 1)', 'Requires: Member, Level 2', 'Empty slot', 'Fill Slot', 'Class Bonus'])
+            ->assertDontSee(['FEAT SEVİYESİ', 'Üye Traiti', 'Boş slot', 'Doldur', 'Karakter Ekle', 'Oyuncu', 'Silindi!', 'Hata']);
     }
 
     public function test_feat_cannot_create_a_new_character(): void
@@ -506,7 +523,7 @@ class FeatsListTest extends TestCase
 
         // Name and traits mini table
         $responsePage->assertSee(__('Feat and Traits'));
-        $responsePage->assertSee('Karakter Traitleri (Lonca Rütbe Gelişimi)');
+        $responsePage->assertSee('Karakter Traitleri');
         $responsePage->assertSee('cardGuildTraits');
         $responsePage->assertSee('traitsTable');
 

@@ -195,7 +195,7 @@ return [
         'image' => 'static/valiant-shade/world/isonburg-sehri-preview.webp',
         'image_preview' => 'static/valiant-shade/world/isonburg-sehri-preview.webp',
         'image_display' => 'static/valiant-shade/world/isonburg-sehri-display.webp',
-        'image_hd' => 'static/valiant-shade/world/isonburg-sehri-hd.jpg',
+        'image_hd' => 'static/valiant-shade/world/isonburg-sehri-hd.webp',
         'back_route' => 'web.isonburg',
         'hotspots' => [
             [

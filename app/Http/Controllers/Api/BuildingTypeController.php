@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BuildingTypeResource;
 use App\Models\BuildingType;
+use App\ValiantShade\Support\WebpImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class BuildingTypeController extends Controller
 {
@@ -54,11 +54,10 @@ class BuildingTypeController extends Controller
             'sprite' => ['required', 'image', 'max:2048'],
         ]);
 
+        $path = WebpImage::storeUpload($request->file('sprite'), 'map/buildings', 'sprite');
         if ($buildingType->sprite_path) {
-            Storage::disk('public')->delete($buildingType->sprite_path);
+            WebpImage::deleteStored($buildingType->sprite_path);
         }
-
-        $path = $request->file('sprite')->store('map/buildings', 'public');
         $buildingType->update(['sprite_path' => $path]);
 
         return response()->json([
@@ -69,7 +68,7 @@ class BuildingTypeController extends Controller
     public function clearSprite(BuildingType $buildingType): JsonResponse
     {
         if ($buildingType->sprite_path) {
-            Storage::disk('public')->delete($buildingType->sprite_path);
+            WebpImage::deleteStored($buildingType->sprite_path);
             $buildingType->update(['sprite_path' => null]);
         }
 

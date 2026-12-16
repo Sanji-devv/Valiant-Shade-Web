@@ -42,6 +42,7 @@ class RoleManagementTest extends TestCase
         $admin = $this->createUser('ADMIN');
 
         $this->actingAs($admin)
+            ->withSession(['locale' => 'en'])
             ->get('/valiant-shade/app/user/list')
             ->assertOk()
             ->assertSee('Manage Roles')
@@ -57,6 +58,35 @@ class RoleManagementTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_default_staff_roles_grant_only_their_own_module_permissions(): void
+    {
+        $expected = [
+            'GM' => ['quests.update' => true, 'xp.update' => true, 'inventory.update' => false, 'roles.update' => false],
+            'BAILIFF' => ['inventory.update' => true, 'guild.update' => true, 'xp.update' => false, 'roles.update' => false],
+            'PLAYER' => ['inventory.update' => false, 'quests.update' => false, 'xp.update' => false, 'roles.update' => false],
+        ];
+
+        foreach ($expected as $role => $permissions) {
+            $user = $this->createUser('PLAYER');
+            $user->syncGuildRoles([$role]);
+            $user = User::findOrFail($user->id);
+
+            foreach ($permissions as $permission => $allowed) {
+                $this->assertSame($allowed, $user->hasPermission($permission), "{$role}: {$permission}");
+            }
+        }
+    }
+
+    public function test_removing_a_role_revokes_its_permissions(): void
+    {
+        $user = $this->createUser('PLAYER');
+        $user->syncGuildRoles(['BAILIFF']);
+        $this->assertTrue(User::findOrFail($user->id)->hasPermission('inventory.update'));
+
+        User::findOrFail($user->id)->syncGuildRoles(['PLAYER']);
+        $this->assertFalse(User::findOrFail($user->id)->hasPermission('inventory.update'));
+    }
+
     private function createUser(string $role): User
     {
         $id = DB::table('users')->insertGetId([
@@ -64,7 +94,7 @@ class RoleManagementTest extends TestCase
             'email' => Str::lower(Str::random(12)) . '@example.test',
             'password' => 'hashed-password',
             'role' => $role,
-            'status' => 2,
+            'status' => 1,
             'uuid' => (string) Str::uuid(),
             'created_at' => now(),
             'updated_at' => now(),

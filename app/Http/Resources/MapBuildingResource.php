@@ -26,7 +26,7 @@ class MapBuildingResource extends JsonResource
                 'width_tiles' => $this->type->width_tiles,
                 'height_tiles' => $this->type->height_tiles,
                 'icon' => $this->type->icon,
-                'sprite_url' => $this->type->sprite_path ? asset('storage/'.$this->type->sprite_path) : null,
+                'sprite_url' => $this->type->sprite_path ? \App\ValiantShade\Support\WebpImage::asset('storage/'.$this->type->sprite_path) : null,
                 'category' => $this->type->category,
                 'is_draggable' => $this->type->is_draggable,
             ],

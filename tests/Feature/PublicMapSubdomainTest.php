@@ -23,11 +23,10 @@ class PublicMapSubdomainTest extends TestCase
         }
 
         $host = $aliases[0];
-        $canonical = config('map.domain');
 
         $this->withServerVariables(['HTTP_HOST' => $host])
             ->get('http://'.$host.'/feldan')
-            ->assertRedirect('http://'.$canonical.'/feldan');
+            ->assertRedirect(\App\Support\PublicSiteUrls::map('/feldan'));
     }
 
     public function test_feldan_is_served_on_map_subdomain(): void

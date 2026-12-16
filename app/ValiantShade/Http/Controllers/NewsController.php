@@ -766,6 +766,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
             'activeCategory' => $activeCategory,
             'searchQuery' => $searchQuery,
             'usesDatabaseNews' => $dbNews->isNotEmpty(),
+            'whisperIssueId' => app(GazetteIssueService::class)->currentEditableIssue()->id,
             ...$management,
         ]);
     }
@@ -855,9 +856,9 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
     }
 
     /**
-     * Show single news item as JSON (for detail reader modal / API).
+     * Return one news item as JSON, or open it on the news page.
      */
-    public function show(int $id, Request $request): JsonResponse|View
+    public function show(int $id, Request $request): JsonResponse|RedirectResponse
     {
         $newsItem = News::query()->where('status', 'published')->find($id);
         if (! $newsItem) {
@@ -879,14 +880,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
             ]);
         }
 
-        return view('valiant-shade.content.pages.pages-news', [
-            'news' => self::getNewsData(),
-            'allNews' => self::getNewsData(),
-            'featuredNews' => $newsItem,
-            'selectedNews' => $newsItem,
-            'activeCategory' => 'all',
-            'searchQuery' => '',
-        ]);
+        return redirect()->to(route('valiant-shade.pages-news').'#news-'.$newsItem->id);
     }
 
     /**
@@ -997,7 +991,7 @@ Observers saw purple flames and ghostly shrieks beating upon stone walls. Astrol
 
         return response()->json([
             'success' => true,
-            'preset' => [...$preset, 'url' => asset($preset['path'])],
+            'preset' => [...$preset, 'url' => \App\ValiantShade\Support\WebpImage::asset($preset['path'])],
             'message' => __('Image added to the ready images.'),
         ]);
     }

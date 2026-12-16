@@ -137,6 +137,34 @@ class PathfinderFeatsService
         ];
     }
 
+    /**
+     * Number of empty feat slots up to each character's level, using the rules of the dossier.
+     *
+     * @return array<string, int>
+     */
+    public function getOpenSlotCounts(EloquentCollection $characters): array
+    {
+        $filled = CharacterFeat::query()
+            ->whereIn('character_name', $characters->pluck('character_name'))
+            ->get(['character_name', 'level', 'slot_type'])
+            ->groupBy('character_name')
+            ->map(fn (Collection $feats) => $feats->map(fn ($feat) => $feat->level.'|'.$feat->slot_type)->flip());
+
+        $counts = [];
+        foreach ($characters as $profile) {
+            $has = $filled->get($profile->character_name, collect());
+            $open = 0;
+            for ($level = 1; $level <= min(20, (int) $profile->level); $level++) {
+                $open += (int) ($level % 2 === 1 && ! $has->has($level.'|standard'));
+                $open += (int) ($level === 1 && stripos((string) $profile->race, 'human') !== false && ! $has->has('1|racial_bonus'));
+                $open += (int) ($this->hasClassBonusSlot($profile, $level) && ! $has->has($level.'|class_bonus'));
+            }
+            $counts[$profile->character_name] = $open;
+        }
+
+        return $counts;
+    }
+
     public function getMasterFeatsTable(string $sortBy = 'name_asc'): array
     {
         $characters = $this->getCharactersList($sortBy);

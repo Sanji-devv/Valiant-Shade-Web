@@ -4,10 +4,12 @@ namespace App\ValiantShade\Http\Controllers;
 
 use App\Models\Character;
 use App\Models\CharacterFeat;
+use App\Models\CharacterInfo;
 use App\Models\CharacterProfile;
 use App\Models\CharacterTrait;
 use App\Models\InventoryItem;
 use App\ValiantShade\Http\Controllers\Controller;
+use App\ValiantShade\Support\PathfinderCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,8 +27,9 @@ class CharacterSheet extends Controller
       return [];
     };
 
-    $pfRaces = $loadEnum('pathfinder_races.php');
-    $pfClasses = $loadEnum('pathfinder_classes.php');
+    $pfRaces = PathfinderCatalog::races();
+    $pfRaceTraits = PathfinderCatalog::allRaceTraits();
+    $pfClasses = PathfinderCatalog::classes();
     $bab = $loadEnum('bab.php');
     $progressions = $pfClasses;
     $saves = array_map(fn($c) => $c['saves'] ?? [], $progressions);
@@ -136,15 +139,18 @@ class CharacterSheet extends Controller
         }
 
         // Sync stats
+        $dbCharacter->race = PathfinderCatalog::raceName((string) $dbCharacter->race);
         $sheet['level'] = (int) $dbCharacter->level;
         $sheet['race'] = $dbCharacter->race;
         $sheet['class'] = $dbCharacter->class_name;
-        $sheet['classKey'] = strtolower($dbCharacter->class_name);
+        $sheet['classKey'] = PathfinderCatalog::classKey($dbCharacter->class_name) ?? strtolower($dbCharacter->class_name);
+        $sheet['archetype'] = $dbCharacter->archetype ?: '';
         $sheet['hp'] = (int) $dbCharacter->hp;
         $sheet['maxHp'] = (int) ($dbCharacter->max_hp ?: $dbCharacter->hp);
         if (isset($sheet['sheetData']) && is_array($sheet['sheetData'])) {
           $sheet['sheetData']['level'] = (int) $dbCharacter->level;
           $sheet['sheetData']['race'] = $dbCharacter->race;
+          $sheet['sheetData']['archetype'] = $dbCharacter->archetype ?: '';
           $sheet['sheetData']['currentHp'] = (int) $dbCharacter->hp;
           $sheet['sheetData']['maxHp'] = (int) ($dbCharacter->max_hp ?: $dbCharacter->hp);
           if (!isset($sheet['sheetData']['abilityScores'])) {
@@ -190,6 +196,7 @@ class CharacterSheet extends Controller
     return view('valiant-shade.content.pages.pages-character-sheet', compact(
       'user',
       'pfRaces',
+      'pfRaceTraits',
       'pfClasses',
       'bab',
       'saves',
@@ -242,24 +249,44 @@ class CharacterSheet extends Controller
         $charName = $profile->character_name ?: 'Valiant Adventurer';
       }
 
+      // Quest reports and the XP Tracker find a character by its name, so a linked character keeps it.
+      $linkedId = $profile->exists ? (string) $profile->getRawOriginal('character_id') : '';
+      $linked = ctype_digit($linkedId)
+        ? Character::where('user_id', $user->id)->whereKey((int) $linkedId)->first()
+        : null;
+      if ($linked) {
+        $charName = $linked->name;
+      }
+
       $sheetData = $request->input('sheetData', []);
       if (!is_array($sheetData)) {
         $sheetData = [];
       }
 
-      $profile->character_id = $charId ?: ('char_' . time());
+      $profile->character_id = $linked?->id ?: ($charId ?: ('char_' . time()));
       $profile->user_id = $user->id;
       $profile->character_name = $charName;
       $profile->player_name = $sheetData['player'] ?? ($profile->player_name ?: ($user->name ?? 'Oyuncu'));
       
-      // Race and Rank are permanent and immutable after creation
+      $race = $request->input('race') ?: ($sheetData['race'] ?? null);
+      if (is_string($race) && trim($race) !== '') {
+        $profile->race = PathfinderCatalog::raceName(mb_substr($race, 0, 50));
+      }
+
+      // Rank and Main/Clerk type follow the XP Tracker and cannot be changed from the sheet
       if (!$profile->exists) {
-        $profile->race = $request->input('race') ?: 'Human';
         $profile->rank = $request->input('rank') ?: 'Main';
         $profile->character_type = $profile->rank;
       }
       
-      $profile->class_name = $request->input('className') ?? $request->input('classKey') ?? ($profile->class_name ?: 'Paladin');
+      $classKey = $request->input('classKey');
+      $className = is_string($classKey) && PathfinderCatalog::classKey($classKey) !== null
+        ? $classKey
+        : ($request->input('className') ?? $classKey ?? ($profile->class_name ?: 'Paladin'));
+      $profile->class_name = PathfinderCatalog::className(mb_substr((string) $className, 0, 100));
+      if (array_key_exists('archetype', $sheetData)) {
+        $profile->archetype = mb_substr(trim((string) $sheetData['archetype']), 0, 50);
+      }
       $profile->level = (int) ($request->input('level') ?? 1);
       $profile->hit_die = $request->input('hitDie') ?? ($profile->hit_die ?: 'd10');
       $profile->hp = (int) ($request->input('hp') ?? 12);
@@ -279,8 +306,9 @@ class CharacterSheet extends Controller
       $profile->will_save = (string) ($sheetData['willSave'] ?? '');
       $profile->notes = (string) ($sheetData['spellNotes'] ?? $profile->notes);
 
-      // Save complete payload while preserving immutable race and rank
+      // Save complete payload with the stored name, race and rank
       $payload = $request->all();
+      $payload['name'] = $profile->character_name;
       if (isset($payload['sheetData']) && is_array($payload['sheetData'])) {
         $payload['sheetData']['race'] = $profile->race;
         $payload['sheetData']['rank'] = $profile->rank;
@@ -292,13 +320,33 @@ class CharacterSheet extends Controller
       $profile->sheet_data = $payload;
       $profile->save();
 
+      if ($linked && \Illuminate\Support\Facades\Schema::hasTable('character_info')) {
+        CharacterInfo::where('character_id', $linked->id)->update([
+          'race' => $profile->race,
+          'class_and_level' => trim($profile->class_name . ' ' . $profile->level),
+        ]);
+      }
+
       // Update current user's active character
       $selectionWarning = null;
-      if (!\App\Models\Character::where('name', $profile->character_name)->exists()
+      if ($linked && in_array($linked->status, ['KIA', 'MIA', 'INACTIVE', 'TRAVELER'], true)) {
+        // A fallen or retired character can be edited but never becomes the active one.
+      } elseif (!\App\Models\Character::where('name', $profile->character_name)->exists()
           && !\App\Models\PlayerXp::where('character_name', $profile->character_name)->exists()) {
         $selectionWarning = __('Sheet saved without changing the active character: the character is not linked to XP records.');
       } else {
-        app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $profile->character_name);
+        try {
+          app(\App\ValiantShade\Services\ActiveCharacterXpService::class)->switch($user, $profile->character_name);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+          // Same rule as claiming: an XP mismatch without any user balance must not block the sheet itself.
+          $trackers = \App\Models\PlayerXp::where('character_name', $profile->character_name)->get();
+          $holdsBalance = !$linked || (float) $linked->wiki_xp !== 0.0 || (float) $linked->bailiff_xp !== 0.0
+            || $trackers->contains(fn ($row) => (float) $row->bonus_xp !== 0.0 || (float) $row->bailiff_xp !== 0.0);
+          if ($holdsBalance) {
+            throw $exception;
+          }
+          $selectionWarning = __('Sheet saved without changing the active character: XP snapshots require manual reconciliation.');
+        }
       }
 
       // Sync character feats to character_feats table

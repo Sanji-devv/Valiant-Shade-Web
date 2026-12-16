@@ -23,6 +23,8 @@
     </div>
   </div>
 
+  <div class="alert alert-warning text-center fw-semibold" role="note">{{ __('THIS PAGE IS FOR NPCS KNOWN IN OFFICIAL GAMES') }}</div>
+
   @if(session('success'))
     <div class="alert alert-success" role="status">{{ session('success') }}</div>
   @endif

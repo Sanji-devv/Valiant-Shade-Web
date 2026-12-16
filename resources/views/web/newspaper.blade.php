@@ -6,9 +6,9 @@
     $gazetteTitle = $gb['title'] ?? 'Lağımdan Sesler';
     $gazetteMotto = $gb['motto'] ?? '';
     $gazetteTagline = $gb['tagline'] ?? '';
-    $gazetteCrest = $gb['crest'] ?? asset('static/valiant-shade/assets/img/gazete/icon/lagimdan-sesler-icon.jpg');
+    $gazetteCrest = $gb['crest'] ?? \App\ValiantShade\Support\WebpImage::asset('static/valiant-shade/assets/img/gazete/icon/lagimdan-sesler-icon.jpg');
     $gnomeBrand = config('gazette.publications.gnome_ciglisi', []);
-    $gnomeIcon = asset($gnomeBrand['icon'] ?? 'static/valiant-shade/assets/img/gazete/icon/mirang.jpg');
+    $gnomeIcon = \App\ValiantShade\Support\WebpImage::asset($gnomeBrand['icon'] ?? 'static/valiant-shade/assets/img/gazete/icon/mirang.jpg');
     $gazetteIssue = $gb['issue'] ?? [];
     $share = $shareMeta ?? [
         'title' => $gazetteTitle,
@@ -433,7 +433,7 @@
                                     <select name="image_preset" id="rumorImagePreset">
                                         <option value="__gazette_auto__">Metinden otomatik woodcut</option>
                                         @foreach (($gazetteImagePresets ?? []) as $presetPath => $presetLabel)
-                                        <option value="{{ $presetPath }}">{{ $presetLabel }}</option>
+                                        <option value="{{ $presetPath }}" data-image-url="{{ \App\ValiantShade\Support\WebpImage::asset($presetPath) }}">{{ $presetLabel }}</option>
                                         @endforeach
                                     </select>
                                 </label>
@@ -515,7 +515,7 @@
                             <select name="image_preset" id="gnomeCryImagePreset">
                                 <option value="__gazette_auto__">Varsayılan (Mirang / lonca)</option>
                                 @foreach (($gazetteImagePresets ?? []) as $presetPath => $presetLabel)
-                                <option value="{{ $presetPath }}">{{ $presetLabel }}</option>
+                                <option value="{{ $presetPath }}" data-image-url="{{ \App\ValiantShade\Support\WebpImage::asset($presetPath) }}">{{ $presetLabel }}</option>
                                 @endforeach
                             </select>
                         </label>

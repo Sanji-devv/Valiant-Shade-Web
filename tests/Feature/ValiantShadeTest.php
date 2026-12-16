@@ -25,12 +25,26 @@ class ValiantShadeTest extends TestCase
             ->assertSee('application/ld+json', false);
     }
 
+    public function test_home_page_tiles_use_existing_responsive_webp_images(): void
+    {
+        $content = (string) $this->get('/')->assertOk()->getContent();
+
+        $this->assertSame(9, preg_match_all('/<img class="vs-quad__bg"[^>]+srcset="([^"]+)"/', $content, $tiles));
+        foreach ($tiles[1] as $srcset) {
+            $this->assertSame(3, preg_match_all('#(/static/[^ ]+\.webp) (\d+)w#', $srcset, $images));
+            foreach ($images[1] as $index => $path) {
+                $this->assertFileExists(public_path($path));
+                $this->assertSame((int) $images[2][$index], getimagesize(public_path($path))[0], $path);
+            }
+        }
+    }
+
     public function test_home_page_beta_links_to_valiant_shade_panel(): void
     {
         $response = $this->get('/');
 
         $response->assertStatus(200);
-        $response->assertSee('href="/valiant-shade"', false);
+        $response->assertSee('href="/valiant-shade/pages/adventurer-info"', false);
         $response->assertSee('vs-quad__cell--dimmed', false);
         $response->assertSee('BETA');
     }
@@ -71,7 +85,7 @@ class ValiantShadeTest extends TestCase
             ->assertDontSee('tabler-scroll', false)
             ->assertSee('2,000')
             ->assertSee('200.0 GP')
-            ->assertSee('~110 GP');
+            ->assertSee('~100 GP');
 
         $this->assertSame(
             1,
@@ -163,10 +177,7 @@ class ValiantShadeTest extends TestCase
 
     public function test_all_active_valiant_shade_routes_render_successfully(): void
     {
-        $user = \App\Models\User::firstOrCreate(
-            ['email' => 'admin@valiantshade.com'],
-            ['name' => 'Erdem', 'password' => '123456']
-        );
+        $user = User::factory()->create(['role' => 'ADMIN', 'status' => 1]);
 
         $routes = [
             '/valiant-shade',
@@ -225,7 +236,7 @@ class ValiantShadeTest extends TestCase
         $this->assertStringNotContainsString('misc-error', $horizontalMenu);
     }
 
-    public function test_default_locale_is_english(): void
+    public function test_default_locale_is_turkish(): void
     {
         $user = \App\Models\User::firstOrCreate(
             ['email' => 'admin@valiantshade.com'],
@@ -234,9 +245,9 @@ class ValiantShadeTest extends TestCase
 
         $response = $this->actingAs($user)->get('/valiant-shade');
         $response->assertStatus(200);
-        $response->assertSee('Dashboards');
-        $response->assertSee('Guild Inventory');
-        $response->assertSee('Player XP Tracker');
+        $response->assertSee('Kontrol Panelleri');
+        $response->assertSee('Lonca Envanteri');
+        $response->assertSee('Oyuncu XP Takibi');
     }
 
     public function test_locale_switching_to_turkish_and_back_to_english(): void

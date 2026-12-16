@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\ValiantShade\Support\WebpImage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 
@@ -20,7 +21,10 @@ class SyncOutsourceGazetteImages extends Command
             return self::SUCCESS;
         }
 
-        $files = glob($outsourceDir.'/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [];
+        $files = array_filter(
+            glob($outsourceDir.'/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [],
+            static fn (string $path): bool => ! WebpImage::isGeneratedCopy($path),
+        );
         if ($files === []) {
             $this->info('outsource klasöründe eklenecek görsel bulunamadı.');
 
@@ -46,6 +50,10 @@ class SyncOutsourceGazetteImages extends Command
                 $dest = $imageDir.DIRECTORY_SEPARATOR.$filename;
                 if (! is_file($dest)) {
                     File::move($fullPath, $dest);
+                    $copy = WebpImage::copyPath($fullPath);
+                    if ($copy !== null && is_file($copy) && ! is_file($imageDir.DIRECTORY_SEPARATOR.basename($copy))) {
+                        File::move($copy, $imageDir.DIRECTORY_SEPARATOR.basename($copy));
+                    }
                 }
             }
 

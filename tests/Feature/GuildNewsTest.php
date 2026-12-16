@@ -19,6 +19,8 @@ class GuildNewsTest extends TestCase
         $this->user = User::factory()->create([
             'email' => 'admin@valiantshade.com',
             'name' => 'Guild Master',
+            'role' => 'ADMIN',
+            'status' => 1,
         ]);
     }
 
@@ -132,9 +134,7 @@ class GuildNewsTest extends TestCase
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
 
-        $this->assertDatabaseMissing('news', [
-            'id' => $news->id,
-        ]);
+        $this->assertSoftDeleted('news', ['id' => $news->id]);
     }
 
     public function test_dashboard_displays_active_guild_news(): void

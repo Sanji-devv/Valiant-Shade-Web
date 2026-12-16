@@ -78,8 +78,11 @@ class PlayerXpController extends Controller
             'level' => $request->get('level'),
         ];
 
-        // Fetch adventurers based on user search/sort filters
-        $allAdventurers = $this->service->getAdventurers($filters);
+        // The page filters by search and level itself, so clearing them there must not need a reload
+        $isJson = $request->wantsJson() || $request->ajax();
+        $allAdventurers = $this->service->getAdventurers(
+            $isJson ? $filters : array_diff_key($filters, ['search' => true, 'level' => true])
+        );
         $xpPlayers = PlayerXp::query()
             ->whereNotNull('player_name')
             ->whereRaw("TRIM(player_name) <> ''")
@@ -121,13 +124,14 @@ class PlayerXpController extends Controller
                 'bonus_xp' => $adv->bonus_xp,
                 'xp_rounding_adjustment' => $adv->xp_rounding_adjustment,
                 'total_xp' => $adv->total_xp,
+                'next_level_xp' => $adv->getNextLevelXp(),
                 'category' => $adv->category,
                 'reason' => $adv->reason,
                 'notes' => $adv->notes,
             ];
         }
 
-        if ($request->wantsJson() || $request->ajax()) {
+        if ($isJson) {
             return response()->json([
                 'success' => true,
                 'all_adventurers' => $allAdventurers,

@@ -6,15 +6,14 @@
     $mapUrl = PublicSiteUrls::map('/feldan');
     $monsterDbUrl = PublicSiteUrls::monsterDatabase();
 
-    $imgGazette = asset('static/valiant-shade/assets/img/gazete/title/whispers.jpg');
-    $imgMonster = asset('static/valiant-shade/assets/img/gazete/title/dragon_quest.jpg');
-    $imgMap = asset('static/valiant-shade/world/feldan-kralligi-preview.webp');
-    $imgRecords = asset('static/valiant-shade/assets/img/gazete/title/valiant_shade_register.jpg');
-    $imgRules = asset('static/valiant-shade/assets/img/gazete/title/arcane_academy.jpg');
-    $imgGods = asset('static/valiant-shade/assets/img/gazete/title/gods.jpg');
-    $imgArchive = asset('static/valiant-shade/assets/img/gazete/image/stone_archives_labyrinth.jpg');
-    $imgNpcs = asset('static/valiant-shade/assets/img/gazete/title/npc.jpg');
-    $imgMineria = asset('static/valiant-shade/assets/img/gazete/title/mystic_forest.jpg');
+    // Kare görselleri: assets/img/home/{ad}-{genişlik}.webp (kaynak: gazete/title, gazete/image, world)
+    $tileSrc = fn (string $name, int $width = 960): string => asset("static/valiant-shade/assets/img/home/{$name}-{$width}.webp");
+    $tileSrcset = fn (string $name): string => collect([640, 960, $name === 'map' ? 1024 : 1280]) // harita kaynağı 1024px
+        ->map(fn (int $width): string => $tileSrc($name, $width)." {$width}w")
+        ->implode(', ');
+    // object-fit: cover ile 16:9 görsel, dar/uzun karelerde yüksekliğe göre ölçeklenir (vh değerleri bunun için).
+    // Mobil değerler bilerek gerçek genişliğin ~%70'i: 3x ekranlar karartılmış görsel için 1280 yerine 960 indirir.
+    $tileSizes = '(max-width: 639px) max(70vw, 35vh), max(33.3vw, 59vh)';
 
     $rulesUrl = 'https://www.d20pfsrd.com/';
     $mineriaUrl = 'https://mineria.fandom.com/tr/wiki/Mineria_Wiki';
@@ -222,15 +221,13 @@
         }
 
         .vs-quad__cell--monster .vs-quad__bg {
-            background-size: cover;
-            background-position: 50% 16%;
-            background-repeat: no-repeat;
+            object-position: 50% 16%;
             transform-origin: 50% 16%;
         }
 
         @media (max-width: 639px) {
             .vs-quad__cell--monster .vs-quad__bg {
-                background-position: 52% 20%;
+                object-position: 52% 20%;
                 transform-origin: 52% 20%;
             }
         }
@@ -284,8 +281,10 @@
         .vs-quad__bg {
             position: absolute;
             inset: 0;
-            background-size: cover;
-            background-position: center;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
             z-index: 0;
             transition: transform 0.6s ease, filter 0.4s ease;
         }
@@ -353,7 +352,7 @@
     <main class="vs-quad" role="navigation" aria-label="{{ __('Portals') }}">
         {{-- 1. satır: Gazete → Harita → NPC --}}
         <a href="{{ $gazetteUrl }}" class="vs-quad__cell vs-quad__cell--gazette" rel="noopener">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgGazette }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('gazette') }}" srcset="{{ $tileSrcset('gazette') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>
@@ -362,7 +361,7 @@
         </a>
 
         <a href="{{ $mapUrl }}" class="vs-quad__cell vs-quad__cell--map" rel="noopener">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgMap }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('map') }}" srcset="{{ $tileSrcset('map') }}" sizes="{{ $tileSizes }}" width="1024" height="768" alt="" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>
@@ -371,7 +370,7 @@
         </a>
 
         <a href="{{ $npcRosterUrl }}" class="vs-quad__cell vs-quad__cell--npcs" rel="noopener">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgNpcs }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('npcs') }}" srcset="{{ $tileSrcset('npcs') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>
@@ -381,7 +380,7 @@
 
         {{-- 2. satır: D20 → Arşiv → Tanrılar --}}
         <a href="{{ $rulesUrl }}" class="vs-quad__cell vs-quad__cell--rules" rel="noopener noreferrer" target="_blank">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgRules }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('rules') }}" srcset="{{ $tileSrcset('rules') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" loading="lazy" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>
@@ -390,7 +389,7 @@
         </a>
 
         <a href="{{ route('valiant-shade.pages-archive') }}" class="vs-quad__cell vs-quad__cell--archive">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgArchive }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('archive') }}" srcset="{{ $tileSrcset('archive') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" loading="lazy" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>
@@ -399,7 +398,7 @@
         </a>
 
         <a href="{{ PublicSiteUrls::godsPantheon('/') }}" class="vs-quad__cell vs-quad__cell--gods">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgGods }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('gods') }}" srcset="{{ $tileSrcset('gods') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" loading="lazy" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>
@@ -409,7 +408,7 @@
 
         {{-- 3. satır: Mineria → Lonca kayıtları → Canavar VT --}}
         <a href="{{ $mineriaUrl }}" class="vs-quad__cell vs-quad__cell--mineria" rel="noopener noreferrer" target="_blank">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgMineria }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('mineria') }}" srcset="{{ $tileSrcset('mineria') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" loading="lazy" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>
@@ -417,8 +416,8 @@
             <h2 class="vs-quad__title vs-quad__title--long">{{ __('Mineria Fandom') }}</h2>
         </a>
 
-        <a href="/valiant-shade" class="vs-quad__cell vs-quad__cell--records vs-quad__cell--dimmed">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgRecords }}');" aria-hidden="true"></div>
+        <a href="/valiant-shade/pages/adventurer-info" class="vs-quad__cell vs-quad__cell--records vs-quad__cell--dimmed">
+            <img class="vs-quad__bg" src="{{ $tileSrc('records') }}" srcset="{{ $tileSrcset('records') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" loading="lazy" decoding="async">
             <div class="vs-quad__lock-overlay" aria-hidden="true"></div>
             <span class="vs-quad__badge">{{ __('BETA') }}</span>
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
@@ -429,7 +428,7 @@
         </a>
 
         <a href="{{ $monsterDbUrl }}" class="vs-quad__cell vs-quad__cell--monster" rel="noopener">
-            <div class="vs-quad__bg" style="background-image: url('{{ $imgMonster }}');" aria-hidden="true"></div>
+            <img class="vs-quad__bg" src="{{ $tileSrc('monster') }}" srcset="{{ $tileSrcset('monster') }}" sizes="{{ $tileSizes }}" width="1280" height="720" alt="" loading="lazy" decoding="async">
             <span class="vs-quad__corner vs-quad__corner--tl" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--tr" aria-hidden="true"></span>
             <span class="vs-quad__corner vs-quad__corner--bl" aria-hidden="true"></span>

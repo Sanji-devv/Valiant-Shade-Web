@@ -19,7 +19,7 @@ final class GazetteImageLibrary
             }
             foreach (glob($dir.'/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [] as $fullPath) {
                 $rel = "static/valiant-shade/assets/img/gazete/{$folder}/".basename($fullPath);
-                if ($known->has($rel)) {
+                if ($known->has($rel) || WebpImage::isGeneratedCopy($fullPath)) {
                     continue;
                 }
                 $base = pathinfo($fullPath, PATHINFO_FILENAME);

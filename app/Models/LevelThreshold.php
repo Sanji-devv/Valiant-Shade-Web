@@ -32,12 +32,13 @@ class LevelThreshold extends BaseModel
         $thresholds = static::orderBy('level', 'asc')->pluck('required_xp', 'level')->toArray();
         if (empty($thresholds)) {
             // Fallback to fast progression config if database not yet seeded
-            $thresholds = config('enums.xp_levels.thresholds', [
+            $path = config_path('enums/xp_levels.php');
+            $thresholds = (is_file($path) ? require $path : [])['thresholds'] ?? [
                 1 => 0, 2 => 1300, 3 => 3300, 4 => 6000, 5 => 10000,
                 6 => 15000, 7 => 23000, 8 => 34000, 9 => 50000, 10 => 71000,
                 11 => 105000, 12 => 145000, 13 => 210000, 14 => 295000, 15 => 425000,
                 16 => 600000, 17 => 850000, 18 => 1200000, 19 => 1700000, 20 => 2400000,
-            ]);
+            ];
         }
 
         $currentLevel = 1;

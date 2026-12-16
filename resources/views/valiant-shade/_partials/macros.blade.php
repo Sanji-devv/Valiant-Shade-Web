@@ -5,7 +5,7 @@
 @endphp
 
 <span class="app-brand-logo-wrapper d-inline-flex align-items-center justify-content-center">
-  <img src="{{ asset('static/valiant-shade/assets/img/branding/valiant-shade-logo-small.png') }}"
+  <img src="{{ \App\ValiantShade\Support\WebpImage::asset('static/valiant-shade/assets/img/branding/valiant-shade-logo-small.png') }}"
        alt="{{ config('valiant-shade-variables.templateName', 'Valiant Shade') }}"
        width="{{ $width }}"
        height="{{ $height }}"

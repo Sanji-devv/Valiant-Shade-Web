@@ -26,16 +26,16 @@ class WorldCalendarTest extends TestCase
             'month' => 'Leos',
             'day' => 1,
             'weekday' => 'Vonyas',
-            'year' => 631,
+            'year' => 652,
         ]);
 
-        $this->assertSame('Leos ayının 1. günü, Vonyas · 631', $line);
+        $this->assertSame('Leos ayının 1. günü, Vonyas · 652', $line);
     }
 
     #[Test]
     public function it_converts_gregorian_year_to_world_year(): void
     {
-        $this->assertSame(631, WorldCalendar::gregorianToWorldYear(2026));
+        $this->assertSame(652, WorldCalendar::gregorianToWorldYear(2026));
     }
 
     #[Test]
@@ -54,6 +54,6 @@ class WorldCalendarTest extends TestCase
         $at = Carbon::parse('2026-11-02 14:30:00');
         $stamp = WorldCalendar::formatNewsStamp($at);
 
-        $this->assertSame('Leos 2, 631 · Vartre', $stamp);
+        $this->assertSame('Leos 2, 652 · Vartre', $stamp);
     }
 }

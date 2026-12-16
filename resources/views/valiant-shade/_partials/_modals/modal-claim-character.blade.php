@@ -587,13 +587,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Set suggested class
     if (char.suggested_class && claimCharClass) {
-      for (let i = 0; i < claimCharClass.options.length; i++) {
-        if (claimCharClass.options[i].value.toLowerCase().includes(char.suggested_class.toLowerCase()) ||
-            char.suggested_class.toLowerCase().includes(claimCharClass.options[i].value.toLowerCase())) {
-          claimCharClass.selectedIndex = i;
-          break;
-        }
-      }
+      const wanted = char.suggested_class.toLowerCase();
+      const options = Array.from(claimCharClass.options);
+      const match = options.find(o => o.value.toLowerCase() === wanted)
+        || options.find(o => o.value.toLowerCase().includes(wanted) || wanted.includes(o.value.toLowerCase()));
+      if (match) claimCharClass.value = match.value;
     }
 
     // Set suggested archetype

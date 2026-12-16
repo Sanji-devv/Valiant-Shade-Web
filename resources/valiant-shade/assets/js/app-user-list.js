@@ -22,13 +22,6 @@ document.addEventListener('DOMContentLoaded', function (e) {
   let availableRoles = [];
   const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[char]);
 
-  const statusObj = {
-    1: { title: 'Active', label: 'Active', class: 'bg-label-success' },
-    2: { title: 'Pending', label: 'Pending', class: 'bg-label-warning' },
-    0: { title: 'Inactive', label: 'Inactive', class: 'bg-label-secondary' },
-    3: { title: 'Inactive', label: 'Inactive', class: 'bg-label-secondary' }
-  };
-
   // Check if current authenticated user is an Admin
   let currentUserIsAdmin = typeof window.currentUserIsAdmin !== 'undefined' ? window.currentUserIsAdmin : false;
 
@@ -53,7 +46,6 @@ document.addEventListener('DOMContentLoaded', function (e) {
         { data: 'full_name' },
         { data: 'role' },
         { data: 'current_character' },
-        { data: 'status' },
         { data: 'id' }
       ],
       columnDefs: [
@@ -190,23 +182,6 @@ document.addEventListener('DOMContentLoaded', function (e) {
           }
         },
         {
-          // Status
-          targets: 5,
-          render: function (data, type, full, meta) {
-            const status = full['status'] ?? 2;
-            const currentStatus = statusObj[status] || statusObj[2];
-            if (type !== 'display') {
-              return currentStatus.label;
-            }
-
-            return `
-              <span class="badge ${currentStatus.class}" text-capitalized>
-                ${currentStatus.label || currentStatus.title}
-              </span>
-            `;
-          }
-        },
-        {
           // Actions - Only Admins can delete
           targets: -1,
           title: 'Actions',
@@ -279,31 +254,31 @@ document.addEventListener('DOMContentLoaded', function (e) {
                       extend: 'print',
                       text: '<span class="d-flex align-items-center"><i class="icon-base ti tabler-printer me-1"></i>Print</span>',
                       className: 'dropdown-item',
-                      exportOptions: { columns: [2, 3, 4, 5] }
+                      exportOptions: { columns: [2, 3, 4] }
                     },
                     {
                       extend: 'csv',
                       text: '<span class="d-flex align-items-center"><i class="icon-base ti tabler-file-text me-1"></i>CSV</span>',
                       className: 'dropdown-item',
-                      exportOptions: { columns: [2, 3, 4, 5] }
+                      exportOptions: { columns: [2, 3, 4] }
                     },
                     {
                       extend: 'excel',
                       text: '<span class="d-flex align-items-center"><i class="icon-base ti tabler-file-spreadsheet me-1"></i>Excel</span>',
                       className: 'dropdown-item',
-                      exportOptions: { columns: [2, 3, 4, 5] }
+                      exportOptions: { columns: [2, 3, 4] }
                     },
                     {
                       extend: 'pdf',
                       text: '<span class="d-flex align-items-center"><i class="icon-base ti tabler-file-description me-1"></i>PDF</span>',
                       className: 'dropdown-item',
-                      exportOptions: { columns: [2, 3, 4, 5] }
+                      exportOptions: { columns: [2, 3, 4] }
                     },
                     {
                       extend: 'copy',
                       text: '<i class="icon-base ti tabler-copy me-1"></i>Copy',
                       className: 'dropdown-item',
-                      exportOptions: { columns: [2, 3, 4, 5] }
+                      exportOptions: { columns: [2, 3, 4] }
                     }
                   ]
                 },

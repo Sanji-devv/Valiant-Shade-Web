@@ -22,6 +22,6 @@ class ExampleTest extends TestCase
         $response = $this->get('/');
 
         $response->assertSee('BETA');
-        $response->assertSee('href="/valiant-shade"', false);
+        $response->assertSee('href="/valiant-shade/pages/adventurer-info"', false);
     }
 }

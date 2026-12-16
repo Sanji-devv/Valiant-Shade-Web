@@ -723,6 +723,14 @@ class QuestReportService
                     continue;
                 }
 
+                foreach ([$row['GM'] ?? '', $reporter, ...$otherPlayers] as $name) {
+                    if ($this->hasInvisibleCharacters($name)) {
+                        throw ValidationException::withMessages([
+                            'file' => "“{$title}” raporundaki karakter adları görünmez karakter içeremez.",
+                        ]);
+                    }
+                }
+
                 $mqValue = trim((string) ($row['MQ'] ?? ''));
                 $isEpic = in_array($mqValue, ['✓✓', '🗸🗸'], true);
                 $isMain = $isEpic || in_array(mb_strtolower($mqValue), ['✓', '🗸', '1', 'yes', 'true'], true);
@@ -943,13 +951,18 @@ class QuestReportService
         return app(ExpertPoolService::class)->enabled() ? null : $message;
     }
 
+    private function hasInvisibleCharacters(mixed $name): bool
+    {
+        return preg_match('/[\x{200B}\x{FEFF}]/u', (string) $name) === 1;
+    }
+
     private function assertGmIsNotPlayer(array $report): void
     {
         // Invisible characters create a different name in the workbook and silently lose XP.
         foreach (['gm' => [$report['gm'] ?? ''], 'reporter' => [$report['reporter'] ?? ''],
             'other_players' => $report['other_players'] ?? []] as $field => $names) {
             foreach ($names as $name) {
-                if (preg_match('/[\x{200B}\x{FEFF}]/u', (string) $name)) {
+                if ($this->hasInvisibleCharacters($name)) {
                     throw ValidationException::withMessages([$field => 'Karakter adları görünmez karakter içeremez.']);
                 }
             }

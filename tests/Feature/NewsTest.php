@@ -75,7 +75,7 @@ class NewsTest extends TestCase
 
         foreach (['all' => 4, 'casualties' => 1, 'rumors' => 2, 'assassination' => 0, 'expedition' => 0, 'council' => 0] as $category => $count) {
             $nodes = $xpath->query("//button[@data-cat='$category']//span[contains(@class, 'news-filter-count')]");
-            $this->assertSame("($count)", trim($nodes->item(0)->textContent));
+            $this->assertSame((string) $count, trim($nodes->item(0)->textContent));
         }
 
         $this->assertSame(2, $xpath->query("//*[@data-cat-type='rumors']")->length);
@@ -99,6 +99,62 @@ class NewsTest extends TestCase
         $news = $response->viewData('allNewsJson');
         $this->assertNotEmpty(json_encode($news, JSON_THROW_ON_ERROR));
         $this->assertStringContainsString('Şehit Düştü', $news->first()['title']);
+    }
+
+    public function test_single_news_address_opens_the_story_on_the_news_page(): void
+    {
+        $news = News::create([
+            'title' => 'Adresle açılan haber',
+            'category' => 'Yerel Haberler',
+            'status' => 'published',
+            'description' => 'Tek haber adresi testi.',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->user)->get(route('valiant-shade.pages-news.show', $news->id))
+            ->assertRedirect(route('valiant-shade.pages-news').'#news-'.$news->id);
+        $this->actingAs($this->user)->get(route('valiant-shade.pages-news.show', 999999))
+            ->assertRedirect(route('valiant-shade.pages-news'));
+    }
+
+    public function test_whisper_form_can_submit_to_the_open_issue(): void
+    {
+        $page = $this->actingAs($this->user)->get('/valiant-shade/pages/news')->assertOk();
+        $issueId = $page->viewData('whisperIssueId');
+        $page->assertSee('const newsWhisperIssueId = '.$issueId.';', false);
+
+        $this->postJson(route('api.public.news.submit'), [
+            'title' => 'Handa duyulan tuhaf fısıltı',
+            'news_type' => 'gossip_whispers',
+            'description' => 'Gece yarısı handa üç yabancı lonca kasasını konuşuyordu.',
+            'gazette_issue_id' => $issueId,
+            'anonymous' => true,
+        ])->assertCreated()->assertJsonPath('success', true);
+    }
+
+    public function test_members_only_see_the_news_actions_they_may_use(): void
+    {
+        News::create([
+            'title' => 'Bekleyen gönderi başlığı',
+            'category' => 'Dedikodu',
+            'status' => 'pending',
+            'description' => 'Üyeler bu gönderiyi reddedemez.',
+            'image_url' => 'static/valiant-shade/assets/img/gazete/title/whispers.jpg',
+            'is_active' => false,
+        ]);
+        $member = User::factory()->create(['role' => 'PLAYER']);
+
+        $this->actingAs($member)->get('/valiant-shade/pages/news')
+            ->assertOk()
+            ->assertDontSee('/reject"', false)
+            ->assertDontSee('data-news-edit="', false)
+            ->assertDontSee('data-news-delete="', false)
+            ->assertDontSee('id="newsEditModal"', false);
+        $this->actingAs($this->user)->get('/valiant-shade/pages/news')
+            ->assertOk()
+            ->assertSee('/reject"', false)
+            ->assertSee('data-news-edit="', false);
     }
 
     public function test_can_create_news(): void
@@ -267,7 +323,7 @@ class NewsTest extends TestCase
         $response->assertSee('name="custom_image"', false);
         $response->assertSee('multipart/form-data', false);
         $preset = 'static/valiant-shade/assets/img/gazete/image/vault.jpg';
-        $response->assertSee('value="'.$preset.'" data-image-url="'.asset($preset).'"', false);
+        $response->assertSee('value="'.$preset.'" data-image-url="'.asset('static/valiant-shade/assets/img/gazete/image/vault.webp').'"', false);
     }
 
     public function test_news_image_can_be_saved_as_a_named_preset_without_changing_the_original(): void
@@ -297,7 +353,7 @@ class NewsTest extends TestCase
             $response->assertOk()->assertJsonPath('preset.label', 'Han Savaşı');
             $saved = $response->json('preset.path');
             $this->assertFileExists(public_path($saved));
-            $this->assertSame(file_get_contents(public_path($source)), file_get_contents(public_path($saved)));
+            $this->assertSame(IMAGETYPE_WEBP, getimagesize(public_path($saved))[2]);
             $this->assertSame($source, $news->fresh()->image_url);
             $this->assertContains($saved, \App\ValiantShade\Support\GazetteImageLibrary::paths());
             $this->actingAs($this->user)->get('/valiant-shade/pages/news')
@@ -356,7 +412,7 @@ class NewsTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('news.id', $news->id)
             ->assertJsonPath('news.title', 'Yeni başlık')
-            ->assertJsonPath('news.image_asset', asset($image))
+            ->assertJsonPath('news.image_asset', asset(\App\ValiantShade\Support\WebpImage::copyPath($image)))
             ->assertJsonPath('news.is_active', false)
             ->assertJsonPath('news.is_database', true)
             ->assertJsonPath('news.tag', 'Eski etiket')

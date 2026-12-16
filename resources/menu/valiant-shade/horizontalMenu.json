@@ -1,6 +1,12 @@
 {
     "menu": [
         {
+            "name": "Adventurer Info",
+            "icon": "menu-icon icon-base ti tabler-layout-dashboard",
+            "slug": "pages-adventurer-info",
+            "url": "/valiant-shade/pages/adventurer-info"
+        },
+        {
             "name": "Dashboards",
             "icon": "menu-icon icon-base ti tabler-smart-home",
             "slug": "dashboard-analytics",
@@ -55,11 +61,6 @@
                     "url": "/valiant-shade/pages/xp-tracker",
                     "name": "Player XP Tracker",
                     "slug": "pages-xp-tracker"
-                },
-                {
-                    "url": "/valiant-shade/pages/adventurer-info",
-                    "name": "Adventurer Info",
-                    "slug": "pages-adventurer-info"
                 },
                 {
                     "url": "/valiant-shade/pages/quest-board",

@@ -135,7 +135,7 @@ final class GazetteImageUrl
 
     private static function assetPath(string $path, string $query = ''): string
     {
-        return asset($path.$query);
+        return asset(WebpImage::prefer($path).$query);
     }
 
     private static function isLocalHost(string $host): bool

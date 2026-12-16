@@ -20,7 +20,7 @@ class BuildingTypeResource extends JsonResource
             'width_tiles' => $this->width_tiles,
             'height_tiles' => $this->height_tiles,
             'icon' => $this->icon,
-            'sprite_url' => $this->sprite_path ? asset('storage/'.$this->sprite_path) : null,
+            'sprite_url' => $this->sprite_path ? \App\ValiantShade\Support\WebpImage::asset('storage/'.$this->sprite_path) : null,
             'category' => $this->category,
             'is_unique' => $this->is_unique,
             'is_draggable' => $this->is_draggable,
