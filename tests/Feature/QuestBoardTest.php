@@ -6,6 +6,7 @@ use App\Models\Character;
 use App\Models\User;
 use App\ValiantShade\Services\QuestBoardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\Support\IsolatedQuestBoardService;
 use Tests\TestCase;
 
@@ -200,5 +201,53 @@ class QuestBoardTest extends TestCase
         $response = $this->actingAs($user)->postJson('/valiant-shade/pages/quest-board', $payload);
 
         $response->assertStatus(403);
+    }
+
+    public function test_stored_english_records_are_labelled_in_the_visitors_language(): void
+    {
+        $this->board->createQuest([
+            'title' => 'Sis Geçidi',
+            'category' => 'recurring',
+            'eligibility' => 'member_senior',
+            'character' => 'Guild',
+            'description' => 'Geçitte nöbet.',
+        ]);
+
+        $response = $this->actingAs(User::factory()->create(['role' => 'User']))->get('/valiant-shade/pages/quest-board');
+
+        // The record stores "Member / Senior", "Guild", "Unknown" and "Standard Reward".
+        $response->assertOk()->assertSeeInOrder([
+            'Sis Geçidi', 'Uygunluk:', 'Üye / Kıdemli', 'İlgili:', 'Lonca', 'Konum:', 'Bilinmiyor', 'Ödül:', 'Standart Ödül',
+        ]);
+        $response->assertDontSee('>Standard Reward<', false)->assertDontSee('>Member / Senior<', false);
+    }
+
+    public function test_regular_user_sees_no_quest_management_controls(): void
+    {
+        $response = $this->actingAs(User::factory()->create(['role' => 'User']))->get('/valiant-shade/pages/quest-board');
+
+        $response->assertOk()->assertSee('data-quest-entry="1"', false);
+        foreach (['id="modalPinQuest"', 'id="modalEditQuest"', 'class="btn-quick-status"', 'btn-delete-quest"'] as $control) {
+            $response->assertDontSee($control, false);
+        }
+    }
+
+    public function test_quest_board_has_no_discord_connection(): void
+    {
+        Http::fake();
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+
+        $this->actingAs($admin)->get('/valiant-shade/pages/quest-board')
+            ->assertOk()->assertSee('id="modalPinQuest"', false)->assertDontSee('discord');
+        $this->actingAs($admin)->getJson('/valiant-shade/pages/quest-board')->assertOk()->assertJsonMissingPath('discord_config');
+
+        $this->actingAs($admin)->postJson('/valiant-shade/pages/quest-board', [
+            'title' => 'Sessiz Ferman', 'category' => 'side', 'eligibility' => 'all_ranks', 'description' => 'Yalnızca panoda.', 'send_discord' => true,
+        ])->assertCreated()->assertJsonMissingPath('discord_sent');
+
+        foreach (['1/broadcast', 'discord-settings', 'discord-test'] as $path) {
+            $this->assertContains($this->actingAs($admin)->postJson('/valiant-shade/pages/quest-board/'.$path)->getStatusCode(), [404, 405]);
+        }
+        Http::assertNothingSent();
     }
 }

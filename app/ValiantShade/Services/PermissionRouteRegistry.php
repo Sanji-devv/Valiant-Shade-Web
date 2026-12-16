@@ -68,7 +68,7 @@ class PermissionRouteRegistry
             [
                 'key' => 'quests',
                 'name' => 'Quest Board & Decrees',
-                'description' => 'Pin quest notices, edit decrees, update status, and broadcast to Discord.',
+                'description' => 'Pin quest notices, edit decrees, and update status.',
                 'icon' => 'ti tabler-clipboard-list',
                 'badge' => 'bg-label-secondary',
             ],

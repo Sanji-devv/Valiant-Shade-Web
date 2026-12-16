@@ -3,7 +3,6 @@
 namespace App\ValiantShade\Http\Controllers;
 
 use App\ValiantShade\Http\Controllers\Controller;
-use App\ValiantShade\Services\DiscordWebhookService;
 use App\ValiantShade\Services\QuestBoardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,8 +12,7 @@ use Illuminate\View\View;
 class QuestBoardController extends Controller
 {
     public function __construct(
-        protected QuestBoardService $service,
-        protected DiscordWebhookService $discordService
+        protected QuestBoardService $service
     ) {}
 
     /**
@@ -64,12 +62,6 @@ class QuestBoardController extends Controller
 
         $isAdmin = auth()->user()?->hasPermission('quests.read') ?? false;
 
-        $discordConfig = [
-            'configured' => !empty($this->discordService->getWebhookUrl()),
-            'enabled' => $this->discordService->isEnabled(),
-            'webhook_url' => $this->discordService->getWebhookUrl(),
-        ];
-
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
@@ -77,7 +69,6 @@ class QuestBoardController extends Controller
                 'counts' => $counts,
                 'guild_info' => $guildInfo,
                 'is_admin' => $isAdmin,
-                'discord_config' => $discordConfig,
             ]);
         }
 
@@ -86,8 +77,7 @@ class QuestBoardController extends Controller
             'counts',
             'guildInfo',
             'isAdmin',
-            'filters',
-            'discordConfig'
+            'filters'
         ));
     }
 
@@ -101,7 +91,7 @@ class QuestBoardController extends Controller
     }
 
     /**
-     * Admin pins a new parchment quest onto the notice board (with optional Discord broadcast).
+     * Admin pins a new parchment quest onto the notice board.
      */
     public function store(Request $request): JsonResponse
     {
@@ -117,25 +107,14 @@ class QuestBoardController extends Controller
             'location' => 'nullable|string|max:255',
             'reward' => 'nullable|string|max:255',
             'description' => 'required|string|max:4000',
-            'send_discord' => 'nullable|boolean',
         ]);
 
         $quest = $this->service->createQuest($validated);
-
-        $discordSent = false;
-        $discordMsg = '';
-        if ($request->boolean('send_discord')) {
-            $discordRes = $this->discordService->sendQuestDecree($quest, 'pinned');
-            $discordSent = $discordRes['success'];
-            $discordMsg = $discordRes['message'] ?? '';
-        }
 
         return response()->json([
             'success' => true,
             'message' => __("Quest \":title\" was successfully sealed and pinned to the board!", ['title' => $quest['title']]),
             'quest' => $quest,
-            'discord_sent' => $discordSent,
-            'discord_message' => $discordMsg,
         ], 201);
     }
 
@@ -157,7 +136,6 @@ class QuestBoardController extends Controller
             'reward' => 'nullable|string|max:255',
             'description' => 'required|string|max:4000',
             'status' => 'nullable|string|in:active,on_hold,completed,cancelled',
-            'send_discord' => 'nullable|boolean',
         ]);
 
         $quest = $this->service->updateQuest($id, $validated);
@@ -169,17 +147,10 @@ class QuestBoardController extends Controller
             ], 404);
         }
 
-        $discordSent = false;
-        if ($request->boolean('send_discord')) {
-            $discordRes = $this->discordService->sendQuestDecree($quest, 'updated');
-            $discordSent = $discordRes['success'];
-        }
-
         return response()->json([
             'success' => true,
             'message' => __("Quest decree \":title\" was successfully updated!", ['title' => $quest['title']]),
             'quest' => $quest,
-            'discord_sent' => $discordSent,
         ]);
     }
 
@@ -194,7 +165,6 @@ class QuestBoardController extends Controller
 
         $validated = $request->validate([
             'status' => 'required|string|in:active,on_hold,completed,cancelled',
-            'send_discord' => 'nullable|boolean',
         ]);
 
         $quest = $this->service->updateStatus($id, $validated['status']);
@@ -212,10 +182,6 @@ class QuestBoardController extends Controller
             'completed' => __('Quest Finished (Completed)'),
             'cancelled' => __('Quest Cancelled'),
         ];
-
-        if ($request->boolean('send_discord')) {
-            $this->discordService->sendQuestDecree($quest, 'status');
-        }
 
         return response()->json([
             'success' => true,
@@ -249,28 +215,6 @@ class QuestBoardController extends Controller
     }
 
     /**
-     * Broadcast an existing quest to Discord.
-     */
-    public function broadcastQuest(Request $request, int $id): JsonResponse
-    {
-        if ($deny = $this->checkAdmin($request)) {
-            return $deny;
-        }
-
-        $quest = $this->service->getQuestById($id);
-        if (!$quest) {
-            return response()->json([
-                'success' => false,
-                'message' => __('Quest decree not found.'),
-            ], 404);
-        }
-
-        $result = $this->discordService->sendQuestDecree($quest, 'pinned');
-
-        return response()->json($result);
-    }
-
-    /**
      * Reset quest board to factory default sheet records.
      */
     public function resetDefaults(Request $request): JsonResponse
@@ -286,44 +230,5 @@ class QuestBoardController extends Controller
             'message' => __('Quest Board has been restored to master sheet defaults.'),
             'count' => count($raw),
         ]);
-    }
-
-    /**
-     * Save Discord Webhook configuration.
-     */
-    public function saveDiscordSettings(Request $request): JsonResponse
-    {
-        if ($deny = $this->checkAdmin($request)) {
-            return $deny;
-        }
-
-        $validated = $request->validate([
-            'webhook_url' => 'nullable|string|max:500',
-            'enabled' => 'required|boolean',
-        ]);
-
-        $this->discordService->saveSettings($validated['webhook_url'] ?? '', $validated['enabled']);
-
-        return response()->json([
-            'success' => true,
-            'message' => __('Discord Webhook settings saved successfully.'),
-            'configured' => !empty($validated['webhook_url']),
-            'enabled' => $validated['enabled'],
-        ]);
-    }
-
-    /**
-     * Test Discord Webhook connection.
-     */
-    public function testDiscordWebhook(Request $request): JsonResponse
-    {
-        if ($deny = $this->checkAdmin($request)) {
-            return $deny;
-        }
-
-        $url = $request->input('webhook_url');
-        $result = $this->discordService->sendTestMessage($url);
-
-        return response()->json($result);
     }
 }

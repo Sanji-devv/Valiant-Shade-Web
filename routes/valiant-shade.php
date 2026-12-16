@@ -186,10 +186,7 @@ Route::middleware(['throttle:valiant-shade.quest-mutations'])->group(function ()
     Route::put('/pages/quest-board/{id}', [QuestBoardController::class, 'update'])->name('valiant-shade.pages-quest-board.update');
     Route::delete('/pages/quest-board/{id}', [QuestBoardController::class, 'destroy'])->name('valiant-shade.pages-quest-board.destroy');
     Route::post('/pages/quest-board/{id}/status', [QuestBoardController::class, 'updateStatus'])->name('valiant-shade.pages-quest-board.status');
-    Route::post('/pages/quest-board/{id}/broadcast', [QuestBoardController::class, 'broadcastQuest'])->name('valiant-shade.pages-quest-board.broadcast');
     Route::post('/pages/quest-board/reset-defaults', [QuestBoardController::class, 'resetDefaults'])->name('valiant-shade.pages-quest-board.reset-defaults');
-    Route::post('/pages/quest-board/discord-settings', [QuestBoardController::class, 'saveDiscordSettings'])->name('valiant-shade.pages-quest-board.discord-settings');
-    Route::post('/pages/quest-board/discord-test', [QuestBoardController::class, 'testDiscordWebhook'])->name('valiant-shade.pages-quest-board.discord-test');
 });
 
 // Quest Reports (Görev Raporları) Routes
