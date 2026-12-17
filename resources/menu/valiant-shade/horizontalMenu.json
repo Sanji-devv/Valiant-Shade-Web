@@ -63,6 +63,12 @@
                     "slug": "pages-xp-tracker"
                 },
                 {
+                    "url": "/valiant-shade/pages/inaktif-finder",
+                    "name": "InaktifFinder",
+                    "slug": "pages-inaktif-finder",
+                    "adminOnly": true
+                },
+                {
                     "url": "/valiant-shade/pages/quest-board",
                     "name": "Quest Board",
                     "slug": "pages-quest-board"

@@ -15,6 +15,7 @@ use App\ValiantShade\Http\Controllers\CharacterSheet;
 use App\ValiantShade\Http\Controllers\dashboard\Analytics;
 use App\ValiantShade\Http\Controllers\dashboard\Crm;
 use App\ValiantShade\Http\Controllers\FeatsListController;
+use App\ValiantShade\Http\Controllers\InactiveFinderController;
 use App\ValiantShade\Http\Controllers\Inventory;
 use App\ValiantShade\Http\Controllers\language\LanguageController;
 use App\ValiantShade\Http\Controllers\NewsController;
@@ -157,6 +158,14 @@ Route::post('/pages/xp-tracker/bulk-status', [PlayerXpController::class, 'bulkSt
 Route::post('/pages/xp-tracker/{id}/status', [PlayerXpController::class, 'changeStatus'])->name('valiant-shade.pages-xp-tracker.status');
 Route::post('/pages/xp-tracker/reset-excel', [PlayerXpController::class, 'resetExcel'])->name('valiant-shade.pages-xp-tracker.reset-excel');
 Route::post('/pages/xp-tracker/reset-defaults', [PlayerXpController::class, 'resetExcel'])->name('valiant-shade.pages-xp-tracker.reset-defaults');
+
+// InaktifFinder: members who have not played for 90 days (also runs daily, see routes/console.php)
+Route::middleware([EnsureUserIsAdmin::class])->group(function () {
+    Route::get('/pages/inaktif-finder', [InactiveFinderController::class, 'index'])->name('valiant-shade.pages-inaktif-finder');
+    Route::post('/pages/inaktif-finder/run', [InactiveFinderController::class, 'run'])
+        ->middleware('throttle:valiant-shade.admin-mutations')
+        ->name('valiant-shade.pages-inaktif-finder.run');
+});
 
 // Adventurer Info (Executive Dashboard / Lonca Genel Özet) Routes
 Route::get('/pages/adventurer-info', [AdventurerInfoController::class, 'index'])->name('valiant-shade.pages-adventurer-info');

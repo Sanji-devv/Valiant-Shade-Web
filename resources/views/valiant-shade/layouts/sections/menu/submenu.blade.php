@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
       $isLoginSub = ($submenu->slug === 'auth-login-basic');
       $isRegisterSub = ($submenu->slug === 'auth-register-basic');
       $isAdminOnlySub = (
+        !empty($submenu->adminOnly) ||
         $submenu->slug === 'app-roles' ||
         $submenu->slug === 'app-audit-logs' ||
         $submenu->slug === 'app-health' ||

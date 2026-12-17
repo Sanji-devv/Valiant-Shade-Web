@@ -52,6 +52,13 @@
             "url": "/valiant-shade/pages/xp-tracker"
         },
         {
+            "name": "InaktifFinder",
+            "icon": "menu-icon icon-base ti tabler-user-off",
+            "slug": "pages-inaktif-finder",
+            "adminOnly": true,
+            "url": "/valiant-shade/pages/inaktif-finder"
+        },
+        {
             "name": "Quest Board",
             "icon": "menu-icon icon-base ti tabler-clipboard-list",
             "slug": "pages-quest-board",

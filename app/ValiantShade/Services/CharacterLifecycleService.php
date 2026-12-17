@@ -71,6 +71,26 @@ class CharacterLifecycleService
     }
 
     /**
+     * Moves a living character to the Inaktif rank and status and frees its player's active slots.
+     * Throws a ValidationException, changing nothing, when the linked records conflict.
+     */
+    public function markInactive(int $trackerId): PlayerXp
+    {
+        return app(ExpertPoolService::class)->transaction(function () use ($trackerId) {
+            $tracker = PlayerXp::findOrFail($trackerId);
+            $owner = $tracker->user_id ? User::whereKey($tracker->user_id)->lockForUpdate()->first() : null;
+            if ($owner) {
+                $this->releaseFromOwner($owner, $tracker, $this->characterFor($tracker));
+            }
+            if (! app(ActiveCharacterXpService::class)->setRankOnly($trackerId, ['rank' => 'Inaktif'])) {
+                throw ValidationException::withMessages(['rank' => __('The rank of this character cannot be changed automatically.')]);
+            }
+
+            return $this->changeStatus($trackerId, 'inactive');
+        });
+    }
+
+    /**
      * The characters row that belongs to this tracker entry, if exactly one matches.
      */
     public function characterFor(PlayerXp $tracker): ?Character

@@ -10,5 +10,15 @@ module.exports = {
             max_restarts: 20,
             min_uptime: '10s',
         },
+        {
+            name: 'ValiantShadeScheduler',
+            cwd: '/var/www/Valiant-Shade-Web',
+            script: 'artisan',
+            interpreter: 'php',
+            args: 'schedule:work',
+            autorestart: true,
+            max_restarts: 20,
+            min_uptime: '10s',
+        },
     ],
 };

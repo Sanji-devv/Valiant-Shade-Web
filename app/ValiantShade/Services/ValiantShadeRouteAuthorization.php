@@ -50,6 +50,7 @@ class ValiantShadeRouteAuthorization
         'valiant-shade.app-roles',
         'valiant-shade.app-audit-logs',
         'valiant-shade.app-health',
+        'valiant-shade.pages-inaktif-finder',
     ];
 
     /** @var list<string> */

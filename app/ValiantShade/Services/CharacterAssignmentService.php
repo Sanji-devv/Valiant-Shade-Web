@@ -449,13 +449,13 @@ class CharacterAssignmentService
         }
     }
 
-    private function playerName(PlayerXp $row): string
+    public function playerName(PlayerXp $row): string
     {
         return self::isPlaceholder($row->user) ? trim((string) $row->player_name) : $row->user->display_name;
     }
 
     /** Same identity rule as the workbook: the player name. Null when the player is unknown. */
-    private function playerKey(PlayerXp $row): ?string
+    public function playerKey(PlayerXp $row): ?string
     {
         $key = ExcelXpCalculator::nameKey($this->playerName($row));
 
