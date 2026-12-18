@@ -99,6 +99,10 @@ class ValiantShadeRouteAuthorization
         'valiant-shade.pages-profile',
         'valiant-shade.character',
         'valiant-shade.pages-account-settings-account',
+        // Every member reads these and sends requests; changes are limited to admins and bailiffs in the controllers.
+        'valiant-shade.pages-treasury',
+        'valiant-shade.pages-spellbook',
+        'valiant-shade.notifications',
     ];
 
     public function isPublic(Request $request, ?string $routeName): bool

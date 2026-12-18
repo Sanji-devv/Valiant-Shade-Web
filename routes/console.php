@@ -13,3 +13,9 @@ Schedule::command('characters:find-inactive')
     ->dailyAt('04:00')
     ->timezone('Europe/Istanbul')
     ->withoutOverlapping();
+
+// Daily upkeep follows the Player XP Tracker rank counts, like the sheet's COUNTIF (needs the scheduler too)
+Schedule::command('treasury:sync-upkeep')
+    ->dailyAt('00:05')
+    ->timezone('Europe/Istanbul')
+    ->withoutOverlapping();

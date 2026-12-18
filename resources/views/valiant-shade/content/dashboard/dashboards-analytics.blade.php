@@ -8,9 +8,7 @@ $configData = \App\ValiantShade\Helpers\Helpers::appClasses();
 
 @section('vendor-style')
 @vite(['resources/valiant-shade/assets/vendor/libs/apex-charts/apex-charts.scss',
-'resources/valiant-shade/assets/vendor/libs/swiper/swiper.scss',
-'resources/valiant-shade/assets/vendor/libs/datatables-bs5/datatables.bootstrap5.scss',
-'resources/valiant-shade/assets/vendor/libs/datatables-responsive-bs5/responsive.bootstrap5.scss'], 'static/valiant-shade/build')
+'resources/valiant-shade/assets/vendor/libs/swiper/swiper.scss'], 'static/valiant-shade/build')
 @endsection
 @section('page-style')
 @vite('resources/valiant-shade/assets/vendor/scss/pages/cards-advance.scss', 'static/valiant-shade/build')
@@ -144,8 +142,7 @@ $configData = \App\ValiantShade\Helpers\Helpers::appClasses();
 @endsection
 @section('vendor-script')
 @vite(['resources/valiant-shade/assets/vendor/libs/apex-charts/apexcharts.js',
-'resources/valiant-shade/assets/vendor/libs/swiper/swiper.js',
-'resources/valiant-shade/assets/vendor/libs/datatables-bs5/datatables-bootstrap5.js'], 'static/valiant-shade/build')
+'resources/valiant-shade/assets/vendor/libs/swiper/swiper.js'], 'static/valiant-shade/build')
 @endsection
 
 @section('page-script')
@@ -405,568 +402,138 @@ $configData = \App\ValiantShade\Helpers\Helpers::appClasses();
   </div>
   <!--/ Vault Cash 30-Day Real Chart -->
 
-  <!-- Earning Reports -->
-  <div class="col-md-6">
-    <div class="card h-100">
-      <div class="card-header pb-0 d-flex justify-content-between">
-        <div class="card-title mb-0">
-          <h5 class="mb-1">{{ __('Earning Reports') }}</h5>
-          <p class="card-subtitle">{{ __('Weekly Earnings Overview') }}</p>
-        </div>
-        <div class="dropdown">
-          <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-            id="earningReportsId" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-            <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end" aria-labelledby="earningReportsId">
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('View More') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Delete') }}</a>
-          </div>
-        </div>
-      </div>
-      <div class="card-body">
-        <div class="row align-items-center g-md-8">
-          <div class="col-12 col-md-5 d-flex flex-column">
-            <div class="d-flex gap-2 align-items-center mb-3 flex-wrap">
-              <h2 class="mb-0">$468</h2>
-              <div class="badge rounded bg-label-success">+4.2%</div>
-            </div>
-            <small class="text-body">{{ __('You informed of this week compared to last week') }}</small>
-          </div>
-          <div class="col-12 col-md-7 ps-xl-8">
-            <div id="weeklyEarningReports"></div>
-          </div>
-        </div>
-        <div class="border rounded p-5 mt-5">
-          <div class="row gap-4 gap-sm-0">
-            <div class="col-12 col-sm-4">
-              <div class="d-flex gap-2 align-items-center">
-                <div class="badge rounded bg-label-primary p-1"><i
-                    class="icon-base ti tabler-currency-dollar icon-18px"></i></div>
-                <h6 class="mb-0 fw-normal">{{ __('Earnings') }}</h6>
-              </div>
-              <h4 class="my-2">$545.69</h4>
-              <div class="progress w-75" style="height:4px">
-                <div class="progress-bar" role="progressbar" style="width: 65%" aria-valuenow="65" aria-valuemin="0"
-                  aria-valuemax="100"></div>
-              </div>
-            </div>
-            <div class="col-12 col-sm-4">
-              <div class="d-flex gap-2 align-items-center">
-                <div class="badge rounded bg-label-info p-1"><i class="icon-base ti tabler-chart-pie-2 icon-18px"></i>
-                </div>
-                <h6 class="mb-0 fw-normal">{{ __('Profit') }}</h6>
-              </div>
-              <h4 class="my-2">$256.34</h4>
-              <div class="progress w-75" style="height:4px">
-                <div class="progress-bar bg-info" role="progressbar" style="width: 50%" aria-valuenow="50"
-                  aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-            </div>
-            <div class="col-12 col-sm-4">
-              <div class="d-flex gap-2 align-items-center">
-                <div class="badge rounded bg-label-danger p-1"><i
-                    class="icon-base ti tabler-brand-paypal icon-18px"></i></div>
-                <h6 class="mb-0 fw-normal">{{ __('Expense') }}</h6>
-              </div>
-              <h4 class="my-2">$74.19</h4>
-              <div class="progress w-75" style="height:4px">
-                <div class="progress-bar bg-danger" role="progressbar" style="width: 65%" aria-valuenow="65"
-                  aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <!--/ Earning Reports -->
+  @php
+    $dashFmt = fn ($value) => number_format((float) $value, fmod((float) $value, 1) == 0.0 ? 0 : 2, ',', '.');
+    $dashKind = [
+        'quest' => ['tabler-sword', 'success', __('Quest')],
+        'guild_income' => ['tabler-trending-up', 'info', __('Income')],
+        'guild_expense' => ['tabler-trending-down', 'warning', __('Expense')],
+        'hero_cashout' => ['tabler-user-dollar', 'secondary', __('Hero cashout')],
+    ];
+    $dashStatus = [
+        'pending' => ['bg-label-warning', __('Waiting')],
+        'approved' => ['bg-label-success', __('Approved')],
+        'rejected' => ['bg-label-danger', __('Rejected')],
+    ];
+  @endphp
 
-  <!-- Support Tracker -->
-  <div class="col-12 col-md-6">
+  @if($isStaff)
+  <!-- Waiting for the staff -->
+  <div class="col-12 col-xl-4 col-md-6">
     <div class="card h-100">
-      <div class="card-header d-flex justify-content-between">
+      <div class="card-header d-flex justify-content-between align-items-center">
         <div class="card-title mb-0">
-          <h5 class="mb-1">{{ __('Support Tracker') }}</h5>
-          <p class="card-subtitle">{{ __('Last 7 Days') }}</p>
+          <h5 class="mb-1">{{ __('Waiting for you') }}</h5>
+          <p class="card-subtitle mb-0">{{ __('Admins and bailiffs') }}</p>
         </div>
-        <div class="dropdown">
-          <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-            id="supportTrackerMenu" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-            <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end" aria-labelledby="supportTrackerMenu">
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('View More') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Delete') }}</a>
-          </div>
-        </div>
-      </div>
-      <div class="card-body row">
-        <div class="col-12 col-sm-4">
-          <div class="mt-lg-4 mt-lg-2 mb-lg-6 mb-2">
-            <h2 class="mb-0">164</h2>
-            <p class="mb-0">{{ __('Total Tickets') }}</p>
-          </div>
-          <ul class="p-0 m-0">
-            <li class="d-flex gap-4 align-items-center mb-lg-3 pb-1">
-              <div class="badge rounded bg-label-primary p-1_5"><i class="icon-base ti tabler-ticket icon-md"></i></div>
-              <div>
-                <h6 class="mb-0 text-nowrap">{{ __('New Tickets') }}</h6>
-                <small class="text-body-secondary">142</small>
-              </div>
-            </li>
-            <li class="d-flex gap-4 align-items-center mb-lg-3 pb-1">
-              <div class="badge rounded bg-label-info p-1_5"><i class="icon-base ti tabler-circle-check icon-md"></i>
-              </div>
-              <div>
-                <h6 class="mb-0 text-nowrap">{{ __('Open Tickets') }}</h6>
-                <small class="text-body-secondary">28</small>
-              </div>
-            </li>
-            <li class="d-flex gap-4 align-items-center pb-1">
-              <div class="badge rounded bg-label-warning p-1_5"><i class="icon-base ti tabler-clock icon-md"></i></div>
-              <div>
-                <h6 class="mb-0 text-nowrap">{{ __('Response Time') }}</h6>
-                <small class="text-body-secondary">{{ __('1 Day') }}</small>
-              </div>
-            </li>
-          </ul>
-        </div>
-        <div class="col-12 col-md-8">
-          <div id="supportTracker"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <!--/ Support Tracker -->
-
-  <!-- Sales By Country -->
-  <div class="col-xxl-4 col-md-6 order-1 order-xl-0">
-    <div class="card h-100">
-      <div class="card-header d-flex justify-content-between">
-        <div class="card-title mb-0">
-          <h5 class="mb-1">{{ __('Sales by Countries') }}</h5>
-          <p class="card-subtitle">{{ __('Monthly Sales Overview') }}</p>
-        </div>
-        <div class="dropdown">
-          <button class="btn btn-text-secondary btn-icon rounded-pill text-body-secondary border-0 me-n1" type="button"
-            id="salesByCountry" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-            <i class="icon-base ti tabler-dots-vertical icon-22px text-body-secondary"></i>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end" aria-labelledby="salesByCountry">
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Download') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Refresh') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Share') }}</a>
-          </div>
-        </div>
-      </div>
-      <div class="card-body">
-        <ul class="p-0 m-0">
-          <li class="d-flex align-items-center mb-4">
-            <div class="avatar flex-shrink-0 me-4">
-              <i class="fis fi fi-us rounded-circle fs-2"></i>
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <div class="d-flex align-items-center">
-                  <h6 class="mb-0 me-1">$8,567k</h6>
-                </div>
-                <small class="text-body">{{ __('United States') }}</small>
-              </div>
-              <div class="user-progress">
-                <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                  <i class="icon-base ti tabler-chevron-up"></i>
-                  25.8%
-                </p>
-              </div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-4">
-            <div class="avatar flex-shrink-0 me-4">
-              <i class="fis fi fi-br rounded-circle fs-2"></i>
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <div class="d-flex align-items-center">
-                  <h6 class="mb-0 me-1">$2,415k</h6>
-                </div>
-                <small class="text-body">{{ __('Brazil') }}</small>
-              </div>
-              <div class="user-progress">
-                <p class="text-danger fw-medium mb-0 d-flex align-items-center gap-1">
-                  <i class="icon-base ti tabler-chevron-down"></i>
-                  6.2%
-                </p>
-              </div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-4">
-            <div class="avatar flex-shrink-0 me-4">
-              <i class="fis fi fi-in rounded-circle fs-2"></i>
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <div class="d-flex align-items-center">
-                  <h6 class="mb-0 me-1">$865k</h6>
-                </div>
-                <small class="text-body">{{ __('India') }}</small>
-              </div>
-              <div class="user-progress">
-                <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                  <i class="icon-base ti tabler-chevron-up"></i>
-                  12.4%
-                </p>
-              </div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-4">
-            <div class="avatar flex-shrink-0 me-4">
-              <i class="fis fi fi-au rounded-circle fs-2"></i>
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <div class="d-flex align-items-center">
-                  <h6 class="mb-0 me-1">$745k</h6>
-                </div>
-                <small class="text-body">{{ __('Australia') }}</small>
-              </div>
-              <div class="user-progress">
-                <p class="text-danger fw-medium mb-0 d-flex align-items-center gap-1">
-                  <i class="icon-base ti tabler-chevron-down"></i>
-                  11.9%
-                </p>
-              </div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-4">
-            <div class="avatar flex-shrink-0 me-4">
-              <i class="fis fi fi-fr rounded-circle fs-2"></i>
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <div class="d-flex align-items-center">
-                  <h6 class="mb-0 me-1">$45</h6>
-                </div>
-                <small class="text-body">{{ __('France') }}</small>
-              </div>
-              <div class="user-progress">
-                <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                  <i class="icon-base ti tabler-chevron-up"></i>
-                  16.2%
-                </p>
-              </div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center">
-            <div class="avatar flex-shrink-0 me-4">
-              <i class="fis fi fi-cn rounded-circle fs-2"></i>
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <div class="d-flex align-items-center">
-                  <h6 class="mb-0 me-1">$12k</h6>
-                </div>
-                <small class="text-body">{{ __('China') }}</small>
-              </div>
-              <div class="user-progress">
-                <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                  <i class="icon-base ti tabler-chevron-up"></i>
-                  14.8%
-                </p>
-              </div>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </div>
-  <!--/ Sales By Country -->
-
-  <!-- Total Earning -->
-  <div class="col-12 col-md-6 col-xxl-4 order-2 order-xl-0">
-    <div class="card h-100">
-      <div class="card-header">
-        <div class="d-flex justify-content-between align-items-center">
-          <h5 class="mb-0 card-title">{{ __('Total Earning') }}</h5>
-          <div class="dropdown">
-            <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-              id="totalEarning" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-              <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="totalEarning">
-              <a class="dropdown-item" href="javascript:void(0);">{{ __('View More') }}</a>
-              <a class="dropdown-item" href="javascript:void(0);">{{ __('Delete') }}</a>
-            </div>
-          </div>
-        </div>
-        <div class="d-flex align-items-center">
-          <h2 class="mb-0 me-2">87%</h2>
-          <i class="icon-base ti tabler-chevron-up text-success me-1"></i>
-          <h6 class="text-success mb-0">25.8%</h6>
-        </div>
-      </div>
-      <div class="card-body">
-        <div id="totalEarningChart"></div>
-        <div class="d-flex align-items-start my-4">
-          <div class="badge rounded bg-label-primary p-2 me-4 rounded"><i
-              class="icon-base ti tabler-brand-paypal icon-md"></i></div>
-          <div class="d-flex justify-content-between w-100 gap-2 align-items-center">
-            <div class="me-2">
-              <h6 class="mb-0">{{ __('Total Revenue') }}</h6>
-              <small class="text-body">{{ __('Client Payment') }}</small>
-            </div>
-            <h6 class="mb-0 text-success">+$126</h6>
-          </div>
-        </div>
-        <div class="d-flex align-items-start">
-          <div class="badge rounded bg-label-secondary p-2 me-4 rounded"><i
-              class="icon-base ti tabler-currency-dollar icon-md"></i></div>
-          <div class="d-flex justify-content-between w-100 gap-2 align-items-center">
-            <div class="me-2">
-              <h6 class="mb-0">{{ __('Total Sales') }}</h6>
-              <small class="text-body">{{ __('Refund') }}</small>
-            </div>
-            <h6 class="mb-0 text-success">+$98</h6>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <!--/ Total Earning -->
-
-  <!-- Monthly Campaign State -->
-  <div class="col-xxl-4 col-md-6">
-    <div class="card h-100">
-      <div class="card-header d-flex justify-content-between">
-        <div class="card-title mb-0">
-          <h5 class="mb-1">{{ __('Monthly Campaign State') }}</h5>
-          <p class="card-subtitle">{{ __('8.52k Social Visitors') }}</p>
-        </div>
-        <div class="dropdown">
-          <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-            id="MonthlyCampaign" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-            <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end" aria-labelledby="MonthlyCampaign">
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Refresh') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Download') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('View All') }}</a>
-          </div>
-        </div>
-      </div>
-      <div class="card-body">
-        <ul class="p-0 m-0">
-          <li class="mb-6 d-flex justify-content-between align-items-center">
-            <div class="badge bg-label-success rounded p-1_5"><i class="icon-base ti tabler-mail icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 flex-wrap">
-              <h6 class="mb-0 ms-4">{{ __('Emails') }}</h6>
-              <div class="d-flex">
-                <p class="mb-0">12,346</p>
-                <p class="ms-4 text-success mb-0">0.3%</p>
-              </div>
-            </div>
-          </li>
-          <li class="mb-6 d-flex justify-content-between align-items-center">
-            <div class="badge bg-label-info rounded p-1_5"><i class="icon-base ti tabler-link icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 flex-wrap">
-              <h6 class="mb-0 ms-4">{{ __('Opened') }}</h6>
-              <div class="d-flex">
-                <p class="mb-0">8,734</p>
-                <p class="ms-4 text-success mb-0">2.1%</p>
-              </div>
-            </div>
-          </li>
-          <li class="mb-6 d-flex justify-content-between align-items-center">
-            <div class="badge bg-label-warning rounded p-1_5"><i class="icon-base ti tabler-mouse icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 flex-wrap">
-              <h6 class="mb-0 ms-4">{{ __('Clicked') }}</h6>
-              <div class="d-flex">
-                <p class="mb-0">967</p>
-                <p class="ms-4 text-danger mb-0">1.4%</p>
-              </div>
-            </div>
-          </li>
-          <li class="mb-6 d-flex justify-content-between align-items-center">
-            <div class="badge bg-label-primary rounded p-1_5"><i class="icon-base ti tabler-users icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 flex-wrap">
-              <h6 class="mb-0 ms-4">{{ __('Subscribe') }}</h6>
-              <div class="d-flex">
-                <p class="mb-0">345</p>
-                <p class="ms-4 text-success mb-0">8.5%</p>
-              </div>
-            </div>
-          </li>
-          <li class="mb-6 d-flex justify-content-between align-items-center">
-            <div class="badge bg-label-secondary rounded p-1_5"><i
-                class="icon-base ti tabler-alert-triangle icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 flex-wrap">
-              <h6 class="mb-0 ms-4">{{ __('Complaints') }}</h6>
-              <div class="d-flex">
-                <p class="mb-0">10</p>
-                <p class="ms-4 text-danger mb-0">1.5%</p>
-              </div>
-            </div>
-          </li>
-          <li class="mb-3 d-flex justify-content-between align-items-center">
-            <div class="badge bg-label-danger rounded p-1_5"><i class="icon-base ti tabler-ban icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 flex-wrap">
-              <h6 class="mb-0 ms-4">{{ __('Unsubscribe') }}</h6>
-              <div class="d-flex">
-                <p class="mb-0">86</p>
-                <p class="ms-4 text-success mb-0">0.8%</p>
-              </div>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </div>
-  <!--/ Monthly Campaign State -->
-
-  <!-- Source Visit -->
-  <div class="col-xxl-4 col-md-6 col-12">
-    <div class="card h-100">
-      <div class="card-header d-flex justify-content-between">
-        <div class="card-title mb-0">
-          <h5 class="mb-1">{{ __('Source Visits') }}</h5>
-          <p class="card-subtitle">{{ __('38.4k Visitors') }}</p>
-        </div>
-        <div class="dropdown">
-          <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-            id="sourceVisits" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-            <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-          </button>
-          <div class="dropdown-menu dropdown-menu-end" aria-labelledby="sourceVisits">
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Refresh') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('Download') }}</a>
-            <a class="dropdown-item" href="javascript:void(0);">{{ __('View All') }}</a>
-          </div>
-        </div>
+        <span class="badge {{ $pendingSpellRequests->count() + $treasurySummary['heroes_unpaid_count'] + $unpaidDues ? 'bg-danger' : 'bg-label-success' }}">
+          {{ $pendingSpellRequests->count() + $treasurySummary['heroes_unpaid_count'] + $unpaidDues }}
+        </span>
       </div>
       <div class="card-body">
         <ul class="list-unstyled mb-0">
-          <li class="mb-6">
-            <div class="d-flex align-items-center">
-              <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                  class="icon-base ti tabler-shadow icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0">{{ __('Direct Source') }}</h6>
-                  <small class="text-body">{{ __('Direct link click') }}</small>
-                </div>
-                <div class="d-flex align-items-center">
-                  <p class="mb-0">1.2k</p>
-                  <div class="ms-4 badge bg-label-success">+4.2%</div>
-                </div>
-              </div>
-            </div>
+          <li class="d-flex align-items-center mb-4">
+            <span class="avatar avatar-sm me-3"><span class="avatar-initial rounded bg-label-primary"><i class="icon-base ti tabler-wand icon-18px"></i></span></span>
+            <a href="{{ route('valiant-shade.pages-spellbook', ['tab' => 'requests']) }}" class="flex-grow-1 text-heading">{{ __('Spell requests') }}</a>
+            <span class="fw-medium">{{ $pendingSpellRequests->count() }}</span>
           </li>
-          <li class="mb-6">
-            <div class="d-flex align-items-center">
-              <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                  class="icon-base ti tabler-globe icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0">{{ __('Social Network') }}</h6>
-                  <small class="text-body">{{ __('Social Channels') }}</small>
-                </div>
-                <div class="d-flex align-items-center">
-                  <p class="mb-0">31.5k</p>
-                  <div class="ms-4 badge bg-label-success">+8.2%</div>
-                </div>
-              </div>
-            </div>
+          <li class="d-flex align-items-center mb-4">
+            <span class="avatar avatar-sm me-3"><span class="avatar-initial rounded bg-label-warning"><i class="icon-base ti tabler-user-dollar icon-18px"></i></span></span>
+            <a href="{{ route('valiant-shade.pages-treasury', ['tab' => 'hero_cashout']) }}" class="flex-grow-1 text-heading">{{ __('Unpaid cashouts') }}</a>
+            <span class="fw-medium">{{ $treasurySummary['heroes_unpaid_count'] }} <small class="text-body-secondary">({{ $dashFmt($treasurySummary['heroes_unpaid']) }} SP)</small></span>
           </li>
-          <li class="mb-6">
-            <div class="d-flex align-items-center">
-              <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                  class="icon-base ti tabler-mail icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0">{{ __('Email Newsletter') }}</h6>
-                  <small class="text-body">{{ __('Mail Campaigns') }}</small>
-                </div>
-                <div class="d-flex align-items-center">
-                  <p class="mb-0">893</p>
-                  <div class="ms-4 badge bg-label-success">+2.4%</div>
-                </div>
-              </div>
-            </div>
+          <li class="d-flex align-items-center mb-4">
+            <span class="avatar avatar-sm me-3"><span class="avatar-initial rounded bg-label-info"><i class="icon-base ti tabler-user-question icon-18px"></i></span></span>
+            <a href="{{ route('valiant-shade.pages-treasury', ['tab' => 'dues']) }}" class="flex-grow-1 text-heading">{{ __('Payments to unregistered players') }}</a>
+            <span class="fw-medium">{{ $unpaidDues }}</span>
           </li>
-          <li class="mb-6">
-            <div class="d-flex align-items-center">
-              <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                  class="icon-base ti tabler-external-link icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0">{{ __('Referrals') }}</h6>
-                  <small class="text-body">{{ __('Impact Radius Visits') }}</small>
+        </ul>
+        @if($pendingSpellRequests->isNotEmpty())
+          <hr class="my-4">
+          <ul class="list-unstyled mb-0">
+            @foreach($pendingSpellRequests->take(5) as $spellRequest)
+              <li class="mb-3">
+                <div class="d-flex justify-content-between gap-2">
+                  <span class="text-heading text-truncate">{{ $spellRequest->spell?->name }} <small class="text-body-secondary">Lv{{ $spellRequest->spell?->level }}</small></span>
+                  <span class="badge {{ $spellRequest->type === 'add' ? 'bg-label-info' : 'bg-label-primary' }}">{{ $spellRequest->type === 'add' ? __('Add to the book') : __('Learn') }}</span>
                 </div>
-                <div class="d-flex align-items-center">
-                  <p class="mb-0">342</p>
-                  <div class="ms-4 badge bg-label-danger">-0.4%</div>
-                </div>
+                <small class="text-body-secondary">{{ $spellRequest->character_name ?? ($spellRequest->user?->display_name ?? '–') }} · {{ $spellRequest->created_at?->diffForHumans() }}</small>
+              </li>
+            @endforeach
+          </ul>
+        @endif
+      </div>
+    </div>
+  </div>
+  @endif
+
+  <!-- Guild treasury -->
+  <div class="col-12 {{ $isStaff ? 'col-xl-4' : 'col-xl-6' }} col-md-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card-title mb-0">
+          <h5 class="mb-1">{{ __('Guild Treasury') }}</h5>
+          <p class="card-subtitle mb-0">{{ __(':amount SP daily upkeep', ['amount' => $dashFmt($treasurySummary['daily_upkeep'])]) }}</p>
+        </div>
+        <a href="{{ route('valiant-shade.pages-treasury') }}" class="btn btn-sm btn-label-primary">{{ __('Open') }}</a>
+      </div>
+      <div class="card-body">
+        <div class="d-flex align-items-end gap-2 mb-1">
+          <h3 class="mb-0 font-monospace {{ $treasurySummary['balance'] < 0 ? 'text-danger' : 'text-heading' }}">{{ $dashFmt($treasurySummary['balance']) }}</h3>
+          <span class="text-body-secondary mb-1">SP</span>
+        </div>
+        @if($treasuryMonth)
+          <small class="text-body-secondary d-block mb-4">
+            {{ __(':month net: :amount SP', ['month' => $treasuryMonth['label'], 'amount' => $dashFmt($treasuryMonth['net'])]) }}
+          </small>
+        @endif
+        <ul class="list-unstyled mb-0">
+          @forelse($recentTreasury as $treasuryEntry)
+            @php [$icon, $color, $label] = $dashKind[$treasuryEntry->kind] ?? ['tabler-coin', 'secondary', $treasuryEntry->kind]; $signed = $treasuryEntry->signedAmount(); @endphp
+            <li class="d-flex align-items-center mb-3">
+              <span class="avatar avatar-sm me-3"><span class="avatar-initial rounded bg-label-{{ $color }}"><i class="icon-base ti {{ $icon }} icon-18px"></i></span></span>
+              <div class="flex-grow-1 min-w-0">
+                <div class="text-heading text-truncate">{{ $treasuryEntry->description ?? $label }}</div>
+                <small class="text-body-secondary">{{ $label }} · {{ $treasuryEntry->entry_date?->format('d.m.Y') ?? $treasuryEntry->period }}</small>
               </div>
-            </div>
-          </li>
-          <li class="mb-6">
-            <div class="d-flex align-items-center">
-              <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                  class="icon-base ti tabler-ad icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0">{{ __('ADVT') }}</h6>
-                  <small class="text-body">{{ __('Google ADVT') }}</small>
-                </div>
-                <div class="d-flex align-items-center">
-                  <p class="mb-0">2.15k</p>
-                  <div class="ms-4 badge bg-label-success">+9.1%</div>
-                </div>
-              </div>
-            </div>
-          </li>
-          <li>
-            <div class="d-flex align-items-center">
-              <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                  class="icon-base ti tabler-star icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0">{{ __('Other') }}</h6>
-                  <small class="text-body">{{ __('Many Sources') }}</small>
-                </div>
-                <div class="d-flex align-items-center">
-                  <p class="mb-0">12.5k</p>
-                  <div class="ms-4 badge bg-label-success">+6.2%</div>
-                </div>
-              </div>
-            </div>
-          </li>
+              <span class="ms-2 font-monospace text-nowrap {{ $signed < 0 ? 'text-danger' : 'text-success' }}">{{ $signed < 0 ? '−' : '+' }}{{ $dashFmt(abs($signed)) }}</span>
+            </li>
+          @empty
+            <li class="text-body-secondary">{{ __('Nothing recorded yet.') }}</li>
+          @endforelse
         </ul>
       </div>
     </div>
   </div>
-  <!--/ Source Visit -->
 
-  <!-- Projects table -->
-  <div class="col-xxl-8">
-    <div class="card">
-      <div class="table-responsive mb-4">
-        <table class="table datatable-project table-sm">
-          <thead class="border-top">
-            <tr>
-              <th></th>
-              <th></th>
-              <th>{{ __('Project') }}</th>
-              <th>{{ __('Leader') }}</th>
-              <th>{{ __('Team') }}</th>
-              <th class="w-px-200">{{ __('Progress') }}</th>
-              <th>{{ __('Action') }}</th>
-            </tr>
-          </thead>
-        </table>
+  <!-- Spellbook -->
+  <div class="col-12 {{ $isStaff ? 'col-xl-4' : 'col-xl-6' }} col-md-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card-title mb-0">
+          <h5 class="mb-1">{{ __('Guild Spellbook') }}</h5>
+          <p class="card-subtitle mb-0">{{ __(':count spells in the book', ['count' => $spellCount]) }}</p>
+        </div>
+        <a href="{{ route('valiant-shade.pages-spellbook') }}" class="btn btn-sm btn-label-primary">{{ __('Open') }}</a>
+      </div>
+      <div class="card-body">
+        <h6 class="mb-3">{{ __('My requests') }}</h6>
+        <ul class="list-unstyled mb-0">
+          @forelse($mySpellRequests as $spellRequest)
+            <li class="d-flex justify-content-between align-items-center mb-3 gap-2">
+              <div class="min-w-0">
+                <div class="text-heading text-truncate">{{ $spellRequest->spell?->name }} <small class="text-body-secondary">Lv{{ $spellRequest->spell?->level }}</small></div>
+                <small class="text-body-secondary">{{ $spellRequest->type === 'add' ? __('Add to the book') : __('Learn') }} · {{ $spellRequest->created_at?->diffForHumans() }}</small>
+              </div>
+              <span class="badge {{ $dashStatus[$spellRequest->status][0] ?? 'bg-label-secondary' }}">{{ $dashStatus[$spellRequest->status][1] ?? $spellRequest->status }}</span>
+            </li>
+          @empty
+            <li class="text-body-secondary mb-3">{{ __('You have not sent any requests yet.') }}</li>
+            <li><a href="{{ route('valiant-shade.pages-spellbook') }}" class="btn btn-sm btn-primary"><i class="icon-base ti tabler-wand icon-sm me-1"></i>{{ __('Browse the spellbook') }}</a></li>
+          @endforelse
+        </ul>
       </div>
     </div>
   </div>
-  <!--/ Projects table -->
 </div>
 @endsection

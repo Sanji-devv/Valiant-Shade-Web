@@ -19,11 +19,14 @@ use App\ValiantShade\Http\Controllers\InactiveFinderController;
 use App\ValiantShade\Http\Controllers\Inventory;
 use App\ValiantShade\Http\Controllers\language\LanguageController;
 use App\ValiantShade\Http\Controllers\NewsController;
+use App\ValiantShade\Http\Controllers\NotificationController;
 use App\ValiantShade\Http\Controllers\NpcArchiveController;
 use App\ValiantShade\Http\Controllers\PlayerXpController;
 use App\ValiantShade\Http\Controllers\QuestArchiveController;
 use App\ValiantShade\Http\Controllers\QuestBoardController;
 use App\ValiantShade\Http\Controllers\QuestReportsController;
+use App\ValiantShade\Http\Controllers\SpellbookController;
+use App\ValiantShade\Http\Controllers\TreasuryController;
 use App\ValiantShade\Http\Controllers\UserConnections;
 use App\ValiantShade\Http\Controllers\UserProfile;
 use App\ValiantShade\Http\Controllers\UserProjects;
@@ -166,6 +169,35 @@ Route::middleware([EnsureUserIsAdmin::class])->group(function () {
         ->middleware('throttle:valiant-shade.admin-mutations')
         ->name('valiant-shade.pages-inaktif-finder.run');
 });
+
+// Lonca Kasası: every member reads it; admins and bailiffs keep the book (checked in TreasuryController).
+Route::get('/pages/treasury', [TreasuryController::class, 'index'])->name('valiant-shade.pages-treasury');
+Route::middleware('throttle:valiant-shade.book-keeping')->group(function () {
+    Route::post('/pages/treasury/entries', [TreasuryController::class, 'store'])->name('valiant-shade.pages-treasury.store');
+    Route::put('/pages/treasury/entries/{entry}', [TreasuryController::class, 'update'])->name('valiant-shade.pages-treasury.update');
+    Route::delete('/pages/treasury/entries/{entry}', [TreasuryController::class, 'destroy'])->name('valiant-shade.pages-treasury.destroy');
+    Route::post('/pages/treasury/entries/{entry}/paid', [TreasuryController::class, 'togglePaid'])->name('valiant-shade.pages-treasury.paid');
+    Route::post('/pages/treasury/upkeep', [TreasuryController::class, 'updateUpkeep'])->name('valiant-shade.pages-treasury.upkeep');
+    Route::post('/pages/treasury/upkeep/sync', [TreasuryController::class, 'syncUpkeep'])->name('valiant-shade.pages-treasury.upkeep.sync');
+    Route::post('/pages/treasury/dues', [TreasuryController::class, 'storeDue'])->name('valiant-shade.pages-treasury.dues.store');
+    Route::post('/pages/treasury/dues/{due}/paid', [TreasuryController::class, 'toggleDue'])->name('valiant-shade.pages-treasury.dues.paid');
+    Route::delete('/pages/treasury/dues/{due}', [TreasuryController::class, 'destroyDue'])->name('valiant-shade.pages-treasury.dues.destroy');
+});
+
+// Lonca Büyü Kitabı: members propose and ask to learn; admins and bailiffs decide (checked in SpellbookController).
+Route::get('/pages/spellbook', [SpellbookController::class, 'index'])->name('valiant-shade.pages-spellbook');
+Route::middleware('throttle:valiant-shade.book-keeping')->group(function () {
+    Route::post('/pages/spellbook/propose', [SpellbookController::class, 'propose'])->name('valiant-shade.pages-spellbook.propose');
+    Route::post('/pages/spellbook/spells/{spell}/learn', [SpellbookController::class, 'learn'])->name('valiant-shade.pages-spellbook.learn');
+    Route::post('/pages/spellbook/requests/{spellRequest}/approve', [SpellbookController::class, 'approve'])->name('valiant-shade.pages-spellbook.approve');
+    Route::post('/pages/spellbook/requests/{spellRequest}/reject', [SpellbookController::class, 'reject'])->name('valiant-shade.pages-spellbook.reject');
+    Route::put('/pages/spellbook/spells/{spell}', [SpellbookController::class, 'updateSpell'])->name('valiant-shade.pages-spellbook.spells.update');
+    Route::delete('/pages/spellbook/spells/{spell}', [SpellbookController::class, 'destroySpell'])->name('valiant-shade.pages-spellbook.spells.destroy');
+});
+
+// Bell menu
+Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->name('valiant-shade.notifications.open');
+Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('valiant-shade.notifications.read-all');
 
 // Adventurer Info (Executive Dashboard / Lonca Genel Özet) Routes
 Route::get('/pages/adventurer-info', [AdventurerInfoController::class, 'index'])->name('valiant-shade.pages-adventurer-info');

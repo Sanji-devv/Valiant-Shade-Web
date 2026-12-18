@@ -63,6 +63,16 @@
                     "slug": "pages-xp-tracker"
                 },
                 {
+                    "url": "/valiant-shade/pages/treasury",
+                    "name": "Guild Treasury",
+                    "slug": "pages-treasury"
+                },
+                {
+                    "url": "/valiant-shade/pages/spellbook",
+                    "name": "Guild Spellbook",
+                    "slug": "pages-spellbook"
+                },
+                {
                     "url": "/valiant-shade/pages/inaktif-finder",
                     "name": "InaktifFinder",
                     "slug": "pages-inaktif-finder",

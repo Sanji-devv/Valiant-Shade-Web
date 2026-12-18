@@ -4,13 +4,18 @@ namespace App\ValiantShade\Http\Controllers\dashboard;
 
 use App\ValiantShade\Http\Controllers\Controller;
 use App\ValiantShade\Http\Controllers\NewsController;
+use App\Models\GuildSpell;
+use App\Models\GuildSpellRequest;
+use App\Models\GuildTreasuryDue;
+use App\Models\GuildTreasuryEntry;
 use App\Models\InventoryItem;
 use App\ValiantShade\Services\InventoryService;
+use App\ValiantShade\Services\Treasury\TreasuryService;
 use Illuminate\Http\Request;
 
 class Analytics extends Controller
 {
-  public function index(InventoryService $inventoryService)
+  public function index(Request $request, InventoryService $inventoryService, TreasuryService $treasury)
   {
     $news = NewsController::getActiveNews();
     $guildNews = $news;
@@ -84,6 +89,28 @@ class Analytics extends Controller
       $vaultDailyGp[] = (int) round($dayVaultSp / 10);
     }
 
+    // 4. Live boxes: treasury, spellbook and (for admins and bailiffs) what is waiting for them.
+    $user = $request->user();
+    $isStaff = $user !== null && $user->isBailiff();
+    $treasurySummary = $treasury->summary();
+    $treasuryMonth = $treasury->months()->first();
+    $recentTreasury = GuildTreasuryEntry::query()
+      ->where('period', '!=', GuildTreasuryEntry::OPENING_PERIOD)
+      ->orderByDesc('period')
+      ->orderByRaw('entry_date IS NULL')
+      ->orderByDesc('entry_date')
+      ->orderByDesc('position')
+      ->limit(6)
+      ->get();
+    $spellCount = GuildSpell::query()->approved()->count();
+    $mySpellRequests = $user
+      ? GuildSpellRequest::query()->where('user_id', $user->id)->with('spell')->latest()->limit(5)->get()
+      : collect();
+    $pendingSpellRequests = $isStaff
+      ? GuildSpellRequest::query()->pending()->with(['spell', 'user'])->latest()->get()
+      : collect();
+    $unpaidDues = $isStaff ? GuildTreasuryDue::query()->whereNull('paid_at')->count() : 0;
+
     return view('valiant-shade.content.dashboard.dashboards-analytics', compact(
       'news',
       'guildNews',
@@ -105,7 +132,15 @@ class Analytics extends Controller
       'vaultCashSp',
       'vaultCashGp',
       'vaultDailySp',
-      'vaultDailyGp'
+      'vaultDailyGp',
+      'isStaff',
+      'treasurySummary',
+      'treasuryMonth',
+      'recentTreasury',
+      'spellCount',
+      'mySpellRequests',
+      'pendingSpellRequests',
+      'unpaidDues'
     ));
   }
 }

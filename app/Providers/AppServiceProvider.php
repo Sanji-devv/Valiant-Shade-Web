@@ -86,6 +86,20 @@ class AppServiceProvider extends ServiceProvider
                 });
         });
 
+        // Form pages (treasury, spellbook): a bookkeeper ticks many rows in a row, and a blocked form
+        // must go back to the page with a message instead of showing raw JSON.
+        \Illuminate\Support\Facades\RateLimiter::for('valiant-shade.book-keeping', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)
+                ->by($request->user()?->id ?: $request->ip())
+                ->response(function (\Illuminate\Http\Request $request) {
+                    $message = __('Too many changes in a minute. Please wait a moment and try again.');
+
+                    return $request->expectsJson()
+                        ? response()->json(['success' => false, 'message' => $message], 429)
+                        : redirect()->back()->with('error', $message);
+                });
+        });
+
         \Illuminate\Support\Facades\RateLimiter::for('public.news.submissions', function (\Illuminate\Http\Request $request) {
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(6)
                 ->by($request->ip())
